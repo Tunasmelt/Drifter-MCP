@@ -13,7 +13,9 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import anyio
 import httpx2
+from mcp import ClientSession
 from mcp.shared._httpx_utils import create_mcp_http_client
 
 from mcp_drifter.auth.errors import AuthSetupError, UpstreamAuthRejected
@@ -23,6 +25,7 @@ from mcp_drifter.auth.storage import StorageError, TokenStore, canonical_server_
 from mcp_drifter.auth.upstream import bearer_headers, rejection_hook
 from mcp_drifter.cli.config import ConfigError, ServerConfig, server_target
 from mcp_drifter.record.proxy import connect_to_server
+from mcp_drifter.record.schema import ToolDescriptor
 
 
 def _login_advice(server_name: str):
@@ -204,4 +207,27 @@ async def connect_upstream(
             yield streams
 
 
-__all__ = ["UpstreamGrant", "connect_upstream", "upstream_http_client"]
+async def fetch_tool_manifest(server: ServerConfig, timeout_seconds: float) -> list[ToolDescriptor] | None:
+    """Fetch tools/list for classification, or return None on a connection or protocol failure."""
+    try:
+        with anyio.fail_after(timeout_seconds):
+            async with connect_upstream(server) as (read, write):
+                async with ClientSession(read, write) as session:
+                    await session.initialize()
+                    result = await session.list_tools()
+                    return [
+                        ToolDescriptor(
+                            name=t.name,
+                            description=t.description or "",
+                            input_schema=t.input_schema or {},
+                            annotations=t.annotations.model_dump(mode="json", by_alias=True, exclude_none=True)
+                            if t.annotations is not None
+                            else None,
+                        )
+                        for t in result.tools
+                    ]
+    except Exception:
+        return None
+
+
+__all__ = ["UpstreamGrant", "connect_upstream", "fetch_tool_manifest", "upstream_http_client"]

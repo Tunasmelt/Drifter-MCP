@@ -10,8 +10,10 @@ acknowledge receipt and follow up with next steps.
 
 ## Supported versions
 
-Drifter is pre-1.0 (alpha). Security fixes land on `master` and are released promptly;
-there is no separate maintenance branch for older versions yet.
+Security fixes go to the latest published release on
+[PyPI](https://pypi.org/project/mcp-drifter/). For the 1.x line, upgrade to
+the latest 1.x release to receive security updates. Drifter maintains one
+release line at a time.
 
 ## Threat model
 

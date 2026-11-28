@@ -23,7 +23,7 @@ table and docs/PHASES.md for gate-level narrative.
 | F-06 | Trace-context segmentation | ✅ Built | Gate 1 |
 | F-07 | Heuristic segmentation (fallback) | ⚠️ Built, known gap | §15 limitation 8 — no signal for two unrelated calls with no idle gap |
 | F-08 | Data-flow reference tracking | ✅ Built | Gate 1. Literal-equality matching can produce a spurious reference on a common falsy value (True/0/"") — an accepted, documented tradeoff (`segment.py`'s own docstring), now also locked in by a direct unit test |
-| F-09 | `drifter observe` | ⚠️ Built, known gap | §15 limitation 9 — Ctrl+C doesn't wait for/terminate the real spawned server. A second gap (a bad server command crashed with a raw traceback instead of an actionable error, unlike `drifter doctor`) was found and FIXED during the same edge-case pass — see docs/CHANGELOG.md |
+| F-09 | `drifter observe` | ✅ Built | Ctrl+C closes the upstream stdio transport before Drifter flushes and exits. |
 | F-10 | `drifter stats` | ✅ Built | Retry detection compares stored (already-redacted) arguments — previously two different real secrets redacted identically and were misdetected as a retry; fixed by making the redaction marker a deterministic hash of the matched value (record/redact.py) instead of a fixed placeholder, so different secrets now redact differently while the same secret still redacts identically (required for both retry detection and F-11's replay matching) |
 | F-11 | Replay store | ✅ Built, all three tiers | Exact + inverse (F-12) + semantic (F-13); indexes a whole CORPUS as of DEC-027(b), and `replay/coverage.py` projects how well that corpus generalizes. Still may not reach the fidelity floor against a real agent (§15 limitation 16) — now measured rather than assumed. Multi-session merging, cross-file last-writer-wins, fault/null-shape hits, and nested-key canonicalization now directly tested |
 | F-12 | Inverse-mutation key resolution | ✅ Built | Built alongside F-40 (`parameter_rename`), which gave it the first real mutation with a real inverse to resolve against — `ReplayStore.lookup`'s new `inverse_param_map` parameter |
@@ -47,7 +47,7 @@ table and docs/PHASES.md for gate-level narrative.
 | F-30 | Task candidate generation + approval | ✅ Built | `mine/candidates.py` + `cli/tasks.py`: `drifter tasks mine` writes `task_candidates.yaml` (`status: candidate`, `prompt` deliberately empty — mining cannot recover intent), `drifter tasks approve <id>` promotes one, refusing without a prompt or with an invalid `assert`. Edits are TEXT edits: nothing re-serializes the user's file, so their comments and edits survive `mine` and `approve` byte for byte. Approved entries merge into `config.tasks` at load (`tasks_file:` in drifter.yaml, default `task_candidates.yaml`), so `drifter run --task-id` treats them as ordinary tasks. `mine` also lists the tools no approved task covers |
 | F-31 | Blast-radius preview | ✅ Built, reframed | `policy/blast_radius.py`, gates real agent-process spawning (drifter run's actual real-cost path today), not a live-server mode that doesn't exist. "Estimated replay coverage" in that section's live-fallback sense stays unbuilt, but the useful reading of it — what fraction of an agent's calls the corpus can answer — is built as DEC-027(c) (`replay/coverage.py`), shown alongside the preview |
 | F-32 | Budget and hard limits | ✅ Built, reframed | `policy/budget.py`; `--budget` is a TOOL-CALL ceiling (not literally "model calls" — unobservable, docs/SPEC.md §15 limitation 2), checked before each repeat starts, never mid-run. `--dry-run` reuses F-31's preview |
-| F-33 | `drifter init` | ⚠️ Built narrower than spec, deliberate | F-26 now exists but `init` still doesn't call it — done-when bar doesn't require it, wiring classification into `init` itself is separate, unrequested scope |
+| F-33 | `drifter init` | ✅ Built | Generates project config. `--classify` starts the discovered stdio servers and reports F-26 tool-risk classifications. |
 | F-34 | Subprocess agent adapter (stdio) | ✅ Built | Gate 2 scope, deliberately narrower than original spec text (now widened by F-38, not replaced) |
 | F-35 | `drifter run` | ✅ Built | Gate 3 minimal scope, deliberate (no `--budget`, no adaptive scheduling, no full report format) |
 | F-36 | `drifter score` / `drifter report` | ✅ Both built | `cli/report_format.py` split out of `cli/run.py` so `cli/report.py` stays genuinely execution-free — `mutation_log` is a real, stated gap (not reconstructable from disk, see F-36's own entry) |
@@ -63,7 +63,7 @@ table and docs/PHASES.md for gate-level narrative.
 | F-46 | Auth-aware fingerprint + `doctor` auth checks | ✅ Built (P4) | Fingerprint records auth type + GRANTED scopes, never a token; legacy hashes unchanged; cohort/comparison compare the grant; doctor reports login, discovery, S256, issuer and grant drift per credential type |
 | F-47 | Token non-disclosure checks | ✅ Fixture rehearsal passed | The installed CLI passed canary checks for login, refresh, observation, 401, 403 and offline replay in all three interactive identity modes. See the tool-result redaction limit in SECURITY.md. |
 | F-48 | Record + config schema freeze | ✅ Built for 1.0.0 | New records are "1.0"; the reader accepts "0.1" and "1.0"; `drifter.yaml` `version: 1` is unchanged |
-| F-49 | CLI public-API contract | ❌ Not built — 1.0.0 | `drifter --version`; commands, flags, exit codes documented as semver API; deprecation policy |
+| F-49 | CLI public-API contract | ✅ Built for 1.0.0 | `drifter --version`; commands, flags, exit codes documented as semver API; deprecation policy |
 
 **Priority order for what to build next**, per docs/PHASES.md's own v1 ordering and the
 dependency chain above (not a re-ranking, just made explicit in one place):
@@ -809,21 +809,16 @@ zero budget for the mutated arm at all — a real partial report, not a crash.
 ### F-33 `drifter init`
 
 **Technical:** Scans common MCP client config locations (`.mcp.json`,
-`.cursor/mcp.json`, `claude_desktop_config.json`), extracts server definitions, runs
-initial tool classification (F-26), writes a starter `drifter.yaml`. **Built narrower
-than this text** (see CHANGELOG.md's `drifter init` entry, added while sanity-checking
-Gate 4's own handoff checklist): F-26 (`policy/`) doesn't exist yet, and
-`cli.config.DrifterConfig` has no risk-classification field to populate even if it
-did, so the shipped `cli/init.py` scans and writes `drifter.yaml` without the
-classification step. The "Done when" bar below doesn't require classification output,
-so this narrower version still satisfies it — same pattern as F-34's own documented
-narrower-than-spec scope immediately below.
+`.cursor/mcp.json`, `claude_desktop_config.json`), extracts stdio server
+definitions, and writes starter `drifter.yaml` and `calibration.yaml`. With
+`--classify`, it starts the discovered servers, lists their tools, and reports
+F-26 risk levels and sources. A failed manifest fetch reports a warning and
+leaves the generated config usable.
 
 **Simple:** Finds your existing tool setup automatically and writes most of the config
 file for you — you shouldn't have to type your own server list by hand.
 
-**Depends on:** F-26 for the full spec above; the shipped version depends on none of
-the above (see the narrowing note).
+**Depends on:** F-26 for `--classify`.
 **Done when:** run against a real project, produces a working `drifter.yaml` with zero
 manual edits required to run `drifter observe`. **Met** — verified end-to-end against
 a real scanned `.mcp.json`.

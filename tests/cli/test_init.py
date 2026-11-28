@@ -6,22 +6,15 @@ skipped as "just a config scanner": found while sanity-checking Gate
 command a second user is told to run -- didn't exist as a CLI
 subcommand at all (docs/CHANGELOG.md's corresponding entry).
 
-Deliberately NARROWER than docs/FEATURES.md's F-33 text ("runs initial
-tool classification (F-26)"): `policy/` (F-26, tool risk
-classification) is empty -- not built in Gate 3 despite PHASES.md's
-checklist naming it -- and `cli.config.DrifterConfig` has no
-risk-classification field to populate even if it were. F-33's own
-stated "Done when" bar ("produces a working drifter.yaml with zero
-manual edits required to run drifter observe") does not require
-classification output, so this narrower scope still satisfies it. Same
-precedent as F-34's own documented narrower-than-spec Gate 2 scope
-(cli/subprocess_adapter.py's docstring) -- built and tested standalone
-against what actually exists today, not against an aspirational shape.
+The default scan writes config without starting servers. The explicit
+classification path exercises the same F-26 tool-risk rules as doctor.
 """
 
 from __future__ import annotations
 
+import io
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -291,3 +284,33 @@ def test_starter_calibration_is_byte_identical_to_the_repo_calibration(tmp_path)
 
     repo_copy = Path(__file__).resolve().parents[2] / "calibration.yaml"
     assert starter_calibration_text() == repo_copy.read_text(encoding="utf-8")
+
+def test_init_classifies_discovered_tools_over_stdio(tmp_path, monkeypatch):
+    import mcp_drifter.cli.init as init_mod
+
+    monkeypatch.setattr(init_mod, "claude_desktop_config_path", lambda: None)
+    server = Path(__file__).resolve().parents[1] / "fixtures" / "orders_server.py"
+    _write_json(tmp_path / ".mcp.json", {"mcpServers": {
+        "orders": {"command": sys.executable, "args": [str(server)]},
+        "unreachable": {"command": str(tmp_path / "missing-server")},
+    }})
+    output = tmp_path / "drifter.yaml"
+    status = io.StringIO()
+    run_init(output, tmp_path, status_stream=status, classify=True)
+
+    assert [server.name for server in load_config(output).servers] == ["orders", "unreachable"]
+    assert "get_order: read_only_local" in status.getvalue()
+    assert "could not fetch tool manifest" in status.getvalue()
+
+
+def test_init_without_classify_does_not_start_discovered_servers(tmp_path, monkeypatch):
+    import mcp_drifter.cli.init as init_mod
+
+    monkeypatch.setattr(init_mod, "claude_desktop_config_path", lambda: None)
+    marker = tmp_path / "started"
+    command = f"from pathlib import Path; Path({str(marker)!r}).touch()"
+    _write_json(tmp_path / ".mcp.json", {"mcpServers": {
+        "local": {"command": sys.executable, "args": ["-c", command]},
+    }})
+    run_init(tmp_path / "drifter.yaml", tmp_path)
+    assert not marker.exists()

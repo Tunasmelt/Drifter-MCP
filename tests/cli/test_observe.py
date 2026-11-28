@@ -11,12 +11,15 @@ passing.
 """
 
 import io
+import subprocess
 import sys
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 import anyio
 import pytest
+import yaml
 from mcp import ClientSession
 from mcp.client.stdio import StdioServerParameters, stdio_client
 
@@ -308,3 +311,79 @@ def test_run_observe_raises_actionable_config_error_for_an_unreachable_url(tmp_p
 @pytest.fixture
 def anyio_backend():
     return "asyncio"
+
+def test_sigint_stops_stdio_server_that_ignores_eof(tmp_path):
+    heartbeat = tmp_path / "heartbeat"
+    stop = tmp_path / "stop"
+    closed = tmp_path / "transport-closed"
+    # This stand-in deliberately ignores stdin and can exit on its own during
+    # test cleanup, including when observe leaves it alive.
+    child = """
+from pathlib import Path
+import sys, time
+heartbeat, stop = map(Path, sys.argv[1:])
+deadline = time.monotonic() + 20
+while not stop.exists() and time.monotonic() < deadline:
+    with heartbeat.open("ab") as stream:
+        stream.write(b".")
+    time.sleep(0.05)
+"""
+    config = tmp_path / "drifter.yaml"
+    config.write_text(yaml.safe_dump({
+        "version": 1,
+        "servers": [{"name": "stubborn", "command": [sys.executable, "-c", child, str(heartbeat), str(stop)]}],
+    }), encoding="utf-8")
+    driver = """
+from contextlib import asynccontextmanager
+from pathlib import Path
+import signal, sys
+import anyio
+from mcp_drifter.cli import observe
+from mcp_drifter.record import proxy
+
+config, heartbeat, closed = map(Path, sys.argv[1:])
+run = anyio.run
+stdio_client = proxy.stdio_client
+
+@asynccontextmanager
+async def track_upstream(server):
+    async with stdio_client(server) as streams:
+        yield streams
+    closed.touch()
+
+proxy.stdio_client = track_upstream
+
+def run_with_interrupt(func, *args):
+    async def send_sigint():
+        with anyio.fail_after(8):
+            while not heartbeat.exists() or heartbeat.stat().st_size < 3:
+                await anyio.sleep(0.05)
+        signal.raise_signal(signal.SIGINT)
+
+    async def wrapper():
+        async with anyio.create_task_group() as tasks:
+            tasks.start_soon(send_sigint)
+            await func(*args)
+
+    run(wrapper)
+
+observe.anyio.run = run_with_interrupt
+observe.run_observe(config)
+"""
+    with (tmp_path / "observe.stderr").open("wb") as stderr:
+        with subprocess.Popen([sys.executable, "-c", driver, str(config), str(heartbeat), str(closed)],
+                              stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=stderr) as observe:
+            try:
+                assert observe.wait(timeout=12) == 0
+                assert closed.exists(), "observe exited before the SDK shut down the upstream"
+                size = heartbeat.stat().st_size
+                assert size >= 3
+                time.sleep(0.5)
+                assert heartbeat.stat().st_size == size, "upstream still running after Ctrl+C"
+            finally:
+                stop.touch()
+                if observe.poll() is None:
+                    observe.kill()
+
+    (recording,) = (tmp_path / ".drifter" / "runs").glob("*.jsonl")
+    assert [record.record_type for record in read_session(recording)] == ["session_start", "session_end"]

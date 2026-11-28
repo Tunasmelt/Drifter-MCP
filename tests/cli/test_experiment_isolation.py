@@ -29,6 +29,7 @@ from mcp_drifter.cli.config import ConfigError
 from mcp_drifter.cli.report import build_report_result, run_report
 from mcp_drifter.cli.run import run_mutation_comparison, run_run
 from mcp_drifter.record.reader import read_session
+from mcp_drifter.record.redact import redact_string
 from mcp_drifter.record.schema import ToolCall
 
 FIXTURES = Path(__file__).parent.parent / "fixtures"
@@ -125,7 +126,7 @@ def test_experiment_settings_are_persisted(tmp_path):
     assert settings["assertions"]["calls"] == [next(r for r in read_session(GOLDEN) if isinstance(r, ToolCall)).tool_name]
     assert settings["policy"]["destructive"] == ["get_file_info"]
     assert settings["calibration"]["behavior"]["margin"] == 0.3
-    assert settings["agent_command"][0] == sys.executable
+    assert settings["agent_command"][0] == redact_string(sys.executable)
 
 
 # --- dry run -----------------------------------------------------------------------------

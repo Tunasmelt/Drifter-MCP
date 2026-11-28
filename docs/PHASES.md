@@ -1794,17 +1794,29 @@ must not imply otherwise.
       record round-trips, and equivalent 0.1 and 1.0 limitation 22 recordings
       rebuild the same report bytes. An unsupported version identifies the
       file, line, and supported versions.
-- [ ] F-49 `drifter --version`, CLI help-snapshot test, deprecation helper, §12 declared
-      public API.
-- [ ] Fix F-05: null `tool_manifest_hash` when `list_tools()` isn't called first
-      (§15 limitation 14).
-- [ ] Fix F-09: Ctrl+C must terminate the spawned real server (§15 limitation 9).
-- [ ] Fix F-33: `drifter init` runs F-26 classification.
-- [ ] Re-confirm as documented, NOT fixed: F-07 (limitation 8), F-16 (limitation 13),
-      F-19 (limitation 15, older-handshake clients only: R5 verified `ttlMs: 0` and
-      private `cacheScope` on 2026-07-28 sessions), limitation 16. README states each.
-- [ ] SECURITY.md "Supported versions" rewritten for a 1.x line.
-- [ ] Release 1.0.0 with the same fresh-wheel checks.
+- [x] F-49 adds `drifter --version`, snapshots every command's help, and
+      documents the CLI public API in §12. `run --force` prints a deprecation
+      warning while continuing to accept the option.
+- [x] F-05: a late `tools/list` supplies the hash through `SessionEnd`. Analysis
+      rebuilds the fingerprint with the recorded hash so call order does not
+      alter the comparison (§15 limitation 14). A session with no observed
+      manifest still has an unknown hash.
+- [x] F-09: Ctrl+C closes the SDK stdio transport and stops its upstream
+      subprocess before flushing the recording and exiting (§15 limitation 9).
+- [x] F-33: `drifter init --classify` fetches tool manifests from the discovered servers and
+      reports their F-26 classifications. Plain `init` scans config files.
+- [x] Re-confirmed limitations 8, 13, 15, and 16 on the installed 1.0.0
+      wheel. Seven regression cases covered segmentation, description checking,
+      both MCP handshake eras, replay coverage, and the Behavior evidence floor.
+      The README lists each limitation.
+- [x] SECURITY.md documents security updates for the latest published 1.x release.
+- [ ] Release 1.0.0 through the publish workflow.
+      Local preflight passed. The wheel and source distribution for 1.0.0
+      passed strict Twine and the installed CLI smoke checks. Runtime
+      dependency audits passed on Windows and Linux. Installed-wheel full
+      suites finished with 1,849 passed on Windows/Python 3.11 and 1,861
+      passed on Linux/Python 3.12. The targeted Python 3.13 suite passed
+      56 tests. The publish workflow and production install remain pending.
 
 #### Exit test
 
