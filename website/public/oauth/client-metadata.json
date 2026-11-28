@@ -1,0 +1,7 @@
+{
+  "client_id": "https://tunasmelt.github.io/Drifter-MCP/oauth/client-metadata.json",
+  "client_name": "Drifter",
+  "redirect_uris": ["http://127.0.0.1/callback"],
+  "grant_types": ["authorization_code", "refresh_token"],
+  "response_types": ["code"]
+}

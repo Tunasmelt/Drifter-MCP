@@ -76,9 +76,9 @@ filesystem and network access. The relevant boundaries are:
   - **Limits, stated plainly.** Recording redaction is pattern-based (F-04): a credential a server returns inside
     a tool RESULT is covered only if it looks like a secret. Discovery follows URLs the server's own metadata
     names (the usual OAuth trust model); credentials only go to the configured `issuer`. A revoked token ends an
-    `observe` run rather than retrying. If the client-ID-document (CIMD) option is used, Drifter's client identity
-    is a document on the project website, so whoever controls that domain controls the identity authorization
-    servers see; no such document is published yet.
+    `observe` run rather than retrying. When the server supports client ID metadata documents (CIMD),
+    Drifter uses its permanent GitHub Pages document as the client ID. Control of that published path
+    determines the client metadata authorization servers receive.
 - **Dependencies.** `pip-audit` runs in CI on every push and pull request, failing the
   build on known high/critical-severity vulnerabilities in the dependency tree.
 

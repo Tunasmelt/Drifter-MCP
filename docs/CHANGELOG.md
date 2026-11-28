@@ -6,6 +6,16 @@ not just a diff.
 
 ---
 
+## 0.3.0 F-43: GitHub Pages client identity
+
+The user selected GitHub Pages for DEC-030. The permanent `client_id` is
+`https://tunasmelt.github.io/Drifter-MCP/oauth/client-metadata.json`.
+The Pages build copies the draft -03 metadata document from `website/public/`.
+The default website build serves the landing page without the document.
+A CLI fixture test uses the repository document to validate a login through
+the loopback callback without dynamic registration. Public deployment and
+acceptance by a real authorization server remain release checks.
+
 ## 0.3.0 P5 (part 1): SECURITY.md and README describe the built auth
 
 SECURITY.md "Upstream credentials" said "nothing uses a stored login yet", false since F-44; it now states what
