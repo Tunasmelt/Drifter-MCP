@@ -6,6 +6,16 @@ not just a diff.
 
 ---
 
+## 0.3.0 F-43: client identity audit fixes
+
+- Added `drifter auth login SERVER --dynamic-registration` for servers that offer
+  DCR but reject CIMD's OS-assigned loopback port. A CIMD timeout points to the
+  flag when the server advertises DCR.
+- Declared `token_endpoint_auth_methods_supported: ["none"]` in the GitHub Pages
+  document, following CIMD draft -03's public-client recommendation.
+- Added a pull-request Pages build and a byte comparison between the metadata
+  source and the deployable artifact.
+
 ## 0.3.0 F-43: GitHub Pages client identity
 
 The user selected GitHub Pages for DEC-030. The permanent `client_id` is
@@ -13,8 +23,12 @@ The user selected GitHub Pages for DEC-030. The permanent `client_id` is
 The Pages build copies the draft -03 metadata document from `website/public/`.
 The default website build serves the landing page without the document.
 A CLI fixture test uses the repository document to validate a login through
-the loopback callback without dynamic registration. Public deployment and
-acceptance by a real authorization server remain release checks.
+the loopback callback without dynamic registration. PR #15 deployed the document
+on November 28, 2026. The URL returned HTTP 200 and JSON without redirects, and
+the bytes matched the repository file. Sentry displayed Drifter's consent screen
+for the CLI-generated S256 request with an ephemeral loopback port and `org:read`.
+The check stopped before consent. Token exchange and an authenticated MCP session
+remain part of P5 dogfooding.
 
 ## 0.3.0 P5 (part 1): SECURITY.md and README describe the built auth
 

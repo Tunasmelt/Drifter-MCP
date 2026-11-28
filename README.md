@@ -504,6 +504,9 @@ servers:
 - **Client identity:** OAuth uses `auth.client_id` if you registered a client (redirect URI
   `http://127.0.0.1/callback`). Otherwise Drifter uses its GitHub Pages client ID with servers that
   advertise client ID metadata documents (CIMD). Other servers must support dynamic client registration.
+  CIMD requires the server to accept an OS-assigned port for the loopback callback. If the server
+  rejects that port and also supports dynamic client registration, run
+  `drifter auth login remote-crm --dynamic-registration` to register the exact callback URI.
 - **Limits:** a server that does not advertise PKCE `S256`, or whose endpoints are cleartext on a remote host, is
   refused.
   `drifter doctor` checks each step (login, discovery, PKCE, granted scopes) and says which one failed. See

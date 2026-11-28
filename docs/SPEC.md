@@ -231,19 +231,17 @@ token out of Drifter's own records, logs and error text (F-47).
 `client_id_metadata_document_supported`. DEC-030 fixes Drifter's `client_id` to
 `https://tunasmelt.github.io/Drifter-MCP/oauth/client-metadata.json`.
 The GitHub Pages build serves the document. Changing the URL would create a new
-OAuth client. The document targets CIMD **draft -03**, not the -00 the
-2026-07-28 spec cites: the MCP draft revision already moves its MUST to -03, and a
--03-shaped document is also valid under -00. Under -03 that means: the URL has a
-non-root path and is written in RFC 3986 §6.2.2–6.2.3 normalized form, because
-authorization servers compare it by exact string; the document carries neither
-`token_endpoint_auth_method` nor `token_endpoint_auth_methods_supported`, which -03
-reads as `none` (Drifter is a public client, so this is correct, and RFC 7591's
-`client_secret_basic` default no longer applies); `redirect_uris` are loopback
-(`http://127.0.0.1/callback`), and -03 now explicitly lets the port vary for loopback
-redirects (RFC 9700 §4.1.3). A malformed document is a terminal failure under -03, not
-a retry; (3) Dynamic Client Registration, when a
-`registration_endpoint` is advertised; (4) otherwise an actionable error naming options
-1 and `bearer_env`.
+OAuth client. The document targets CIMD **draft -03**. The normalized, non-root URL
+matches `client_id` exactly, and `token_endpoint_auth_methods_supported: ["none"]`
+declares a public client. The document lists `http://127.0.0.1/callback` as the
+loopback redirect. Drifter uses an OS-assigned port, as draft -03 permits
+(RFC 9700 §4.1.3). Some servers following draft -00 require an exact redirect URI
+including the port. If the server also supports DCR, use `drifter auth login SERVER
+--dynamic-registration` to register the chosen port. This flag requires a server
+without a pre-registered `auth.client_id`.
+(3) Dynamic Client Registration, when a `registration_endpoint` is advertised and
+CIMD is unavailable or explicitly skipped. (4) An actionable error naming
+pre-registration and `bearer_env` when neither registration route is available.
 
 **Token storage:** OS keyring when the optional `keyring` extra has a usable backend,
 else a private file in the platform user config directory (`~/.config/drifter/` on

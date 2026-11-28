@@ -34,7 +34,7 @@ from mcp.shared._httpx_utils import create_mcp_http_client
 from mcp.shared.auth import OAuthClientInformationFull, OAuthClientMetadata, OAuthToken
 from pydantic import AnyUrl, PrivateAttr
 
-from mcp_drifter.auth.callback import CallbackListener
+from mcp_drifter.auth.callback import CallbackListener, CallbackTimeout
 from mcp_drifter.auth.config import is_loopback_host
 from mcp_drifter.auth.errors import LoginRefused
 from mcp_drifter.auth.storage import TokenStore, canonical_server_url
@@ -142,7 +142,15 @@ class _DrifterProvider(OAuthClientProvider):
                     f"(http://{parts.hostname}) on a remote host; refusing to log in, because the login code and tokens "
                     "would travel unencrypted. The endpoint must be https"
                 )
-        return await super()._perform_authorization_code_grant()
+        try:
+            return await super()._perform_authorization_code_grant()
+        except CallbackTimeout as exc:
+            client = self.context.client_info
+            if metadata.registration_endpoint and client and client.client_id == self.context.client_metadata_url:
+                raise CallbackTimeout(
+                    f"{exc}. If the browser reports a rejected loopback redirect, retry with --dynamic-registration."
+                ) from None
+            raise
 
 
 async def _open_browser(url: str, open_browser: Callable[[str], Awaitable[None] | None]) -> None:
@@ -162,13 +170,13 @@ async def default_open_browser(url: str) -> None:
 
 def _no_way_to_register(server: ServerConfig, *, saw_metadata_documents: bool) -> str:
     what = (
-        "supports client-ID metadata documents, but Drifter has no published document to offer yet, and offers no "
-        "dynamic client registration"
+        "offers no dynamic client registration. It supports client-ID metadata documents, which are disabled for "
+        "this login. Try again without --dynamic-registration"
         if saw_metadata_documents
         else "offers neither client-ID metadata documents nor dynamic client registration"
     )
     return (
-        f"server {server.name!r} {what}, so Drifter has no client identity to present. Register a client with it yourself "
+        f"server {server.name!r} {what}. You can also register a client with it yourself "
         "and set `auth.client_id` in drifter.yaml (redirect URI http://127.0.0.1/callback), or use "
         "`auth: {type: bearer_env, token_env: NAME}` with a token you obtain another way"
     )

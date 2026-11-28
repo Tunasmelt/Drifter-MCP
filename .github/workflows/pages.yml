@@ -12,13 +12,17 @@ on:
     paths:
       - "website/**"
       - ".github/workflows/pages.yml"
+  pull_request:
+    paths:
+      - "website/**"
+      - ".github/workflows/pages.yml"
   workflow_dispatch: {}
 
 permissions:
   contents: read
 
 concurrency:
-  group: pages
+  group: pages-${{ github.event.pull_request.number || 'deploy' }}
   cancel-in-progress: false
 
 jobs:
@@ -42,13 +46,19 @@ jobs:
       - name: Build
         run: npm run build -- --mode github-pages
 
+      - name: Verify OAuth client metadata in the Pages artifact
+        run: cmp public/oauth/client-metadata.json dist/oauth/client-metadata.json
+
       - uses: actions/configure-pages@v6
+        if: github.event_name != 'pull_request'
 
       - uses: actions/upload-pages-artifact@v5
+        if: github.event_name != 'pull_request'
         with:
           path: website/dist
 
   deploy:
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     permissions:

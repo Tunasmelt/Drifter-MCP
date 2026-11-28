@@ -102,7 +102,7 @@ DEFAULT_TOOLS = (
 @dataclass(frozen=True)
 class FixtureConfig:
     protection: Literal["oauth", "static_bearer", "open"] = "oauth"  # "open": a server that never asks for credentials
-    registration: Literal["preregistered", "cimd", "dcr"] = "dcr"
+    registration: Literal["preregistered", "cimd", "dcr", "cimd_and_dcr"] = "dcr"
     client_credentials: bool = False
     advertise_s256: bool = True
     # Serve a different authorization / token endpoint in the metadata (for example a cleartext one on a remote host).
@@ -264,7 +264,7 @@ class FixtureProvider:
         state = self.state
         if client_id in state.clients:
             return state.clients[client_id]
-        if state.config.registration == "cimd" and client_id in state.published_documents:
+        if client_id in state.published_documents:
             return self._client_from_document(client_id, state.published_documents[client_id])
         return None
 
@@ -562,7 +562,9 @@ def _build_app(state: FixtureState):
         return _FixtureMiddleware(app, state)
 
     provider = FixtureProvider(state)
-    registration = ClientRegistrationOptions(enabled=config.registration == "dcr", valid_scopes=ALL_SCOPES, default_scopes=["read"])
+    registration = ClientRegistrationOptions(
+        enabled=config.registration in ("dcr", "cimd_and_dcr"), valid_scopes=ALL_SCOPES, default_scopes=["read"]
+    )
     auth = AuthSettings(
         issuer_url=AnyHttpUrl(state.origin),
         resource_server_url=AnyHttpUrl(state.mcp_url),
@@ -591,7 +593,7 @@ def _build_app(state: FixtureState):
         document["token_endpoint"] = config.token_endpoint_override
     if config.issuer_mismatch:
         document["issuer"] = ISSUER_MISMATCH_VALUE
-    if config.registration == "cimd":
+    if config.registration in ("cimd", "cimd_and_dcr"):
         document["client_id_metadata_document_supported"] = True
     grants = ["authorization_code"] + (["refresh_token"] if config.refresh_tokens else [])
     document["grant_types_supported"] = grants + (["client_credentials"] if config.client_credentials else [])
@@ -622,7 +624,7 @@ def _seed_clients(state: FixtureState) -> None:
             scope=" ".join(ALL_SCOPES),
         )
         state.clients[PREREGISTERED_CLIENT_ID] = provider._wrap(info)
-    if registration == "cimd":
+    if registration in ("cimd", "cimd_and_dcr"):
         state.publish_client_document(CIMD_CLIENT_URL, default_client_document())
     if state.config.client_credentials:
         state.clients[MACHINE_CLIENT_ID] = OAuthClientInformationFull(

@@ -1718,10 +1718,13 @@ docs/CHANGELOG.md's "Planned: 0.3.0 and 1.0.0" entry for each one's reasoning.
       client ID (DEC-030). The Pages build copies the document from
       `website/public/`. The CLI fixture test loads that file, checks the exact
       `client_id` and loopback redirect, and verifies login with an OS-assigned port.
-- [ ] Publish the metadata on GitHub Pages. Verify that
+- [x] Publish the metadata on GitHub Pages. On 2026-11-28,
       `https://tunasmelt.github.io/Drifter-MCP/oauth/client-metadata.json`
-      returns HTTP 200 and JSON directly. Verify that one real authorization server
-      accepts the client ID and callback, since deployed servers may implement -00.
+      returned HTTP 200 and JSON directly, with the same bytes as the deployed file.
+      Sentry's authorization endpoint accepted a Drifter-generated request with
+      this client ID, S256, a temporary loopback port, and `org:read`. It displayed
+      the Drifter consent screen. A signed-in token exchange and read-only MCP
+      session remain part of P5 dogfooding.
 
 **P4 — wiring, errors, fingerprint**
 - [x] F-44 authed `http_client` in `connect_to_server`; refresh; exit-4 paths. Built: `auth/session.py`
