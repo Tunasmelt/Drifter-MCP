@@ -7,16 +7,8 @@ didn't exist at all. A second user's literal first command would have
 failed with argparse's "invalid choice" error before ever reaching
 `drifter observe` (docs/CHANGELOG.md's corresponding entry).
 
-Deliberately NARROWER than docs/FEATURES.md's F-33 text ("runs initial
-tool classification (F-26)"): `policy/` (F-26) is empty — not built in
-Gate 3 despite PHASES.md's own checklist naming it — and
-`cli.config.DrifterConfig` has no risk-classification field to
-populate even if it were. F-33's own "Done when" bar ("produces a
-working drifter.yaml with zero manual edits required to run `drifter
-observe`") doesn't require classification output, so this narrower
-scope still satisfies it — same precedent as F-34's documented
-narrower-than-spec Gate 2 scope (cli/subprocess_adapter.py's
-docstring).
+With --classify, connect to the generated servers and show their initial
+tool-risk classifications. The default config scan starts no subprocesses.
 
 Scans known MCP client config file locations for STDIO-transport
 server definitions only — the sole transport Drifter's v0 architecture
@@ -54,9 +46,10 @@ from importlib import resources
 from pathlib import Path
 from typing import Any, TextIO
 
+import anyio
 import yaml
 
-from mcp_drifter.cli.config import ConfigError, ServerConfig
+from mcp_drifter.cli.config import ConfigError, ServerConfig, load_config, load_project_calibration
 
 
 @dataclass(frozen=True)
@@ -177,8 +170,8 @@ def _render_drifter_yaml(servers: list[ServerConfig]) -> str:
         "#\n"
         "# `drifter observe` reads `servers:` and `record:`. `drifter run` also\n"
         "# needs an `agent:` block, and `tasks:` for task assertions.\n"
-        "# `drifter init` itself does not classify tool risk; `drifter doctor`\n"
-        "# reports classification (F-26). See docs/SPEC.md §15 for stated\n"
+        "# Use `drifter init --classify` during setup or `drifter doctor`\n"
+        "# afterward to review tool risk. See docs/SPEC.md §15 for stated\n"
         "# limitations. Review the server list below before running\n"
         "# `drifter observe` against it.\n\n"
     )
@@ -209,11 +202,30 @@ def starter_calibration_text() -> str:
     return resources.files("mcp_drifter").joinpath("calibration.yaml").read_text(encoding="utf-8")
 
 
+async def _report_initial_classifications(config_path: Path, output: TextIO) -> None:
+    from mcp_drifter.cli.upstream import fetch_tool_manifest
+    from mcp_drifter.policy.classify import classify_manifest
+
+    config = load_config(config_path, merge_tasks=False)
+    timeout = load_project_calibration(config_path).doctor.connectivity_timeout_seconds
+    for server in config.servers:
+        tools = await fetch_tool_manifest(server, timeout)
+        if tools is None:
+            print(f"[WARN] {server.name}: could not fetch tool manifest for classification", file=output)
+            continue
+        print(f"Tool risk for {server.name} ({len(tools)} tools):", file=output)
+        classifications = classify_manifest(tools, destructive_override=config.policy.destructive)
+        for name, classification in sorted(classifications.items()):
+            print(f"  - {name}: {classification.risk} ({classification.source})", file=output)
+
+
 def run_init(
     output_path: Path = Path("drifter.yaml"),
     search_root: Path = Path("."),
     force: bool = False,
     status_stream: TextIO = sys.stdout,
+    *,
+    classify: bool = False,
 ) -> None:
     """Scans known MCP client configs under `search_root` and writes a
     starter `drifter.yaml` to `output_path`. Raises `ConfigError` (same
@@ -263,3 +275,6 @@ def run_init(
         print(f"Skipped {len(skipped)} non-stdio or malformed entry(ies):", file=status_stream)
         for s in skipped:
             print(f"  - {s.name} ({s.source}): {s.reason}", file=status_stream)
+
+    if classify:
+        anyio.run(_report_initial_classifications, output_path, status_stream)

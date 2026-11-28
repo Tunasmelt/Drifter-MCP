@@ -1,0 +1,307 @@
+$ drifter --help
+usage: drifter [-h] [--version]
+               {init,observe,stats,doctor,score,coverage,report,run,fixture,auth,tasks,replay-serve}
+               ...
+
+positional arguments:
+  {init,observe,stats,doctor,score,coverage,report,run,fixture,auth,tasks,replay-serve}
+    init                Scan known MCP client configs and write a starter drifter.yaml
+    observe             Passthrough proxy, record only
+    stats               Summarize the recorded JSONL corpus
+    doctor              Config + connectivity pre-flight checks
+    score               Re-analyze recorded sessions, zero new execution
+    coverage            Projected replay coverage from recordings alone, zero new
+                        execution (DEC-027(c))
+    report              Re-render a prior `drifter run`'s full report from stored
+                        sessions, zero new execution (F-36)
+    run                 Baseline + one mutation operator, replay mode (F-35, Gate 3
+                        minimal scope)
+    fixture             Author and maintain response fixtures from the live server
+                        (read-only tools only)
+    auth                Log in to an OAuth-protected `url` server, show login state,
+                        or forget a login (F-43)
+    tasks               Mine recurring workflows from your recordings into task
+                        candidates, and approve them (F-28-F-30)
+    replay-serve        Serve a replayed manifest over real stdio, for a real agent to
+                        connect to
+
+options:
+  -h, --help            show this help message and exit
+  --version             Print the installed Drifter version and exit
+
+$ drifter init --help
+usage: drifter init [-h] [--output OUTPUT] [--search-root SEARCH_ROOT] [--force]
+                    [--classify]
+
+options:
+  -h, --help            show this help message and exit
+  --output OUTPUT       Where to write the generated config
+  --search-root SEARCH_ROOT
+                        Directory to look for .mcp.json / .cursor/mcp.json in
+  --force               Overwrite an existing config at --output
+  --classify            Start discovered stdio servers and show tool risk
+                        classifications
+
+$ drifter observe --help
+usage: drifter observe [-h] [--config CONFIG] [--server SERVER]
+
+options:
+  -h, --help       show this help message and exit
+  --config CONFIG  Path to drifter.yaml
+  --server SERVER  Server name from drifter.yaml (required if more than one is
+                   defined)
+
+$ drifter stats --help
+usage: drifter stats [-h] [--config CONFIG] [--runs-dir RUNS_DIR] [--server SERVER]
+
+options:
+  -h, --help           show this help message and exit
+  --config CONFIG      Path to drifter.yaml
+  --runs-dir RUNS_DIR  Corpus directory to read directly, bypassing drifter.yaml
+  --server SERVER      Restrict the summary to one server's tools
+
+$ drifter doctor --help
+usage: drifter doctor [-h] [--config CONFIG]
+
+options:
+  -h, --help       show this help message and exit
+  --config CONFIG  Path to drifter.yaml
+
+$ drifter score --help
+usage: drifter score [-h] [--config CONFIG] [--runs-dir RUNS_DIR]
+
+options:
+  -h, --help           show this help message and exit
+  --config CONFIG      Path to drifter.yaml
+  --runs-dir RUNS_DIR  Corpus directory to read directly, bypassing drifter.yaml
+
+$ drifter coverage --help
+usage: drifter coverage [-h] [--config CONFIG] [--runs-dir RUNS_DIR] [--server SERVER]
+                        [--curve] [--samples-per-size SAMPLES_PER_SIZE] [--seed SEED]
+
+options:
+  -h, --help            show this help message and exit
+  --config CONFIG       Path to drifter.yaml
+  --runs-dir RUNS_DIR   Corpus directory to read directly, bypassing drifter.yaml
+  --server SERVER       Server name (required if drifter.yaml defines more than one)
+  --curve               Also show coverage as a function of corpus size, to test for a
+                        plateau
+  --samples-per-size SAMPLES_PER_SIZE
+                        Subsets sampled per corpus size for --curve
+  --seed SEED           Sampling seed for --curve, so a reported curve is reproducible
+
+$ drifter report --help
+usage: drifter report [-h] [--config CONFIG] [--runs-dir RUNS_DIR] [--task-id TASK_ID]
+                      [--experiment EXPERIMENT]
+
+options:
+  -h, --help            show this help message and exit
+  --config CONFIG       Path to drifter.yaml
+  --runs-dir RUNS_DIR   Corpus directory to read directly, bypassing drifter.yaml
+  --task-id TASK_ID     The --task-id a prior `drifter run` was invoked with
+  --experiment EXPERIMENT
+                        Experiment id under run/<task-id>/ to rebuild (default: the
+                        latest)
+
+$ drifter run --help
+usage: drifter run [-h] [--config CONFIG] --fixture FIXTURE [FIXTURE ...] --server
+                   SERVER [--task-id TASK_ID] [--prompt PROMPT]
+                   [--operator {description_update,tool_addition,parameter_rename}]
+                   [--runs-dir RUNS_DIR] [--seed SEED] [--replay-discovered-values]
+                   [--response-fixture RESPONSE_FIXTURE] [--force] [--repeats REPEATS]
+                   [--timeout TIMEOUT] [--yes] [--no-adaptive] [--dry-run]
+                   [--budget BUDGET] [--max-wall-time MAX_WALL_TIME_S]
+
+options:
+  -h, --help            show this help message and exit
+  --config CONFIG       Path to drifter.yaml (needs an agent: block)
+  --fixture FIXTURE [FIXTURE ...]
+                        Already-recorded session JSONL(s) to replay from, and/or
+                        directories of them (DEC-027: coverage across a corpus is what
+                        keeps replay fidelity up)
+  --server SERVER       Server name the fixture session was recorded against
+  --task-id TASK_ID     Label for this task (no task-definition system exists yet —
+                        see cli/run.py)
+  --prompt PROMPT       Substituted into agent.command's {task.prompt} token
+  --operator {description_update,tool_addition,parameter_rename}
+  --runs-dir RUNS_DIR   Where to write new session JSONL, bypassing drifter.yaml
+  --seed SEED           Mutation seed (reproducible)
+  --replay-discovered-values
+                        R0/limitation 17: replay hands back the argument values this
+                        corpus witnessed being used after each call, so a replayed
+                        agent can rebuild the arguments it built live (experimental)
+  --response-fixture RESPONSE_FIXTURE
+                        Explicit YAML CallToolResult payloads for exact recorded
+                        requests (experimental; may contain sensitive test data)
+  --force               Deprecated and has no effect. Each run uses a new experiment
+                        directory.
+  --repeats REPEATS     Overrides calibration.yaml's baseline.repeats
+  --timeout TIMEOUT     Per-agent-run timeout in seconds
+  --yes, -y             Skip the blast-radius preview confirmation prompt (F-31,
+                        docs/SPEC.md §10)
+  --no-adaptive         Always run the full --repeats count on the mutated arm instead
+                        of stopping once the verdict is provably settled (F-27).
+                        Verdicts are identical either way; this only spends more real
+                        agent runs.
+  --dry-run             Show the blast-radius preview and exit without running
+                        anything (F-32)
+  --budget BUDGET       Max total tool calls across both arms before remaining repeats
+                        are skipped (F-32) — not a literal model-call count, see
+                        policy/budget.py
+  --max-wall-time MAX_WALL_TIME_S
+                        Max wall-clock seconds across both arms before remaining
+                        repeats are skipped (F-32)
+
+$ drifter fixture --help
+usage: drifter fixture [-h] {capture,check} ...
+
+positional arguments:
+  {capture,check}
+    capture        Call the live server with each recorded request and write a
+                   response fixture
+    check          Re-call the live server for each fixture entry and report FRESH /
+                   STALE / UNBOUND
+
+options:
+  -h, --help       show this help message and exit
+
+$ drifter fixture capture --help
+usage: drifter fixture capture [-h] [--config CONFIG] [--server SERVER] --fixture
+                               FIXTURE [FIXTURE ...] [--allow-tool ALLOW_TOOLS]
+                               [--timeout TIMEOUT] --output OUTPUT [--force]
+
+options:
+  -h, --help            show this help message and exit
+  --config CONFIG       Path to drifter.yaml
+  --server SERVER       Server name from drifter.yaml (required if more than one)
+  --fixture FIXTURE [FIXTURE ...]
+                        Recorded session file(s) or directory: the corpus
+  --allow-tool ALLOW_TOOLS
+                        Permit a tool classified 'unknown' to be called live (never a
+                        write/destructive tool)
+  --timeout TIMEOUT     Seconds for the whole live session
+  --output OUTPUT       Response fixture YAML to write
+  --force               Overwrite an existing --output
+
+$ drifter fixture check --help
+usage: drifter fixture check [-h] [--config CONFIG] [--server SERVER] --fixture
+                             FIXTURE [FIXTURE ...] [--allow-tool ALLOW_TOOLS]
+                             [--timeout TIMEOUT] --responses RESPONSES
+
+options:
+  -h, --help            show this help message and exit
+  --config CONFIG       Path to drifter.yaml
+  --server SERVER       Server name from drifter.yaml (required if more than one)
+  --fixture FIXTURE [FIXTURE ...]
+                        Recorded session file(s) or directory: the corpus
+  --allow-tool ALLOW_TOOLS
+                        Permit a tool classified 'unknown' to be called live (never a
+                        write/destructive tool)
+  --timeout TIMEOUT     Seconds for the whole live session
+  --responses RESPONSES
+                        Response fixture YAML to verify
+
+$ drifter auth --help
+usage: drifter auth [-h] {login,status,logout} ...
+
+positional arguments:
+  {login,status,logout}
+    login               Interactive browser login for one server (run this before
+                        `observe`)
+    status              Show login state per server: never a token
+    logout              Delete the stored login for one server (does not revoke it at
+                        the server)
+
+options:
+  -h, --help            show this help message and exit
+
+$ drifter auth login --help
+usage: drifter auth login [-h] [--no-browser] [--dynamic-registration]
+                          [--timeout TIMEOUT] [--config CONFIG]
+                          server
+
+positional arguments:
+  server                Server name from drifter.yaml
+
+options:
+  -h, --help            show this help message and exit
+  --no-browser          Only print the URL; do not try to open a browser
+  --dynamic-registration
+                        Use dynamic client registration instead of Drifter's client ID
+                        metadata document
+  --timeout TIMEOUT     Seconds to wait for the browser to finish (default 300)
+  --config CONFIG       Path to drifter.yaml
+
+$ drifter auth status --help
+usage: drifter auth status [-h] [--config CONFIG] [server]
+
+positional arguments:
+  server           Limit to one server
+
+options:
+  -h, --help       show this help message and exit
+  --config CONFIG  Path to drifter.yaml
+
+$ drifter auth logout --help
+usage: drifter auth logout [-h] [--config CONFIG] server
+
+positional arguments:
+  server           Server name from drifter.yaml
+
+options:
+  -h, --help       show this help message and exit
+  --config CONFIG  Path to drifter.yaml
+
+$ drifter tasks --help
+usage: drifter tasks [-h] {mine,approve} ...
+
+positional arguments:
+  {mine,approve}
+    mine          Group trajectories, mine recurring workflows, and write editable
+                  task candidates
+    approve       Promote an edited candidate to an approved task (needs a prompt you
+                  wrote)
+
+options:
+  -h, --help      show this help message and exit
+
+$ drifter tasks mine --help
+usage: drifter tasks mine [-h] [--config CONFIG] [--server SERVER]
+                          [--runs-dir RUNS_DIR] [--output OUTPUT]
+
+options:
+  -h, --help           show this help message and exit
+  --config CONFIG      Path to drifter.yaml
+  --server SERVER      Server name from drifter.yaml (required if more than one)
+  --runs-dir RUNS_DIR  Recorded sessions to mine, bypassing drifter.yaml
+  --output OUTPUT      Candidates file to write or append to (default: drifter.yaml's
+                       tasks_file, task_candidates.yaml)
+
+$ drifter tasks approve --help
+usage: drifter tasks approve [-h] [--config CONFIG] [--file FILE] task_id
+
+positional arguments:
+  task_id          The candidate's id, as written in the candidates file
+
+options:
+  -h, --help       show this help message and exit
+  --config CONFIG  Path to drifter.yaml
+  --file FILE      Candidates file (default: drifter.yaml's tasks_file)
+
+$ drifter replay-serve --help
+usage: drifter replay-serve [-h] --fixture FIXTURE [FIXTURE ...] --server SERVER
+                            [--runs-dir RUNS_DIR] [--raw-dir RAW_DIR]
+                            [--mutate {description_update,tool_addition,parameter_rename}]
+                            [--seed SEED]
+
+options:
+  -h, --help            show this help message and exit
+  --fixture FIXTURE [FIXTURE ...]
+                        Already-recorded session JSONL(s) to replay from, and/or
+                        directories of them (DEC-027)
+  --server SERVER       Server name the fixture session was recorded against
+  --runs-dir RUNS_DIR   Where to write the new recorded session JSONL
+  --raw-dir RAW_DIR     Defaults to <runs-dir>/../raw
+  --mutate {description_update,tool_addition,parameter_rename}
+                        Apply a mutation operator before serving (omit for baseline)
+  --seed SEED           Mutation seed (reproducible)

@@ -186,6 +186,16 @@ def test_a_late_manifest_session_is_now_valid(tmp_path):
     assert result.valid_runs == 1
 
 
+def test_late_manifest_uses_the_same_fingerprint_as_an_early_manifest(tmp_path):
+    early = _session(tmp_path, "early", calls=1, outcome="completed", exit_code=0, attempted=True)
+    late = _session(tmp_path, "late", calls=1, outcome="completed", exit_code=0, attempted=True, late=True)
+    expected = aggregate_baseline_runs("t", [early]).reference_environment
+    actual = aggregate_baseline_runs("t", [late]).reference_environment
+    assert expected is not None and actual is not None
+    assert actual.tool_manifest_hash == expected.tool_manifest_hash
+    assert actual.fingerprint == expected.fingerprint
+
+
 def test_unknown_lifecycle_fields_keep_the_old_behaviour(tmp_path):
     """observe/replay-serve sessions: outcome and attempt unknown. Not excluded on
     that basis; tracked, not guessed."""

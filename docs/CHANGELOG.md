@@ -6,6 +6,45 @@ not just a diff.
 
 ---
 
+## 1.0.0 release preflight
+
+Set the package and lockfile to 1.0.0. The README states the four reconfirmed
+limitations, and SECURITY.md describes support for the latest 1.x release.
+Strict Twine, installed CLI checks and runtime dependency audits passed.
+The full installed-wheel suites ran on Windows/Python 3.11 and Linux/Python
+3.12. Targeted tests also verified Python 3.13.
+
+The CLI help snapshot compares content across Python versions even when
+argparse wraps usage differently. The experiment test expects the redacted
+executable path when a temporary directory name matches the redactor.
+
+## 1.0.0 F-09 and F-33
+
+On Ctrl+C, `drifter observe` now allows the SDK to stop its stdio server
+before Drifter flushes its recording and exits. The regression uses a real
+child that keeps running with no stdin and verifies shutdown while the
+agent still holds its pipe open.
+
+`drifter init --classify` lists tools from the discovered stdio servers and
+reports the same risk classification used by `doctor`. It requires the
+explicit flag because it starts commands from discovered configuration.
+
+## 1.0.0 F-05: late manifest fingerprint
+
+Analysis already recovered a manifest hash recorded in `SessionEnd`. It now
+recomputes the comparison fingerprint with that hash as well, so calling a
+tool before `tools/list` yields the same identity as listing tools first.
+
+## 1.0.0 F-49 and distribution metadata
+
+`drifter --version` reports the installed package version. Help for every
+command is snapshot-tested, and §12 lists the public flags and exit codes.
+`run --force` incurs a one-line deprecation warning on stderr. Scripts can
+remove it because each run already gets its own experiment directory.
+
+Package metadata uses the MIT SPDX expression and includes `LICENSE` in both
+distributions. The proxy imports `CancelScope` from AnyIO's public module.
+
 ## 1.0.0 F-48: record and config schema freeze
 
 New session records use `schema_version: "1.0"`. The reader accepts both

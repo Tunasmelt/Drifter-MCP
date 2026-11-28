@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from importlib.metadata import version
 from pathlib import Path
 
 from mcp_drifter.cli.config import ConfigError
@@ -63,12 +64,16 @@ def _ensure_utf8_console_streams() -> None:
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="drifter")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {version('mcp-drifter')}",
+                        help="Print the installed Drifter version and exit")
     subparsers = parser.add_subparsers(dest="command")
 
     init_parser = subparsers.add_parser("init", help="Scan known MCP client configs and write a starter drifter.yaml")
     init_parser.add_argument("--output", type=Path, default=Path("drifter.yaml"), help="Where to write the generated config")
     init_parser.add_argument("--search-root", type=Path, default=Path("."), help="Directory to look for .mcp.json / .cursor/mcp.json in")
     init_parser.add_argument("--force", action="store_true", help="Overwrite an existing config at --output")
+
+    init_parser.add_argument("--classify", action="store_true", help="Start discovered stdio servers and show tool risk classifications")
 
     observe_parser = subparsers.add_parser("observe", help="Passthrough proxy, record only")
     observe_parser.add_argument("--config", type=Path, default=Path("drifter.yaml"), help="Path to drifter.yaml")
@@ -124,7 +129,7 @@ def _build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--seed", type=int, default=42, help="Mutation seed (reproducible)")
     run_parser.add_argument("--replay-discovered-values", action="store_true", help="R0/limitation 17: replay hands back the argument values this corpus witnessed being used after each call, so a replayed agent can rebuild the arguments it built live (experimental)")
     run_parser.add_argument("--response-fixture", type=Path, default=None, help="Explicit YAML CallToolResult payloads for exact recorded requests (experimental; may contain sensitive test data)")
-    run_parser.add_argument("--force", action="store_true", help="No effect since docs/PHASES.md R2: every run gets its own experiment directory, so nothing is ever reused or deleted")
+    run_parser.add_argument("--force", action="store_true", help="Deprecated and has no effect. Each run uses a new experiment directory.")
     run_parser.add_argument("--repeats", type=int, default=None, help="Overrides calibration.yaml's baseline.repeats")
     run_parser.add_argument("--timeout", type=float, default=60.0, help="Per-agent-run timeout in seconds")
     run_parser.add_argument(
@@ -227,6 +232,10 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _warn_deprecated_flag(command: str, flag: str, migration: str) -> None:
+    print(f"drifter {command}: warning: {flag} is deprecated. {migration}", file=sys.stderr)
+
+
 def main() -> None:
     _ensure_utf8_console_streams()
     parser = _build_parser()
@@ -236,7 +245,7 @@ def main() -> None:
         from mcp_drifter.cli.init import run_init
 
         try:
-            run_init(output_path=args.output, search_root=args.search_root, force=args.force)
+            run_init(output_path=args.output, search_root=args.search_root, force=args.force, classify=args.classify)
         except ConfigError as e:
             print(f"drifter init: {e}", file=sys.stderr)
             raise SystemExit(4) from None
@@ -304,6 +313,8 @@ def main() -> None:
         from mcp_drifter.cli.run import run_run
         from mcp_drifter.cli.report_format import compute_exit_code
 
+        if args.force:
+            _warn_deprecated_flag("run", "--force", "Remove this flag. Each run uses a new experiment directory.")
         try:
             result = run_run(
                 config_path=args.config,

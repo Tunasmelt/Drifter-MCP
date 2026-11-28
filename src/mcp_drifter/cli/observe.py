@@ -98,89 +98,10 @@ def handle_sigint(
     status_stream: TextIO,
     exit_fn=os._exit,
 ) -> None:
-    """The Ctrl+C response — a plain function, not a closure, specifically
-    so it can be unit-tested directly (with exit_fn mocked out) without
-    depending on OS signal delivery, which was found unreliable in a
-    sandboxed shell environment during this fix's own verification (see
-    tests/cli/test_observe.py's test for the substitute it uses instead).
+    """Flush the recording and exit without waiting on blocked agent stdin.
 
-    Verified by hand (commit message / CHANGELOG has the full
-    investigation): asyncio.Runner's default SIGINT handling — which
-    anyio.run() uses — converts the *first* Ctrl+C into cooperative task
-    cancellation (main_task.cancel()), only raising KeyboardInterrupt
-    directly on a second press. That cooperative path was proven to hang
-    indefinitely here: stdio_server()'s internal stdin_reader() delegates
-    its blocking read to a worker thread (anyio.wrap_file's generic
-    file-wrapping over a real OS file descriptor), and a blocking OS-level
-    read already in flight in a thread cannot be cancelled — it only
-    returns when data arrives or the fd closes, neither of which happens
-    while an agent is connected but idle (the realistic case: the user
-    hits Ctrl+C between tool calls, not mid-call). anyio's task-group
-    teardown waits for that thread to finish before considering the task
-    done, so the whole process hangs waiting for a thread that will never
-    return. A second Ctrl+C press (traced through
-    asyncio.runners.Runner._on_sigint's own escalation logic) was also
-    tested and did not reliably break this specific hang either —
-    confirmed via a deterministic in-process reproduction using
-    _thread.interrupt_main() (bypassing flaky OS console-signal delivery
-    entirely, which independently could not be confirmed to reach a
-    subprocess at all in this sandboxed environment even after the fix —
-    a real terminal's console should behave normally) with a control test
-    proving this is not a blanket "Windows doesn't support Ctrl+C"
-    limitation: a trivial anyio.run() wrapping only a subprocess wait
-    handled the identical interrupt correctly and returned in ~1.5s.
-
-    The fix bypasses cooperative cancellation entirely. recorder.close()
-    is plain synchronous file I/O against recorder's own state — it has
-    no dependency on run_passthrough_proxy's async task tree unwinding
-    gracefully at all. The caller installs this (wrapped in a lambda, to
-    match signal.signal's (signum, frame) callback shape) as the SIGINT
-    handler *before* anyio.run() runs, which pre-empts asyncio.Runner's
-    own installation (Runner.run() only installs its handler when
-    signal.getsignal(SIGINT) is still signal.default_int_handler), so
-    this handler — not Runner's — is what actually fires.
-
-    os._exit() skips stdio_client's own shutdown sequence
-    (record/proxy.py, Prompt 6's fix) entirely, so it never sends the
-    spawned real server subprocess an explicit terminate. Empirically
-    verified this is not actually a problem, not just assumed: killing
-    the wrapping process (even via os._exit(), which skips all Python-
-    level cleanup) makes the OS unconditionally close that process's file
-    descriptors, including the pipe holding the child's stdin open. The
-    child — built on the same stdio_server() as this project — sees that
-    as EOF and exits on its own; a real subprocess/psutil-tracked
-    reproduction (spawn, confirm the child is alive by PID, kill the
-    parent via this exact code path, poll the child's PID at t+0/1/2/3/
-    5/8s) found it already gone at the very first check, not "eventually
-    orphaned."
-
-    This is a genuine protocol-level SHOULD-requirement in the MCP spec
-    revision this project targets (2026-07-28, stdio transport page,
-    Shutdown section) — verified by fetching the actual spec text, not
-    assumed: "Servers SHOULD exit promptly when their standard input is
-    closed or reads return end-of-file. This is the primary graceful-
-    shutdown signal and the only portable one." That's spec text, not
-    merely this SDK's implementation choice — though SHOULD, not MUST,
-    so a non-compliant or unusually-written third-party server could
-    still choose not to honor it; this was verified for the fixture
-    server (built on the same SDK as this project), not tested against
-    an arbitrary implementation. The predecessor revision (2025-11-25)
-    has no equivalent explicit language — its shutdown section only
-    describes the client's sequence (close stdin, wait, SIGTERM, SIGKILL)
-    and says a server "MAY initiate shutdown by closing its output
-    stream... and exiting" (server-initiated shutdown, not the server's
-    expected response to the client closing stdin) — exit-on-EOF was
-    implied there, not stated.
-
-    Idempotent under re-entry (a rapid double Ctrl+C, or — in principle —
-    a signal arriving while this call is still on the stack, since
-    Python signal handlers aren't automatically safe against that): the
-    guard is recorder.closed, set at the very start of
-    SessionRecorder.close(), not the end, so it covers both a second
-    *sequential* call (recorder already fully closed) and a second
-    *nested* one (recorder mid-close, closed already True). A second
-    call here is a clean no-op — no re-written status line, no second
-    recorder.close(), no second exit_fn call.
+    For a connected stdio upstream, the proxy closes the SDK transport
+    before it calls this function. HTTP keeps its immediate-exit path.
     """
     if recorder.closed:
         return
@@ -191,12 +112,12 @@ def handle_sigint(
     exit_fn(0)
 
 
-async def _proxy_through_upstream(server: ServerConfig, target, on_message, on_rejected, grant=None) -> None:
+async def _proxy_through_upstream(server: ServerConfig, target, on_message, on_rejected, grant, on_interrupt) -> None:
     """`run_passthrough_proxy` with the credentials `server.auth` calls for (F-41). A config
     problem (variable unset, auth type not yet supported) raises here, before the proxy reads
     a byte of the agent's stdin, so it exits 4 immediately instead of hanging."""
     async with upstream_http_client(server, on_rejected, grant=grant) as http_client:
-        await run_passthrough_proxy(target, on_message, http_client)
+        await run_passthrough_proxy(target, on_message, http_client, on_interrupt=on_interrupt)
 
 
 def exit_on_upstream_rejection(
@@ -272,14 +193,15 @@ def run_observe(
     target = server_target(server)
     description = server.url if server.url is not None else " ".join(server.command)
 
-    # See handle_sigint's docstring for why this exists and what was
-    # verified by hand before relying on it.
-    previous_handler = signal.signal(signal.SIGINT, lambda signum, frame: handle_sigint(recorder, status, status_stream))
+    def on_interrupt() -> None:
+        handle_sigint(recorder, status, status_stream)
+
+    previous_handler = signal.signal(signal.SIGINT, lambda signum, frame: on_interrupt())
     try:
         status_stream.write(f"drifter observe — proxying {server.name!r} ({description})\n")
         status_stream.flush()
         try:
-            anyio.run(_proxy_through_upstream, server, target, on_message, on_rejected, grant)
+            anyio.run(_proxy_through_upstream, server, target, on_message, on_rejected, grant, on_interrupt)
         except* UpstreamAuthRejected as eg:
             # F-41/F-44: the SDK reports a 401/403 as an opaque "Server returned an error
             # response"; the response hook in cli/upstream.py kept the status and the

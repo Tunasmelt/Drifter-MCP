@@ -27,14 +27,17 @@ Prompt 2's exact passthrough-only behavior.
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import signal
 from collections.abc import AsyncIterable, Callable
 from contextlib import AbstractAsyncContextManager
 from enum import Enum
 
 import anyio
 import httpx2
-from anyio.abc import CancelScope, ObjectSendStream
+from anyio import CancelScope
+from anyio.abc import ObjectSendStream
 from mcp.client.stdio import StdioServerParameters, stdio_client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.server.stdio import stdio_server
@@ -87,6 +90,8 @@ async def run_passthrough_proxy(
     server: ServerTarget,
     on_message: MessageObserver | None = None,
     http_client: httpx2.AsyncClient | None = None,
+    *,
+    on_interrupt: Callable[[], None] | None = None,
 ) -> None:
     """Connects to `server` (spawned locally over stdio, or a Streamable
     HTTP URL) and pipes frames to/from our own stdio, unmodified.
@@ -96,11 +101,60 @@ async def run_passthrough_proxy(
     the child process if it hasn't already exited, via the chosen
     transport's own shutdown sequence.
     """
+    if on_interrupt is not None and isinstance(server, StdioServerParameters):
+        await _forward_stdio_until_interrupt(server, on_message, on_interrupt)
+        return
     async with connect_to_server(server, http_client) as (server_read, server_write):
-        async with stdio_server() as (agent_read, agent_write):
-            async with anyio.create_task_group() as tg:
-                tg.start_soon(_pump, agent_read, server_write, tg.cancel_scope, Direction.AGENT_TO_SERVER, on_message)
-                tg.start_soon(_pump, server_read, agent_write, tg.cancel_scope, Direction.SERVER_TO_AGENT, on_message)
+        await _forward_stdio(server_read, server_write, on_message)
+
+
+async def _forward_stdio(server_read, server_write, on_message: MessageObserver | None) -> None:
+    async with stdio_server() as (agent_read, agent_write):
+        async with anyio.create_task_group() as tg:
+            tg.start_soon(_pump, agent_read, server_write, tg.cancel_scope, Direction.AGENT_TO_SERVER, on_message)
+            tg.start_soon(_pump, server_read, agent_write, tg.cancel_scope, Direction.SERVER_TO_AGENT, on_message)
+
+
+async def _forward_stdio_until_interrupt(
+    server: StdioServerParameters,
+    on_message: MessageObserver | None,
+    on_interrupt: Callable[[], None],
+) -> None:
+    """On Ctrl+C, close the SDK transport before waiting for agent stdin."""
+    loop = asyncio.get_running_loop()
+    stopped = anyio.Event()
+    interrupted = False
+
+    def request_interrupt(signum, frame) -> None:
+        nonlocal interrupted
+        interrupted = True
+        loop.call_soon_threadsafe(stopped.set)
+
+    async def forward(server_read, server_write) -> None:
+        try:
+            await _forward_stdio(server_read, server_write, on_message)
+        except Exception:
+            if not interrupted:
+                raise
+        finally:
+            stopped.set()
+
+    previous = signal.signal(signal.SIGINT, request_interrupt)
+    try:
+        async with anyio.create_task_group() as forwarding:
+            try:
+                async with connect_to_server(server) as (server_read, server_write):
+                    if not interrupted:
+                        forwarding.start_soon(forward, server_read, server_write)
+                    await stopped.wait()
+            finally:
+                if interrupted:
+                    # The agent can keep stdin open indefinitely. The CLI flushes
+                    # and exits here, before joining that forwarding task.
+                    on_interrupt()
+                    forwarding.cancel_scope.cancel()
+    finally:
+        signal.signal(signal.SIGINT, previous)
 
 
 async def _pump(

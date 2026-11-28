@@ -61,7 +61,7 @@ from mcp_drifter.cli.config import (
 from mcp_drifter.auth.diagnose import AuthFinding, diagnose_auth
 from mcp_drifter.auth.errors import UpstreamAuthRejected
 from mcp_drifter.cli.stats import resolve_runs_dir
-from mcp_drifter.cli.upstream import UpstreamGrant, connect_upstream
+from mcp_drifter.cli.upstream import UpstreamGrant, connect_upstream, fetch_tool_manifest
 from mcp_drifter.policy.classify import Classification, classify_manifest
 from mcp_drifter.record.calibration import Calibration
 from mcp_drifter.record.schema import ToolDescriptor
@@ -159,39 +159,6 @@ async def _check_server(server: ServerConfig, timeout_seconds: float, grant: Ups
     return ServerCheck(server.name, True, "initialize handshake succeeded")
 
 
-async def _fetch_manifest(server: ServerConfig, timeout_seconds: float) -> list[ToolDescriptor] | None:
-    """A real `tools/list` call, wire shape (camelCase `annotations`,
-    matching `record/writer.py`'s own `_write_tools_list` capture) fed
-    straight into a `ToolDescriptor` — F-26's classification input. `None`
-    on any failure: connectivity already has its own, separately-reported
-    check (`_check_server`) — this function's caller only invokes it after
-    that one already succeeded, so a failure here would be a DIFFERENT,
-    rarer problem (e.g. the server dropped between the two connections);
-    reported as its own classification-section failure line, not silently
-    swallowed, but without re-deriving `_check_server`'s own actionable
-    per-failure-type messages a second time.
-    """
-    try:
-        with anyio.fail_after(timeout_seconds):
-            async with connect_upstream(server) as (read, write):
-                async with ClientSession(read, write) as session:
-                    await session.initialize()
-                    result = await session.list_tools()
-                    return [
-                        ToolDescriptor(
-                            name=t.name,
-                            description=t.description or "",
-                            input_schema=t.input_schema or {},
-                            annotations=t.annotations.model_dump(mode="json", by_alias=True, exclude_none=True)
-                            if t.annotations is not None
-                            else None,
-                        )
-                        for t in result.tools
-                    ]
-    except Exception:
-        return None
-
-
 def _classify_server(server: ServerConfig, tools: list[ToolDescriptor], policy: PolicyConfig) -> dict[str, Classification]:
     return classify_manifest(tools, destructive_override=policy.destructive)
 
@@ -228,7 +195,7 @@ async def _check_and_classify_all(
         if not check.ok:
             results.append((check, None, findings))
             continue
-        tools = await _fetch_manifest(server, timeout_seconds)
+        tools = await fetch_tool_manifest(server, timeout_seconds)
         classifications = _classify_server(server, tools, policy) if tools is not None else None
         results.append((check, classifications, findings))
     return results

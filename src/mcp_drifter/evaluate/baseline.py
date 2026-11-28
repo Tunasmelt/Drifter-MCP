@@ -134,7 +134,7 @@ from mcp_drifter.record.calibration import Calibration, load_calibration
 from mcp_drifter.record.reader import read_session
 from collections import Counter
 
-from mcp_drifter.record.fingerprint import diff_environments, normalize_scopes
+from mcp_drifter.record.fingerprint import compute_fingerprint, diff_environments, normalize_scopes
 from mcp_drifter.record.schema import Environment, SessionEnd, SessionStart, ToolCall
 
 _NULL_HASH_REASON = "tool_manifest_hash is null"
@@ -546,9 +546,17 @@ def aggregate_baseline_runs(
             )
             continue
 
-        # The manifest hash may have arrived late (limitation 14); compare on
-        # the hash actually known for this session.
-        environment = session_start.environment.model_copy(update={"tool_manifest_hash": manifest_hash})
+        environment = session_start.environment
+        if environment.tool_manifest_hash != manifest_hash:
+            # SessionStart is append-only. Recompute the comparison identity
+            # when SessionEnd is the source of the recorded manifest hash.
+            fingerprint = compute_fingerprint(
+                environment.agent_identity, environment.model_name, environment.server_versions,
+                manifest_hash, environment.auth_type, environment.granted_scopes,
+            )
+            environment = environment.model_copy(update={
+                "tool_manifest_hash": manifest_hash, "fingerprint": fingerprint,
+            })
         candidates.append((session_path, session_start.session_id, environment, records, fidelity))
 
     # docs/PHASES.md R2 (limitation 18, open finding): fingerprints were

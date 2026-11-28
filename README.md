@@ -79,13 +79,16 @@ agent ──MCP──▶ drifter (replayed, mutated)        (drifter replay-serv
 
 ## Status
 
-**Alpha, v1 feature-complete.** Every gate in the build plan is closed, including the
-release gate — a fresh install of the built package, outside this repository, running
-the full `init → doctor → observe → prepare fixture → baseline replay → mutation →
+**The 1.0 line freezes the recording format and CLI.** A fresh install of the
+built package outside this repository exercised the full `init → doctor → observe → prepare fixture → baseline replay → mutation →
 report` workflow against three agents (an unchanged client, a deliberately unadapted
 one, and a real Claude Code session that reads a changed schema and recovers). Full
 history in [`docs/PHASES.md`](https://github.com/Tunasmelt/Drifter-MCP/blob/master/docs/PHASES.md). Published to
-[PyPI](https://pypi.org/project/mcp-drifter/) as `mcp-drifter` 0.3.0.
+[PyPI](https://pypi.org/project/mcp-drifter/) as `mcp-drifter`.
+
+Drifter 1.0 reads existing `0.1` recordings and writes `1.0` recordings.
+Existing `drifter.yaml` files still use `version: 1`. Upgrade older tools that
+read Drifter recordings before passing them a new `1.0` file.
 
 - **Record & replay** (`drifter observe`, tiered replay resolution, redaction,
   trajectory segmentation) — built and tested.
@@ -160,13 +163,10 @@ Your existing `drifter.yaml` and recordings work unchanged. What 0.2.0 adds:
 
 Full notes are on the [v0.2.0 release](https://github.com/Tunasmelt/Drifter-MCP/releases/tag/v0.2.0).
 
-> **This is an alpha release.** The recording, replay, scoring and safety paths are
-> exercised end to end and independently validated, including a full release-gate run
-> against a real headless Claude Code agent. Detecting a genuine regression via a real
-> (non-scripted) agent — as opposed to preserving capability, which the release gate
-> did prove — is *not yet* separately validated; see
-> [limitation 16](https://github.com/Tunasmelt/Drifter-MCP/blob/master/docs/SPEC.md) and the "What is and isn't validated" section above.
-> Expect the interface to change.
+> **Behavior verdicts remain experimental.** A release rehearsal with a
+> headless Claude Code agent showed that replay can measure capability
+> preservation. Use task assertions and safety checks for release decisions.
+> See [limitation 16](https://github.com/Tunasmelt/Drifter-MCP/blob/master/docs/SPEC.md#15-known-limitations-stated-plainly).
 
 To work on Drifter itself:
 
@@ -178,6 +178,9 @@ uv run pytest
 ```
 
 ## Quickstart
+
+Use `drifter init --classify` to start the discovered stdio servers and review
+their tool-risk classifications during setup (Drifter 1.0).
 
 Already have the server registered with Claude Code, Cursor, or Claude Desktop? Let
 `drifter init` find it instead of writing `drifter.yaml` by hand:
@@ -511,6 +514,23 @@ servers:
   refused.
   `drifter doctor` checks each step (login, discovery, PKCE, granted scopes) and says which one failed. See
   [`SECURITY.md`](SECURITY.md) and [`docs/SPEC.md` §5.2](https://github.com/Tunasmelt/Drifter-MCP/blob/master/docs/SPEC.md).
+
+## Known limitations
+
+- **Segmentation.** Without trace context or an idle gap, the fallback can group
+  unrelated calls in one trajectory (spec §15, limitation 8).
+- **Description changes.** The description safety check uses a fixed list of
+  text patterns. Treat server-provided tool descriptions as untrusted
+  (limitation 13).
+- **Tool caching.** Mutated tool lists send `ttlMs: 0` and `cacheScope: "private"`
+  with the MCP 2026-07-28 handshake. Earlier handshakes omit these fields
+  (limitation 15).
+- **Replay and Behavior.** Coverage depends on what your recordings contain.
+  Calls missing from the corpus can make a run ineligible. With too few valid
+  runs, the Behavior verdict is `UNKNOWN`. Use task assertions and safety
+  checks for release decisions (limitation 16).
+
+See [the specification](https://github.com/Tunasmelt/Drifter-MCP/blob/master/docs/SPEC.md#15-known-limitations-stated-plainly).
 
 ## Feedback from your own agent
 

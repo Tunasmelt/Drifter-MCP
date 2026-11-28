@@ -653,35 +653,45 @@ drifter auth logout     delete stored tokens for one server             [0.3.0, 
 drifter --version       print the installed version                     [1.0.0, F-49]
 ```
 
-*1.0.0 contract (F-49, not yet in force):* from 1.0.0 the commands, flags and exit codes
-in this section are public API under semver. F-49 first inventories all commands and
-flags from `cli/app.py` into this reference. Removal or incompatible changes require
-a major release and a deprecation warning for at least one minor release first.
+**1.0.0 public CLI contract (F-49).** Commands, flags, positional arguments
+and exit codes in this section are public API from 1.0.0. Removal or incompatible
+changes require a major release and a deprecation warning for at least one minor
+release first. Every command and command group supports `-h` and `--help`.
 
-Exit codes: `0` clean · `1` behavior regression · `2` assertion failure ·
-`3` safety violation · `4` config/connectivity error · `5` budget exceeded.
+| Command | Arguments and options |
+|---|---|
+| `drifter` | `--version` |
+| `init` | `--output`, `--search-root`, `--force`, `--classify` |
+| `observe` | `--config`, `--server` |
+| `stats` | `--config`, `--runs-dir`, `--server` |
+| `doctor` | `--config` |
+| `score` | `--config`, `--runs-dir` |
+| `coverage` | `--config`, `--runs-dir`, `--server`, `--curve`, `--samples-per-size`, `--seed` |
+| `report` | `--config`, `--runs-dir`, `--task-id`, `--experiment` |
+| `run` | `--config`, `--fixture`, `--server`, `--task-id`, `--prompt`, `--operator`, `--runs-dir`, `--seed`, `--replay-discovered-values`, `--response-fixture`, `--force` (deprecated), `--repeats`, `--timeout`, `--yes` / `-y`, `--no-adaptive`, `--dry-run`, `--budget`, `--max-wall-time` |
+| `fixture capture` | `--config`, `--server`, `--fixture`, `--allow-tool`, `--timeout`, `--output`, `--force` |
+| `fixture check` | `--config`, `--server`, `--fixture`, `--allow-tool`, `--timeout`, `--responses` |
+| `auth login` | `server`, `--config`, `--no-browser`, `--dynamic-registration`, `--timeout` |
+| `auth status` | optional `server`, `--config` |
+| `auth logout` | `server`, `--config` |
+| `tasks mine` | `--config`, `--server`, `--runs-dir`, `--output` |
+| `tasks approve` | `task_id`, `--config`, `--file` |
+| `replay-serve` | `--fixture`, `--server`, `--runs-dir`, `--raw-dir`, `--mutate`, `--seed` |
 
-`fixture capture` and `fixture check` apply `policy.destructive` before making live
-tool calls. Capture exits `1` if it captures no entries or encounters any live errors.
-It writes successful entries even when another entry fails.
+`run --force` is still accepted and prints a warning to stderr. Each run
+gets its own experiment directory. `init --force` and `fixture capture --force`
+retain their overwrite behavior.
 
-*Implementation status:* `init`/`observe`/`stats`/`score`/`report`/`run`/
-`replay-serve`/`doctor`/`tasks mine`/`tasks approve` are all built (F-28/F-29/F-30 were
-deferred past Gate 3 for want of a real multi-week corpus, and built after the 0.1.0
-release; that absence still limits what they can find — limitation 16). The exit-code scheme above is now wired for `run` and
-`report` (`cli.report_format.compute_exit_code`) — the two commands that
-produce a full BEHAVIOR/TASK/SAFETY `RunResult` with real verdicts to read.
-`score` still exits `0`/`4` only: it produces a bare per-corpus `BaselineResult`,
-not a `RunResult` — there is no verdict for it to report an exit code about, and
-extending it would mean inventing one, not wiring up something that already
-exists. Exit code `2` (assertion failure) is real, wired code that can never
-actually fire yet: TASK is unconditionally UNKNOWN (no assertion engine reads
-into `RunResult`) until task assertions become a first-class authored feature
-(v1 remaining scope, below). Exit code `5` (budget exceeded) is exact for `run`
-(read directly off the live `policy.budget.BudgetTracker`) but a best-effort
-string-match reconstruction for `report` (`ExcludedRun.reason` text alone,
-since a rebuilt report has no live tracker to ask) — a real, stated limitation,
-not a hidden assumption.
+`run` and `report` verdict exits: `0` clean, `1` Behavior regression, `2` task
+assertion failure, `3` Safety violation, `4` config or connectivity error,
+and `5` budget exceeded. `run` reads the budget tracker and `report` reconstructs
+that status from the recorded exclusions.
+
+Argument parsing errors exit `2`. `fixture capture` and `fixture check` apply
+`policy.destructive` before making live tool calls. Capture exits `1` if it
+captures no entries or encounters any live errors and still writes entries it
+captured successfully. Check exits `1` when a fixture needs attention. `score`
+exits `0` on success and `4` on config errors.
 
 ## 13. Report format
 
@@ -759,15 +769,11 @@ when*.
    free-text" applies to segmentation too, not just mutation). Trace context (F-06)
    doesn't have this blind spot — it's the reason F-06 is checked first and is
    authoritative when present.
-9. Interrupting `drifter observe` (Ctrl+C) prioritizes data-flush safety over graceful
-   subprocess shutdown: recorded data is guaranteed flushed via a synchronous close
-   before process exit, but the spawned MCP server subprocess is not explicitly
-   waited on or terminated. The 2026-07-28 spec states servers "SHOULD exit promptly
-   when their standard input is closed or reads return end-of-file" — SHOULD-level,
-   not a hard guarantee — and this behavior was empirically confirmed for the
-   SDK-built fixture server used in testing. A third-party server that doesn't honor
-   this SHOULD may be left running after a Drifter Ctrl+C. The 2025-11-25 predecessor
-   revision has no equivalent language at all.
+9. Ctrl+C in `drifter observe` closes the SDK stdio transport before Drifter
+   flushes its recording and exits. The SDK closes the server stdin and
+   escalates shutdown if the process keeps running. The process can exit
+   while the agent still holds its own stdin open. HTTP observation has no
+   spawned upstream process and keeps its immediate flush and exit path.
 10. A recorded corpus is not schema-uniform across the project's own history, and this
     has already happened twice: `ToolCall.is_error`/`duration_ms` (CHANGELOG.md v1.0.7)
     and `fault` (v1.0.10) each didn't exist before their respective schema version, so
@@ -880,7 +886,10 @@ when*.
     happens at all) — `record/writer.py` had no dedicated unit-test file before this.
     **Fixed (docs/PHASES.md R1):** the hash now also lands in `SessionEnd`, the last
     record, and baseline accepts it there. `SessionStart` is still written first, and
-    still carries a null hash in this case; the regression tests above keep asserting that.
+    still carries a null hash in this case. Analysis uses the recorded end hash to
+    recompute the fingerprint, so an otherwise equivalent session has the same
+    comparison identity whether it listed tools before or after its first call.
+    Sessions with no observed manifest still have an unknown hash.
 15. F-19's "every mutated `tools/list` response sets `ttlMs: 0` and a private
     `cacheScope`" claim (originally recorded here as verified requirement C8, and
     marked "✅ Built" in docs/FEATURES.md) was found completely unimplemented while
