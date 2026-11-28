@@ -1753,22 +1753,16 @@ docs/CHANGELOG.md's "Planned: 0.3.0 and 1.0.0" entry for each one's reasoning.
       The fresh-wheel fixture above supplies the offline `parameter_rename`
       evidence. The same-server OAuth and parameter rename test remains a follow-up.
       See `tests/fixtures/experiments/p5_sentry_oauth/manifest.json`.
-- [ ] SECURITY.md "Upstream credentials" moves from planned to current state; README
-      auth section; website changelog. SECURITY.md and the README section describe
-      the features available from 0.3.0. The website changelog entry waits for the release itself,
-      because the site deploys from master and an entry earlier would announce a release
-      that does not exist.
-- [ ] Release 0.3.0: same fresh-wheel smoke test and `pip-audit` as 0.2.0; published by
-      the user through `publish.yml`.
-      The build job checks the wheel and sdist with strict Twine, installs the
-      wheel into a fresh Python 3.11 environment, exercises both CLI entry
-      points and verifies that `drifter init` gives an actionable exit 4 in an
-      empty project. It audits the installed runtime dependencies and checks
-      that a GitHub release tag matches the wheel version before uploading
-      the artifacts for publishing. The local 0.3.0 wheel and sdist passed
-      strict Twine, the fresh-wheel CLI smoke test and the runtime dependency
-      audit. The selected installed-wheel suites finished with 1,086 passed
-      and 17 skipped on Windows/Python 3.11. Publication is pending.
+- [x] SECURITY.md and the README describe upstream authorization for 0.3.0.
+      The website changelog and README release status reflect the verified PyPI release.
+- [x] Release 0.3.0. The local wheel and sdist passed strict Twine, the
+      installed CLI smoke test, and the runtime dependency audit. The selected
+      installed-wheel suites finished with 1,086 passed and 17 skipped on
+      Windows/Python 3.11. The tagged commit passed all four CI jobs, and
+      [the publish workflow](https://github.com/Tunasmelt/Drifter-MCP/actions/runs/46186527801)
+      uploaded both distributions with attestations. A clean PyPI install
+      confirmed the release version, both CLI entry points, OAuth command help,
+      and the expected empty-project `drifter init` error.
 
 #### Exit test
 

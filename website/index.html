@@ -92,7 +92,7 @@ GitHub</a>
 <div class="wrap hero" style="display:flex;flex-wrap:wrap;gap:56px;align-items:center;padding-top:96px;padding-bottom:96px">
 <div style="flex:1 1 480px;min-width:0;display:flex;flex-direction:column;gap:28px">
 <div class="mono" style="display:inline-flex;align-self:flex-start;align-items:center;gap:10px;font-size:13px;color:var(--muted);border:1px solid var(--line);background:var(--surface);padding:6px 12px;border-radius:99px">
-<span class="dot" style="width:8px;height:8px;border-radius:50%;background:var(--green)"></span>v0.2.0 on PyPI · MIT · Python 3.11+</div>
+<span class="dot" style="width:8px;height:8px;border-radius:50%;background:var(--green)"></span>v0.3.0 on PyPI · MIT · Python 3.11+</div>
 <h1 class="h1" style="margin:0;font-family:'Space Grotesk',sans-serif;font-size:64px;line-height:1.02;letter-spacing:-.03em">Your agent's tools will change.<br><span style="color:var(--pink)">Find out what breaks first.</span></h1>
 <p style="margin:0;font-size:19px;line-height:1.6;color:var(--muted);max-width:560px">Drifter is a proxy on the MCP connection between your agent and its tools. It records real tool-use trajectories, then replays them against a deliberately mutated interface, so you can see whether your agent still gets the job done. No live calls under a mutated schema, no API cost per replayed call.</p>
 <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:center">
@@ -267,7 +267,17 @@ drifter report --task-id my-task</pre></div>
 <a class="btn" href="https://github.com/Tunasmelt/Drifter-MCP/releases" style="font-size:14px">All releases on GitHub →</a></div>
 <div style="display:flex;flex-direction:column;gap:20px">
 <article style="display:flex;flex-wrap:wrap;gap:24px">
-<div style="flex:0 0 180px;display:flex;flex-direction:column;gap:8px"><h3 class="mono" style="margin:0;font-size:22px">v0.2.0</h3><time class="muted" datetime="2026-11-07" style="font-size:14px">Nov 7, 2026</time><span class="pill p-green">LATEST</span></div>
+<div style="flex:0 0 180px;display:flex;flex-direction:column;gap:8px"><h3 class="mono" style="margin:0;font-size:22px">v0.3.0</h3><time class="muted" datetime="2026-11-29" style="font-size:14px">Nov 29, 2026</time></div>
+<div class="panel" style="flex:1 1 520px;min-width:0;padding:28px;display:flex;flex-direction:column;gap:16px">
+<ul class="list">
+<li><b>Upstream authorization.</b> Connect to MCP servers using OAuth, an environment-supplied bearer token, or client credentials for CI.</li>
+<li><b>Authenticated recordings.</b> Recordings include auth type and granted scope names. Offline replay runs without upstream credentials.</li>
+<li><b>Fixture and task fixes.</b> Live fixture commands honor destructive-tool overrides, and approved mined tasks stay bound to their source server.</li>
+</ul>
+<a href="https://github.com/Tunasmelt/Drifter-MCP/releases/tag/v0.3.0" style="font-size:14px">Full v0.3.0 release notes →</a></div>
+</article>
+<article style="display:flex;flex-wrap:wrap;gap:24px">
+<div style="flex:0 0 180px;display:flex;flex-direction:column;gap:8px"><h3 class="mono" style="margin:0;font-size:22px">v0.2.0</h3><time class="muted" datetime="2026-11-07" style="font-size:14px">Nov 7, 2026</time></div>
 <div class="panel" style="flex:1 1 520px;min-width:0;padding:28px;display:flex;flex-direction:column;gap:22px">
 <pre class="code" style="font-size:13px;color:var(--amber)">uv tool install --upgrade mcp-drifter</pre>
 <div style="display:flex;flex-direction:column;gap:10px"><span class="pill p-green">NEW</span>
