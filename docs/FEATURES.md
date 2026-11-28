@@ -62,7 +62,7 @@ table and docs/PHASES.md for gate-level narrative.
 | F-45 | Non-interactive auth (client credentials / private-key JWT) | ✅ Built (P4) | `client_secret` (`secret_env`) or signed assertion (`private_key_env`); `issuer` required; in-memory token, no TTY, nothing stored |
 | F-46 | Auth-aware fingerprint + `doctor` auth checks | ✅ Built (P4) | Fingerprint records auth type + GRANTED scopes, never a token; legacy hashes unchanged; cohort/comparison compare the grant; doctor reports login, discovery, S256, issuer and grant drift per credential type |
 | F-47 | Token non-disclosure checks | ✅ Fixture rehearsal passed | The installed CLI passed canary checks for login, refresh, observation, 401, 403 and offline replay in all three interactive identity modes. See the tool-result redaction limit in SECURITY.md. |
-| F-48 | Record + config schema freeze | ❌ Not built — 1.0.0 | Record `schema_version` "0.1" → "1.0", reader keeps reading "0.1"; `drifter.yaml` `version: 1` enforced |
+| F-48 | Record + config schema freeze | ✅ Built for 1.0.0 | New records are "1.0"; the reader accepts "0.1" and "1.0"; `drifter.yaml` `version: 1` is unchanged |
 | F-49 | CLI public-API contract | ❌ Not built — 1.0.0 | `drifter --version`; commands, flags, exit codes documented as semver API; deprecation policy |
 
 **Priority order for what to build next**, per docs/PHASES.md's own v1 ordering and the
@@ -1267,7 +1267,7 @@ recorder.
 **Done when:** the test exists, fails against a deliberately leaky stub, and passes
 against F-41–F-46.
 
-## Module: stability (1.0.0 — none built)
+## Module: stability (1.0.0)
 
 ### F-48 Record + config schema freeze
 

@@ -10,16 +10,19 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator
 from pathlib import Path
+from typing import get_args
 
 from mcp_drifter.record.schema import (
-    SCHEMA_VERSION,
     Record,
+    RecordSchemaVersion,
     SessionEnd,
     SessionStart,
     ToolCall,
     ToolsList,
     TrajectoryEnd,
 )
+
+_SUPPORTED_SCHEMA_VERSIONS = get_args(RecordSchemaVersion)
 
 _RECORD_TYPES: dict[str, type[Record]] = {
     "session_start": SessionStart,
@@ -48,10 +51,11 @@ def read_session(path: Path) -> Iterator[Record]:
             raw = json.loads(line)
 
             schema_version = raw.get("schema_version")
-            if schema_version != SCHEMA_VERSION:
+            if schema_version not in _SUPPORTED_SCHEMA_VERSIONS:
+                supported = ", ".join(repr(version) for version in _SUPPORTED_SCHEMA_VERSIONS)
                 raise SchemaVersionError(
                     f"{path}:{line_number}: unsupported schema_version {schema_version!r} "
-                    f"(reader supports {SCHEMA_VERSION!r})"
+                    f"(reader supports {supported})"
                 )
 
             record_type = raw.get("record_type")

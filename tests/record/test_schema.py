@@ -147,7 +147,7 @@ def test_round_trip_zero_data_loss():
 
 def test_schema_version_stamped_on_every_record():
     for model in MODELS + FULLY_POPULATED_MODELS:
-        assert model.schema_version == "0.1"
+        assert model.schema_version == "1.0"
 
 
 def test_retroactive_fields_survive_with_real_values_not_just_defaults():

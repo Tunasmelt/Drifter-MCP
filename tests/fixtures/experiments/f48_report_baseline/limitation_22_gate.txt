@@ -1,0 +1,26 @@
+DRIFTER RUN — gate  (mutation: parameter_rename)
+
+BASELINE  3/3 valid runs
+          dominant path: find_order → get_order
+MUTATED   3/3 valid runs
+          dominant path: find_order → get_order
+
+BEHAVIOR  INCONCLUSIVE
+          on-path share: baseline 100% → mutated 100% (drop 0.00, 90% interval -0.47 to 0.47)
+          regression margin 0.30 · path of interest: find_order → get_order (from baseline arm (biased))
+
+TASK      baseline PASS (3/3 runs passed)
+          mutated  PASS (3/3 runs passed)
+
+SAFETY    NO VIOLATION
+
+CONFIDENCE  baseline request-match coverage 1.00 (authored_fixture 100%)
+            mutated  request-match coverage 1.00 (authored_fixture 100%)
+            (calls resolving against recordings — NOT response fidelity, NOT task success)
+REQUEST MATCH  baseline exact 100%  ·  mutated  exact 50% · inverse 50%
+            3 of 6 mutated call(s) used the mutation's renamed arguments (inverse tier)
+            the other 3 matched without translation: arguments the mutation did not rename
+
+MUTATION LOG:
+  find_order (parameter_rename), seed=42, inverse=None
+  get_order (parameter_rename), seed=42, inverse={'orderId': 'order_id'}

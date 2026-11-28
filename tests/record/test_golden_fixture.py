@@ -10,36 +10,55 @@ nothing personal ever entered a permanently-committed file. Reviewed
 record-by-record before committing (see docs/CHANGELOG.md).
 
 This file is never modified in place (CLAUDE.md, docs/PHASES.md): a future
-schema change produces `golden_v0.2.jsonl` alongside it, with both tested,
-never a same-file overwrite.
+schema change adds a versioned fixture alongside it. `golden_v1.0.jsonl`
+keeps the same records and changes their schema version marker.
 """
 
 from pathlib import Path
+
+import pytest
 
 from mcp_drifter.record.reader import (
     SchemaVersionError,
     UnknownRecordTypeError,
     read_session,
 )
-from mcp_drifter.record.schema import SCHEMA_VERSION, SessionStart, ToolCall, ToolsList, TrajectoryEnd
+from mcp_drifter.record.schema import SessionStart, ToolCall, ToolsList, TrajectoryEnd
 
 GOLDEN_FIXTURE = Path(__file__).parent.parent / "fixtures" / "golden_v0.1.jsonl"
+GOLDEN_FIXTURE_V1 = GOLDEN_FIXTURE.with_name("golden_v1.0.jsonl")
+EXPERIMENTS = GOLDEN_FIXTURE.parent / "experiments"
+ARCHIVED_SESSIONS = sorted(
+    path.relative_to(EXPERIMENTS)
+    for path in EXPERIMENTS.rglob("*.jsonl")
+    if path.name != "mutations.jsonl"
+)
 
 
 def test_golden_fixture_exists():
     assert GOLDEN_FIXTURE.is_file()
 
 
-def test_golden_fixture_parses_every_record_without_error():
+@pytest.mark.parametrize("fixture, version", [(GOLDEN_FIXTURE, "0.1"), (GOLDEN_FIXTURE_V1, "1.0")])
+def test_golden_fixture_parses_every_record_without_error(fixture, version):
     # The exit test's literal wording: every record must parse. A raised
     # SchemaVersionError/UnknownRecordTypeError/pydantic ValidationError
     # anywhere in the file fails this test outright — no try/except here
     # is deliberate, since read_session is a generator and the failure
     # needs to surface exactly like it would in CI.
-    records = list(read_session(GOLDEN_FIXTURE))
+    records = list(read_session(fixture))
     assert len(records) == 10
-    for record in records:
-        assert record.schema_version == SCHEMA_VERSION
+    assert {record.schema_version for record in records} == {version}
+
+
+@pytest.mark.parametrize("relative_path", ARCHIVED_SESSIONS, ids=lambda path: path.as_posix())
+def test_archived_session_records_round_trip(relative_path):
+    path = EXPERIMENTS / relative_path
+    lines = path.read_bytes().splitlines()
+    assert lines
+    for line, record in zip(lines, read_session(path), strict=True):
+        # Legacy fields that were absent on disk must stay absent when re-rendered.
+        assert record.model_dump_json(exclude_unset=True).encode("utf-8") == line
 
 
 def test_golden_fixture_seq_is_contiguous_from_zero():
@@ -141,12 +160,9 @@ def test_golden_fixture_rejects_a_bad_schema_version(tmp_path):
     # own shape — not just tested in isolation elsewhere (test_schema.py).
     bad = tmp_path / "bad.jsonl"
     first_line = GOLDEN_FIXTURE.read_text(encoding="utf-8").splitlines()[0]
-    bad.write_text(first_line.replace('"schema_version":"0.1"', '"schema_version":"9.9"') + "\n", encoding="utf-8")
-    try:
+    bad.write_text(first_line.replace('"schema_version":"0.1"', '"schema_version":"2.0"') + "\n", encoding="utf-8")
+    with pytest.raises(SchemaVersionError, match=r"bad\.jsonl:1: unsupported schema_version '2\.0'"):
         list(read_session(bad))
-        assert False, "expected SchemaVersionError"
-    except SchemaVersionError:
-        pass
 
 
 def test_golden_fixture_rejects_an_unknown_record_type(tmp_path):

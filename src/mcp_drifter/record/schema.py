@@ -18,7 +18,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, model_serializer
 
-SCHEMA_VERSION = "0.1"
+RecordSchemaVersion = Literal["0.1", "1.0"]
+SCHEMA_VERSION: RecordSchemaVersion = "1.0"
 
 RiskLevel = Literal[
     "unknown",
@@ -178,7 +179,7 @@ class SessionStart(BaseModel):
 
     model_config = ConfigDict(extra="allow")
 
-    schema_version: Literal["0.1"] = SCHEMA_VERSION
+    schema_version: RecordSchemaVersion = SCHEMA_VERSION
     record_type: Literal["session_start"] = "session_start"
     session_id: str
     seq: int
@@ -199,7 +200,7 @@ class ToolsList(BaseModel):
 
     model_config = ConfigDict(extra="allow")
 
-    schema_version: Literal["0.1"] = SCHEMA_VERSION
+    schema_version: RecordSchemaVersion = SCHEMA_VERSION
     record_type: Literal["tools_list"] = "tools_list"
     session_id: str
     seq: int
@@ -217,7 +218,7 @@ class ToolCall(BaseModel):
 
     model_config = ConfigDict(extra="allow")
 
-    schema_version: Literal["0.1"] = SCHEMA_VERSION
+    schema_version: RecordSchemaVersion = SCHEMA_VERSION
     record_type: Literal["tool_call"] = "tool_call"
     session_id: str
     seq: int
@@ -344,7 +345,7 @@ class TrajectoryEnd(BaseModel):
 
     model_config = ConfigDict(extra="allow")
 
-    schema_version: Literal["0.1"] = SCHEMA_VERSION
+    schema_version: RecordSchemaVersion = SCHEMA_VERSION
     record_type: Literal["trajectory_end"] = "trajectory_end"
     session_id: str
     seq: int
@@ -382,7 +383,7 @@ class SessionEnd(BaseModel):
 
     model_config = ConfigDict(extra="allow")
 
-    schema_version: Literal["0.1"] = SCHEMA_VERSION
+    schema_version: RecordSchemaVersion = SCHEMA_VERSION
     record_type: Literal["session_end"] = "session_end"
     session_id: str
     seq: int
