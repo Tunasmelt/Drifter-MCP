@@ -267,6 +267,9 @@ unauthenticated, loopback-only, Origin-validated design (SECURITY.md) is unchang
 
 ## 6. Record schema
 
+Drifter 1.0 writes `"1.0"` on new records and reads `"0.1"` and `"1.0"`. The
+version change preserves record fields, legacy unknown values and report output.
+
 One JSONL file per session, `schema_version` on every line, raw JSON-RPC frames mirrored
 to `raw/` as a re-parse safety net. Fields that cannot be added retroactively (must be
 recorded from commit one): `references` (data-flow between calls), `result_provenance`
@@ -277,7 +280,7 @@ recorded from commit one): `references` (data-flow between calls), `result_prove
 Rule for every other field: record it only if it cannot be derived later from what *is*
 recorded (e.g. `signature` is computed at read time, not stored).
 
-**Fingerprint evolution (F-46, 0.3.0).** `schema_version` stays `"0.1"`: `environment` gains two OPTIONAL
+**Fingerprint evolution (F-46, 0.3.0).** In 0.3.0, `schema_version` stayed `"0.1"`: `environment` gains two OPTIONAL
 fields, `auth_type` and `granted_scopes` (never a token, secret or code: the type and scope NAMES only), and an
 older reader ignores them (`environment` allows extra keys). They have three states, never collapsed:
 no fields at all (every pre-0.3.0 session and every session against an unauthenticated server: provably
@@ -598,6 +601,9 @@ mutations: {profile: quick, seed: 42, exclude_tools: []}
 policy: {destructive: [], confirmation_required: [], max_risk: null}  # max_risk: a §10 level, e.g. reversible_write
 tasks: [...]
 ```
+
+Use the YAML integer `version: 1` in new configs. The loader accepts
+`true`, `1.0`, and `"1"` as version 1 for compatibility.
 
 `agent.mode` was deliberately left unimplemented through Gate 3 (`cli/config.py`'s own
 docstring: "adding an unused field now would be exactly the kind of speculative

@@ -17,12 +17,17 @@ are asserted.
 import hashlib
 import json
 import re
+import shutil
 from pathlib import Path
 
 import pytest
 
+from mcp_drifter.cli.config import PolicyConfig
+from mcp_drifter.cli.report import build_report_result
+from mcp_drifter.cli.report_format import render_run_result
 from mcp_drifter.evaluate.assertions import TaskAssertions, evaluate_task
 from mcp_drifter.evaluate.baseline import aggregate_baseline_runs
+from mcp_drifter.record.calibration import Behavior, Calibration
 from mcp_drifter.record.reader import read_session
 from mcp_drifter.record.redact import redact_string
 from mcp_drifter.record.schema import ToolCall
@@ -136,6 +141,38 @@ def test_gate_rebuilt_report_is_byte_identical_to_the_live_report():
     before = (harness / "report_1.txt").read_bytes()
     assert b"(mutation: (unknown" in before and b"MUTATION LOG" not in before
     assert b"MUTATION LOG" in live_report
+
+
+@pytest.mark.parametrize("version", ["0.1", "1.0"])
+def test_gate_report_matches_pre_freeze_baseline(tmp_path, version):
+    name = "limitation_22_gate"
+    runs_dir = EXPERIMENTS / name
+    if version == "1.0":
+        shutil.copytree(runs_dir / "run", tmp_path / "run")
+        for arm in ("baseline", "mutated"):
+            for source in _sessions(name, arm):
+                target = tmp_path / "run" / "gate" / arm / source.name
+                records = [json.loads(line) for line in source.read_text(encoding="utf-8").splitlines()]
+                for record in records:
+                    record["schema_version"] = version
+                target.write_text("".join(json.dumps(record) + "\n" for record in records), encoding="utf-8")
+        runs_dir = tmp_path
+
+    result = build_report_result(
+        "gate",
+        runs_dir,
+        policy=PolicyConfig(destructive=[], confirmation_required=[], max_risk=None),
+        calibration=Calibration(
+            semantic_weight=0.8,
+            fidelity_floor=0.70,
+            min_valid_runs=3,
+            behavior=Behavior(margin=0.3, z=1.645, min_baseline_share=0.5),
+        ),
+        assertions=_oracle(name),
+    )
+    # Keep the original experiment bundle and its manifest hashes intact.
+    reference = EXPERIMENTS / "f48_report_baseline" / "limitation_22_gate.txt"
+    assert render_run_result(result).encode("utf-8") == reference.read_bytes()
 
 
 @pytest.mark.parametrize("name", list(BUNDLES))

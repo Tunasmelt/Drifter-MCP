@@ -1789,8 +1789,11 @@ must not imply otherwise.
 
 #### Tasks
 
-- [ ] F-48 record schema "1.0" with all supported 0.x read-compat; preserve existing
-      required `drifter.yaml` `version: 1` validation.
+- [x] F-48 writes record schema "1.0" and reads both "0.1" and "1.0". Existing
+      `drifter.yaml` `version: 1` behavior is preserved. Every archived session
+      record round-trips, and equivalent 0.1 and 1.0 limitation 22 recordings
+      rebuild the same report bytes. An unsupported version identifies the
+      file, line, and supported versions.
 - [ ] F-49 `drifter --version`, CLI help-snapshot test, deprecation helper, §12 declared
       public API.
 - [ ] Fix F-05: null `tool_manifest_hash` when `list_tools()` isn't called first

@@ -16,6 +16,7 @@ here beyond confirming score.py wires it up and renders its output.
 
 import ast
 import io
+import shutil
 from pathlib import Path
 
 import pytest
@@ -174,11 +175,12 @@ def test_run_score_against_nonexistent_directory_does_not_crash(tmp_path):
 # --- real fixture smoke test -------------------------------------------------
 
 
-def test_run_score_against_the_golden_fixture_directory():
-    """The actual exit-test shape (docs/PHASES.md), run as a test: an
-    already-recorded, already-on-disk session, zero new execution."""
+@pytest.mark.parametrize("name", ["golden_v0.1.jsonl", "golden_v1.0.jsonl"])
+def test_run_score_against_a_golden_fixture(tmp_path, name):
+    """Score one existing session without executing an agent."""
+    shutil.copyfile(GOLDEN_FIXTURE_DIR / name, tmp_path / name)
     out = io.StringIO()
-    run_score(runs_dir=GOLDEN_FIXTURE_DIR, output_stream=out)
+    run_score(runs_dir=tmp_path, output_stream=out)
     output = out.getvalue()
     assert "sessions: 1" in output
     assert "valid: 1" in output

@@ -199,6 +199,20 @@ def test_duplicate_server_names_raise_a_config_error(tmp_path):
         load_config(_write(tmp_path, text))
 
 
+def test_missing_version_raises_a_config_error(tmp_path):
+    text = VALID_YAML.replace("version: 1\n", "")
+    with pytest.raises(ConfigError, match=r"(?s)version\s+Field required"):
+        load_config(_write(tmp_path, text))
+
+
+@pytest.mark.parametrize("value", ["true", "1.0", '"1"'])
+def test_legacy_version_one_spellings_are_accepted(tmp_path, value):
+    text = VALID_YAML.replace("version: 1\n", f"version: {value}\n")
+    config = load_config(_write(tmp_path, text))
+    assert type(config.version) is int
+    assert config.version == 1
+
+
 def test_unsupported_version_raises_a_config_error(tmp_path):
     """`version: 1` is the only shape this loader actually understands
     (docs/SPEC.md §11) -- a config declaring a different version is either a

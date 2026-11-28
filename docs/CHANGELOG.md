@@ -6,6 +6,23 @@ not just a diff.
 
 ---
 
+## 1.0.0 F-48: record and config schema freeze
+
+New session records use `schema_version: "1.0"`. The reader accepts both
+`"0.1"` and `"1.0"` and retains the version on each parsed record. Its error
+for unsupported versions names the file, line, and accepted versions.
+The original golden and experiment fixtures are retained alongside the 1.0
+golden fixture. The 309 archived sessions round-trip, and equivalent 0.1 and
+1.0 versions of the limitation 22 run re-render byte-for-byte against a
+separate report baseline with fixed calibration, policy, and assertions.
+The current baseline uses the interval-based Behavior rule and includes
+request-match details. The original archived report preserves its earlier
+rendering.
+
+The canonical project format remains the YAML integer `version: 1`. Tests
+preserve the loader's existing treatment of missing and unsupported versions
+and its acceptance of `true`, `1.0`, and `"1"` as version 1.
+
 ## 0.3.0 P5: live Sentry OAuth verification
 
 The release decision accepts the Sentry Inspect run as live OAuth evidence and

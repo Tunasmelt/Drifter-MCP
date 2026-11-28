@@ -106,6 +106,18 @@ def test_tool_manifest_values_are_redacted_in_both_recording_formats(tmp_path):
     assert credential not in recorder.raw_path.read_text(encoding="utf-8")
 
 
+def test_writer_stamps_the_current_schema_on_every_record_type(tmp_path):
+    recorder = _recorder(tmp_path)
+    _initialize(recorder)
+    _tools_list(recorder, 1, [{"name": "lookup", "inputSchema": {}}])
+    _tool_call(recorder, 2, "lookup", {})
+    records = _read(recorder)
+    assert [record.record_type for record in records] == [
+        "session_start", "tools_list", "tool_call", "trajectory_end", "session_end",
+    ]
+    assert {record.schema_version for record in records} == {"1.0"}
+
+
 def test_session_start_is_always_seq_zero(tmp_path):
     recorder = _recorder(tmp_path)
     _initialize(recorder)
