@@ -174,10 +174,15 @@ async def test_login_then_status_then_logout(tmp_path):
         assert re.search(r"logged in\s*:\s*no", _run(tmp_path, "status", config=config).stdout)
 
 
-@pytest.mark.anyio
-async def test_cli_logs_in_using_the_github_pages_client_metadata_document(tmp_path):
+@pytest.fixture
+def client_metadata_document():
     website = Path(__file__).resolve().parents[2] / "website"
-    document = json.loads((website / "public/oauth/client-metadata.json").read_text(encoding="utf-8"))
+    return json.loads((website / "public/oauth/client-metadata.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.anyio
+async def test_cli_logs_in_using_the_github_pages_client_metadata_document(tmp_path, client_metadata_document):
+    document = client_metadata_document
     client_id = CANONICAL_CLIENT_METADATA_URL
     assert client_id == "https://tunasmelt.github.io/Drifter-MCP/oauth/client-metadata.json"
     assert document["client_id"] == client_id
@@ -185,7 +190,7 @@ async def test_cli_logs_in_using_the_github_pages_client_metadata_document(tmp_p
     assert document["grant_types"] == ["authorization_code", "refresh_token"]
     assert document["response_types"] == ["code"]
     assert "token_endpoint_auth_method" not in document
-    assert "token_endpoint_auth_methods_supported" not in document
+    assert document["token_endpoint_auth_methods_supported"] == ["none"]
 
     async with serve_oauth_fixture(FixtureConfig(registration="cimd")) as handle:
         handle.state.publish_client_document(client_id, document)
@@ -209,6 +214,48 @@ async def test_cli_logs_in_using_the_github_pages_client_metadata_document(tmp_p
         store = TokenStore("remote-crm", handle.mcp_url, base_dir=_config_base(tmp_path), backend="file")
         assert (await store.get_client_info()).client_id == client_id
         assert handle.state.registrations == 0
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("use_override", [False, True], ids=["default-cimd", "force-dcr"])
+async def test_exact_port_server_with_both_identity_modes(tmp_path, client_metadata_document, use_override):
+    fixture_config = FixtureConfig(registration="cimd_and_dcr", loopback_any_port=False)
+    async with serve_oauth_fixture(fixture_config) as handle:
+        handle.state.publish_client_document(CANONICAL_CLIENT_METADATA_URL, client_metadata_document)
+        config = _oauth_config(tmp_path, handle.mcp_url)
+        flags = ["--dynamic-registration"] if use_override else ["--timeout", "5"]
+        process = await _start_login(tmp_path, config, *flags)
+        try:
+            url, _ = await _read_authorization_url(process)
+            client_id = parse_qs(urlparse(url).query)["client_id"][0]
+            if use_override:
+                assert client_id != CANONICAL_CLIENT_METADATA_URL
+                await _browse(url)
+            else:
+                assert client_id == CANONICAL_CLIENT_METADATA_URL
+                async with httpx2.AsyncClient(follow_redirects=False) as client:
+                    response = await client.get(url)
+                assert response.status_code == 400
+            code, stdout, stderr = await _finish(process)
+        finally:
+            if process.returncode is None:
+                process.kill()
+            await process.aclose()
+
+        if use_override:
+            assert code == 0, (stdout, stderr)
+            assert handle.state.registrations == 1
+            store = TokenStore("remote-crm", handle.mcp_url, base_dir=_config_base(tmp_path), backend="file")
+            assert (await store.get_client_info()).client_id == client_id
+        else:
+            assert code == 4 and "--dynamic-registration" in stderr, (code, stderr)
+            assert handle.state.registrations == 0
+
+
+def test_dynamic_registration_refuses_a_pre_registered_client(tmp_path):
+    config = _oauth_config(tmp_path, "http://127.0.0.1:9/mcp", "      client_id: pre-registered\n")
+    result = _run(tmp_path, "login", "remote-crm", "--no-browser", "--dynamic-registration", config=config)
+    assert result.returncode == 4 and "auth.client_id" in result.stderr, (result.stdout, result.stderr)
 
 
 @pytest.mark.anyio

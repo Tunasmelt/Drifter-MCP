@@ -175,6 +175,10 @@ def _build_parser() -> argparse.ArgumentParser:
     login_parser = auth_sub.add_parser("login", help="Interactive browser login for one server (run this before `observe`)")
     login_parser.add_argument("server", help="Server name from drifter.yaml")
     login_parser.add_argument("--no-browser", action="store_true", help="Only print the URL; do not try to open a browser")
+    login_parser.add_argument(
+        "--dynamic-registration", action="store_true",
+        help="Use dynamic client registration instead of Drifter's client ID metadata document",
+    )
     login_parser.add_argument("--timeout", type=float, default=None, help="Seconds to wait for the browser to finish (default 300)")
     status_parser = auth_sub.add_parser("status", help="Show login state per server: never a token")
     status_parser.add_argument("server", nargs="?", default=None, help="Limit to one server")

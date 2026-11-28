@@ -92,11 +92,15 @@ def _where(backend: str) -> str:
     return "the OS keyring" if backend == "keyring" else "a private file in your user config directory"
 
 
-def run_auth_login(config_path: Path, server_name: str, *, no_browser: bool, timeout: float) -> None:
+def run_auth_login(
+    config_path: Path, server_name: str, *, no_browser: bool, timeout: float, dynamic_registration: bool = False
+) -> None:
     if not math.isfinite(timeout) or timeout <= 0:
         raise ConfigError("--timeout must be a positive number of seconds")
     config = load_config(config_path, merge_tasks=False)
     server = _login_target(config, server_name)
+    if dynamic_registration and server.auth is not None and server.auth.client_id:
+        raise ConfigError("--dynamic-registration requires an OAuth server without a pre-registered `auth.client_id`")
     store = _store_for(server, config_path)
 
     async def open_browser(url: str) -> None:
@@ -109,7 +113,7 @@ def run_auth_login(config_path: Path, server_name: str, *, no_browser: bool, tim
             lambda: run_login(
                 server,
                 store,
-                client_metadata_url=CANONICAL_CLIENT_METADATA_URL,
+                client_metadata_url=None if dynamic_registration else CANONICAL_CLIENT_METADATA_URL,
                 open_browser=open_browser,
                 announce=_emit,
                 timeout=timeout,
@@ -181,7 +185,10 @@ def main_auth(args) -> None:
     try:
         if args.auth_command == "login":
             timeout = args.timeout if args.timeout is not None else DEFAULT_LOGIN_TIMEOUT_S
-            run_auth_login(args.config, args.server, no_browser=args.no_browser, timeout=timeout)
+            run_auth_login(
+                args.config, args.server, no_browser=args.no_browser, timeout=timeout,
+                dynamic_registration=args.dynamic_registration,
+            )
         elif args.auth_command == "status":
             code = run_auth_status(args.config, args.server)
             if code:
