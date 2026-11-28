@@ -42,7 +42,14 @@ import sys
 from pathlib import Path
 from typing import TextIO
 
-from mcp_drifter.cli.config import ConfigError, DrifterConfig, PolicyConfig, assertions_for, load_config
+from mcp_drifter.cli.config import (
+    ConfigError,
+    DrifterConfig,
+    PolicyConfig,
+    assertions_for,
+    load_config,
+    load_project_calibration,
+)
 from mcp_drifter.cli.report_format import (
     BEHAVIOR_PATH_FILE,
     RunResult,
@@ -57,7 +64,7 @@ from mcp_drifter.evaluate.effect_size import compute_behavior_effect_size
 from mcp_drifter.mutate.audit import read_mutation_audit
 from mcp_drifter.mutate.description_update import MutationLogEntry
 from mcp_drifter.policy.safety import evaluate_safety_across_arms
-from mcp_drifter.record.calibration import Calibration, load_calibration
+from mcp_drifter.record.calibration import Calibration
 
 _OPERATOR_UNKNOWN = "(unknown — reconstructed from stored sessions, not re-verified)"
 
@@ -90,6 +97,8 @@ def build_report_result(
     calibration: Calibration | None = None,
     assertions: TaskAssertions | None = None,
     experiment: str | None = None,
+    *,
+    config_path: Path | None = None,
 ) -> RunResult:
     """The pure reconstruction core — given a `runs_dir` matching
     `cli/run.py`'s own `session_dir = runs_dir / "run" / task_id` layout
@@ -114,7 +123,7 @@ def build_report_result(
         calibration = Calibration.model_validate(settings["calibration"])
         assertions = assertions_from_settings(settings["assertions"])
 
-    calibration = calibration or load_calibration()
+    calibration = calibration or load_project_calibration(config_path)
     policy = policy or PolicyConfig()
 
     baseline_dir = session_dir / "baseline"
@@ -183,6 +192,8 @@ def run_report(
     policy = config.policy if config is not None else None
     assertions = assertions_for(config.tasks, task_id) if config is not None else TaskAssertions()
 
-    result = build_report_result(task_id, runs_dir, policy=policy, assertions=assertions, experiment=experiment)
+    result = build_report_result(
+        task_id, runs_dir, policy=policy, assertions=assertions, experiment=experiment, config_path=config_path
+    )
     output_stream.write(render_run_result(result))
     return result

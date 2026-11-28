@@ -455,21 +455,18 @@ class SessionRecorder:
         tools = [
             ToolDescriptor(
                 name=t.get("name", ""),
-                description=t.get("description") or "",
-                input_schema=t.get("inputSchema") or {},
+                description=redact_secrets(t.get("description") or ""),
+                input_schema=redact_secrets(t.get("inputSchema") or {}),
                 # F-26: the raw wire dict, camelCase keys as MCP sends them
-                # (readOnlyHint, not read_only_hint) -- kept as-received,
-                # not renamed to snake_case here, since this is a direct
-                # passthrough capture (matching result_shape's own "never
-                # reinterpreted" rule) and policy/classify.py reads the
-                # same camelCase keys the wire actually used.
-                annotations=t.get("annotations") or None,
+                # consumed by policy/classify.py. Redaction keeps these keys
+                # and scrubs values in the persisted copy.
+                annotations=redact_secrets(t.get("annotations")) or None,
                 # F-14: `.get(...)` with no `or None` fallback, deliberately
                 # unlike `annotations` above -- an explicitly-sent `{}` must
                 # survive as `{}` rather than being coerced to None, since
                 # ToolDescriptor.output_schema's own docstring makes that
                 # distinction load-bearing for synthesis.
-                output_schema=t.get("outputSchema"),
+                output_schema=redact_secrets(t.get("outputSchema")),
             )
             for t in result.get("tools", [])
         ]

@@ -48,6 +48,7 @@ from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, ValidationError,
 from mcp_drifter.auth.config import AuthConfig, is_loopback_host
 from mcp_drifter.evaluate.assertions import TaskAssertions
 from mcp_drifter.mine.candidates import CandidateFileError, approved_entries, read_candidates
+from mcp_drifter.record.calibration import Calibration, load_calibration
 
 
 class ServerConfig(BaseModel):
@@ -293,6 +294,7 @@ class TaskConfig(BaseModel):
     id: str
     prompt: str = ""
     assert_: TaskAssertConfig = Field(default_factory=TaskAssertConfig, alias="assert")
+    _mined_from_server: str | None = PrivateAttr(default=None)
 
     def assertions(self) -> TaskAssertions:
         """This authored task's oracle, as `evaluate/assertions.py`'s own
@@ -315,7 +317,9 @@ class TaskConfig(BaseModel):
         )
 
 
-def find_task(tasks: list[TaskConfig], task_id: str) -> TaskConfig | None:
+def find_task(
+    tasks: list[TaskConfig], task_id: str, *, server_name: str | None = None
+) -> TaskConfig | None:
     """The authored task `task_id` names, or None if this is a bare label.
 
     Not an error when nothing matches: `--task-id` predates authored tasks
@@ -323,12 +327,19 @@ def find_task(tasks: list[TaskConfig], task_id: str) -> TaskConfig | None:
     Raising would break every existing invocation for the sake of a feature
     that is opt-in by design.
     """
-    return next((t for t in tasks if t.id == task_id), None)
+    task = next((t for t in tasks if t.id == task_id), None)
+    if task is not None and server_name is not None:
+        source = task._mined_from_server
+        if source is not None and source != server_name:
+            raise ConfigError(
+                f"task {task_id!r} was mined from server {source!r}; "
+                f"use --server {source} or choose a task for {server_name!r}."
+            )
+    return task
 
 
 def assertions_for(tasks: list[TaskConfig], task_id: str) -> TaskAssertions:
-    """`find_task` + `TaskConfig.assertions()`, or an empty oracle when this
-    id names no authored task — the single call both commands use."""
+    """Return the task's assertions, or an empty oracle for an ad hoc label."""
     task = find_task(tasks, task_id)
     return task.assertions() if task is not None else TaskAssertions()
 
@@ -445,6 +456,15 @@ def anchor_relative_to_config(path: Path, config_path: Path | None) -> Path:
     return anchor / path
 
 
+def load_project_calibration(config_path: Path | None) -> Calibration:
+    """Load the calibration file next to the selected project config."""
+    path = anchor_relative_to_config(Path("calibration.yaml"), config_path)
+    try:
+        return load_calibration(path)
+    except (OSError, UnicodeError, yaml.YAMLError, ValidationError) as exc:
+        raise ConfigError(f"{path} is invalid: {exc}") from exc
+
+
 def resolve_tasks_file(config: DrifterConfig | None, config_path: Path | None) -> Path:
     name = config.tasks_file if config is not None else "task_candidates.yaml"
     return anchor_relative_to_config(Path(name), config_path)
@@ -460,8 +480,8 @@ def approved_task_from_entry(entry: dict) -> TaskConfig:
 
 def _merge_approved_tasks(config: DrifterConfig, config_path: Path) -> None:
     """Adds the candidates file's APPROVED entries to `config.tasks`, so `drifter run
-    --task-id` and `drifter report` treat them exactly like tasks written inline. A
-    missing file is normal (nothing mined yet); a malformed one, or an approved id that
+    --task-id` and `drifter report` can use their prompts and assertions. A missing
+    file is normal (nothing mined yet); a malformed one, or an approved id that
     collides with an inline task, is an error naming the file -- silently ignoring
     either would leave a task the user approved not running."""
     path = resolve_tasks_file(config, config_path)
@@ -488,9 +508,11 @@ def _merge_approved_tasks(config: DrifterConfig, config_path: Path) -> None:
                 f"{config_path}; ids must be unique — rename one."
             )
         try:
-            config.tasks.append(approved_task_from_entry(entry))
+            task = approved_task_from_entry(entry)
         except ValidationError as exc:
             raise ConfigError(f"{path}: approved task {entry['id']!r} is invalid: {exc}") from exc
+        task._mined_from_server = doc.server
+        config.tasks.append(task)
         taken.add(entry["id"])
 
 

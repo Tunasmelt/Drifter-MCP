@@ -6,6 +6,34 @@ not just a diff.
 
 ---
 
+## 0.3.0 P5: live Sentry OAuth verification
+
+The release decision accepts the Sentry Inspect run as live OAuth evidence and
+the fresh-wheel fixture as offline `parameter_rename` evidence. The combined
+same-server test remains a follow-up.
+
+The rehearsal wheel completed a CIMD login against Sentry with an `org:read`
+grant. Drifter recorded one successful `get_doc` call for public Python
+documentation. The recording and command output passed the access- and
+refresh-token scan, and the isolated login was removed from local storage.
+
+Sentry advertised write tools and had no properties eligible for
+`parameter_rename`. Drifter refused the no-op and replayed a
+`description_update` offline instead. Both arms passed the task with 100%
+exact request matching and no safety violation. Behavior remained unknown with
+one run per arm. See `tests/fixtures/experiments/p5_sentry_oauth/manifest.json`.
+
+## 0.3.0 P5: fresh-wheel OAuth release rehearsal
+
+Built the current source and installed the wheel in a fresh Windows Python 3.11
+environment. The three F-47 rehearsal cases passed for a pre-registered client,
+CIMD and dynamic registration. Each exercised refresh, 401 and 403, verified the
+recorded OAuth grant, and replayed a parameter rename with the server stopped and
+the login removed. The canary scan covered output and project artifacts. The
+wheel and source distribution passed strict Twine checks. The installed
+dependency audit found no known vulnerabilities. That rehearsal used a wheel
+with the 0.2.0 version from the source tree at the time.
+
 ## 0.3.0 F-43: client identity audit fixes
 
 - Added `drifter auth login SERVER --dynamic-registration` for servers that offer
@@ -29,6 +57,17 @@ the bytes matched the repository file. Sentry displayed Drifter's consent screen
 for the CLI-generated S256 request with an ephemeral loopback port and `org:read`.
 The check stopped before consent. Token exchange and an authenticated MCP session
 remain part of P5 dogfooding.
+
+## Fixes from the 0.2.0 audit
+
+- Applied project destructive-tool overrides to live fixture capture and verification.
+  Capture signals failure when it produces no entries or encounters a live error.
+- Applied the recorder's pattern-based redaction to structured tool descriptions,
+  annotations and schema values. The manifest fingerprint still identifies the served manifest.
+- Kept the source server on approved mined tasks and enforced that binding in `drifter run`.
+- Loaded calibration beside the selected project config and used it consistently for
+  previews, recording and scoring. Reports continue to use saved experiment settings.
+- Updated the website lockfile to Vite 7.3.8 and source-map-js 1.2.4 to clear the npm advisories.
 
 ## 0.3.0 P5 (part 1): SECURITY.md and README describe the built auth
 

@@ -43,10 +43,10 @@ import sys
 from pathlib import Path
 from typing import TextIO
 
-from mcp_drifter.cli.config import DrifterConfig, load_config
+from mcp_drifter.cli.config import DrifterConfig, load_config, load_project_calibration
 from mcp_drifter.cli.stats import resolve_runs_dir
 from mcp_drifter.evaluate.baseline import BaselineResult, aggregate_baseline_runs
-from mcp_drifter.record.calibration import Calibration, load_calibration
+from mcp_drifter.record.calibration import Calibration
 
 _NO_GROUPING_TASK_ID = "(all sessions — no task-grouping key exists yet, see cli/score.py)"
 
@@ -116,7 +116,7 @@ def run_score(
         config: DrifterConfig | None = load_config(config_path, merge_tasks=False)
         runs_dir = resolve_runs_dir(config, config_path)
 
-    calibration = calibration or load_calibration()
+    calibration = calibration or load_project_calibration(config_path)
     session_paths = sorted(runs_dir.glob("*.jsonl")) if runs_dir.exists() else []
     result = aggregate_baseline_runs(_NO_GROUPING_TASK_ID, session_paths, calibration=calibration)
     output_stream.write(render_score(result, runs_dir))

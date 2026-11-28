@@ -209,20 +209,22 @@ def test_run_run_end_to_end_via_real_config(tmp_path):
     command_json = json.dumps([sys.executable, str(SCRIPTED_AGENT), *(_spec(c.tool_name, c.arguments) for c in calls)])
     text = VALID_YAML_NO_AGENT + f"\nagent:\n  command: {command_json}\n"
     config_path = _write_config(tmp_path, text)
+    (tmp_path / "calibration.yaml").write_text("baseline: {repeats: 1}\n", encoding="utf-8")
 
     out = io.StringIO()
-    run_run(
+    result = run_run(
         config_path=config_path,
         fixture=GOLDEN_FIXTURE,
         server_name=GOLDEN_SERVER,
         task_id="via_config",
         operator="description_update",
         runs_dir=tmp_path / "runs",
-        repeats=1,
         timeout_s=30.0,
         output_stream=out,
         assume_yes=True,  # F-31: no interactive stdin in a test
     )
+    assert result is not None
+    assert result.baseline.valid_runs == 1
     output = out.getvalue()
     assert "via_config" in output
     assert "BEHAVIOR" in output

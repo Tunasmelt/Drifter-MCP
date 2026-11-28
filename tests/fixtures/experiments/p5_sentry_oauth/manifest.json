@@ -1,0 +1,42 @@
+{
+  "date": "2026-11-28",
+  "resource": "https://mcp.sentry.dev/mcp",
+  "oauth": {
+    "client_identity": "cimd",
+    "client_id": "https://tunasmelt.github.io/Drifter-MCP/oauth/client-metadata.json",
+    "granted_scopes": ["org:read"],
+    "recorded_auth_type": "oauth",
+    "token_scan": {
+      "files_checked": ["observe stderr", "raw protocol frames", "recorded session"],
+      "access_or_refresh_token_found": false
+    },
+    "isolated_login_removed_locally": true
+  },
+  "observation": {
+    "advertised_tool_count": 77,
+    "write_tools_advertised": true,
+    "successful_calls": [
+      {
+        "tool": "get_doc",
+        "arguments": {"path": "/platforms/python/"},
+        "read_only_hint": true
+      }
+    ]
+  },
+  "offline_replay": {
+    "credential_store": "empty",
+    "upstream": "closed loopback port",
+    "parameter_rename": {
+      "exit_code": 4,
+      "reason": "No eligible properties in the served manifest"
+    },
+    "description_update": {
+      "exit_code": 0,
+      "baseline": {"valid_runs": 1, "task": "PASS", "exact_request_match": 1.0},
+      "mutated": {"valid_runs": 1, "task": "PASS", "exact_request_match": 1.0},
+      "safety": "NO VIOLATION",
+      "behavior": "UNKNOWN",
+      "behavior_reason": "Too few valid runs per arm"
+    }
+  }
+}

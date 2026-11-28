@@ -488,6 +488,8 @@ paragraph's own "evaluated on every run regardless of configuration."
 
 Every constant below is an engineering default, not a research finding. Ships in
 `calibration.yaml`, user-overridable, re-derived from real corpus data after Gate 2.
+Commands that use a project config load calibration from the same directory as that config.
+Reports use saved experiment calibration when it is available.
 Any report verdict depending on an uncalibrated default carries a footnote saying so.
 
 | Constant | Default |
@@ -619,9 +621,9 @@ unbuilt speculative surface, unrelated to F-32. `tasks: [...]` is REAL as of F-2
 assertions (§8). An unmatched `--task-id` stays a bare label, exactly as before.
 `tasks_file` (default `task_candidates.yaml`, anchored to drifter.yaml's directory like
 `record.dir`) names the file `drifter tasks mine` writes and `drifter tasks approve`
-edits (F-28-F-30). Its APPROVED entries are merged into `tasks` when the config loads, so
-they are indistinguishable from inline tasks; a candidate that is not approved is never a
-task, and an approved id colliding with an inline task is a config error.
+edits (F-28-F-30). Its APPROVED entries are merged into `tasks` when the config loads.
+Running one requires the source server named by the candidates file. Candidate entries
+become tasks on approval, and an approved id colliding with an inline task is a config error.
 
 ## 12. CLI
 
@@ -652,6 +654,10 @@ a major release and a deprecation warning for at least one minor release first.
 
 Exit codes: `0` clean · `1` behavior regression · `2` assertion failure ·
 `3` safety violation · `4` config/connectivity error · `5` budget exceeded.
+
+`fixture capture` and `fixture check` apply `policy.destructive` before making live
+tool calls. Capture exits `1` if it captures no entries or encounters any live errors.
+It writes successful entries even when another entry fails.
 
 *Implementation status:* `init`/`observe`/`stats`/`score`/`report`/`run`/
 `replay-serve`/`doctor`/`tasks mine`/`tasks approve` are all built (F-28/F-29/F-30 were

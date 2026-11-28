@@ -373,12 +373,11 @@ It is a proposal to review like everything else in the file.
 
 The candidates file is `task_candidates.yaml` next to your `drifter.yaml` (change it with
 `tasks_file:`). Approved entries are merged into your tasks when `drifter run` or
-`drifter report` loads the config, so they behave exactly like tasks written under `tasks:`.
+`drifter report` loads the config. Their prompts and assertions work like inline tasks.
 Three guards are worth knowing:
 
-- The file records the server it was mined from. Loading approved tasks into a project
-  that doesn't configure that server is an error, because a workflow seen on one server
-  is not evidence about another. Edit `server:` in the file if you know they apply.
+- The file records the source server. The project must configure that server, and
+  `drifter run --task-id` must select it with `--server`.
 - A malformed candidates file is an error naming the file, never silently read as
   empty. It only affects `run` and `report`; `observe` and the other commands don't read it,
   and `drifter doctor` warns about it.
@@ -402,8 +401,9 @@ A one-call task is not proposed by default, because `mine.min_length` is 2 (a si
 a call, not a sequence): when workflows recur but are too short, `mine` names them and says
 so, and `mine.min_length: 1` proposes them.
 
-The thresholds (`mine:` in `calibration.yaml`: `min_support`, `min_length`, `max_length`,
-`max_candidates`, `max_patterns`) are guesses, and mining is only as good as the corpus:
+The mining thresholds live under `mine:` in the `calibration.yaml` next to `drifter.yaml`.
+The defaults for `min_support`, `min_length`, `max_length`, `max_candidates`, and
+`max_patterns` are guesses, and mining is only as good as the corpus:
 with a handful of trajectories there is little that recurs. On a large, varied corpus a low
 `min_support` makes nearly every short sequence recur; past `max_patterns` the search stops
 with an error telling you to raise it, rather than truncating silently. Mining reads
@@ -474,7 +474,7 @@ the agent's own nondeterminism. Then re-run `drifter coverage --curve` and watch
 gain-per-session column. Recordings of a *different* server or task are ignored by the
 curve and don't help; it tells you how many it dropped.
 
-### Recording a server that needs credentials (0.3.0, not yet on PyPI)
+### Recording a server that needs credentials (requires Drifter 0.3.0)
 
 A `url` server can require authorization. Drifter is its own client to that server: it uses a credential
 **you** give it, and never reads, forwards or stores your agent's token. Add an `auth` block to the server in

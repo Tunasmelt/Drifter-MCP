@@ -13,8 +13,8 @@ writes the real response, with provenance. `check` re-calls the live server
 for every fixture entry and reports whether the stored body still matches.
 
 Safety boundary, stated because this module deliberately makes live calls:
-- A tool is called only if the live server's own manifest classifies it
-  read-only (`policy.classify`). `--allow-tool NAME` may promote a tool
+- Tool classification uses the live manifest and the project's destructive
+  overrides (`policy.classify`). `--allow-tool NAME` may promote a tool
   classified `unknown`; it never promotes a write or destructive tool, which
   are refused outright (docs/SPEC.md §10: unknown is "never live-invoked" by
   default; writes are never replayed live by Drifter).
@@ -42,10 +42,10 @@ import anyio
 import yaml
 from mcp import ClientSession
 
-from mcp_drifter.cli.config import ConfigError, ServerConfig, load_config
+from mcp_drifter.cli.config import ConfigError, PolicyConfig, ServerConfig, load_config
 from mcp_drifter.cli.observe import select_server
-from mcp_drifter.policy.classify import classify_manifest
 from mcp_drifter.cli.upstream import connect_upstream
+from mcp_drifter.policy.classify import classify_manifest
 from mcp_drifter.record.reader import read_session
 from mcp_drifter.record.redact import is_redaction_marker
 from mcp_drifter.record.schema import ToolCall, ToolDescriptor
@@ -128,6 +128,7 @@ async def _live_results(
     requests: Sequence[tuple[str, dict]],
     allow_tools: frozenset[str],
     timeout_s: float,
+    destructive_override: Sequence[str],
 ) -> tuple[dict[str, str], list[tuple[str, dict | str]]]:
     """One live session: manifest, classification, then each allowed call.
     Returns (server_info, [(kind, payload)]) where kind is "ok" (payload is the
@@ -153,7 +154,8 @@ async def _live_results(
                     )
                     for t in listed
                 ]
-                risks = {name: c.risk for name, c in classify_manifest(tools).items()}
+                classifications = classify_manifest(tools, destructive_override=destructive_override)
+                risks = {name: classification.risk for name, classification in classifications.items()}
                 for tool_name, arguments in requests:
                     reason = gate(tool_name, risks.get(tool_name), allow_tools)
                     if reason is not None:
@@ -171,9 +173,9 @@ async def _live_results(
     return server_info, outcomes
 
 
-def _run_live(server, requests, allow_tools, timeout_s):
+def _run_live(server, requests, allow_tools, timeout_s, destructive_override):
     try:
-        return anyio.run(_live_results, server, requests, allow_tools, timeout_s)
+        return anyio.run(_live_results, server, requests, allow_tools, timeout_s, destructive_override)
     except TimeoutError:
         return {}, [("error", f"live server did not finish within {timeout_s:.0f}s")] * len(requests)
     except Exception as exc:
@@ -181,8 +183,11 @@ def _run_live(server, requests, allow_tools, timeout_s):
         return {}, [("error", detail)] * len(requests)
 
 
-def _load_server(config_path: Path | None, server_name: str | None) -> ServerConfig:
-    return select_server(load_config(config_path, merge_tasks=False), server_name)
+def _load_server_and_policy(
+    config_path: Path | None, server_name: str | None
+) -> tuple[ServerConfig, PolicyConfig]:
+    config = load_config(config_path, merge_tasks=False)
+    return select_server(config, server_name), config.policy
 
 
 def _print(statuses: list[EntryStatus], verb: str, output_stream: TextIO) -> None:
@@ -209,12 +214,14 @@ def run_fixture_capture(
 ) -> list[EntryStatus]:
     if output.exists() and not force:
         raise ConfigError(f"{output} already exists; pass --force to overwrite it")
-    server = _load_server(config_path, server_name)
+    server, policy = _load_server_and_policy(config_path, server_name)
     requests = plan_requests(fixture, server.name)
     if not requests:
         raise ConfigError(f"no recorded real calls for server {server.name!r} in {', '.join(map(str, fixture))}")
 
-    server_info, outcomes = _run_live(server, [(r.tool_name, r.arguments) for r in requests], frozenset(allow_tools), timeout_s)
+    server_info, outcomes = _run_live(
+        server, [(r.tool_name, r.arguments) for r in requests], frozenset(allow_tools), timeout_s, policy.destructive,
+    )
     captured_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     entries: list[dict] = []
     statuses: list[EntryStatus] = []
@@ -256,7 +263,7 @@ def run_fixture_check(
     timeout_s: float = DEFAULT_TIMEOUT_S,
     output_stream: TextIO = sys.stdout,
 ) -> list[EntryStatus]:
-    server = _load_server(config_path, server_name)
+    server, policy = _load_server_and_policy(config_path, server_name)
     try:
         document = yaml.safe_load(responses.read_text(encoding="utf-8"))
     except (OSError, yaml.YAMLError) as exc:
@@ -277,7 +284,10 @@ def run_fixture_check(
         else:
             live_indexes.append(i)
 
-    _, outcomes = _run_live(server, [(entries[i]["tool_name"], entries[i]["arguments"]) for i in live_indexes], frozenset(allow_tools), timeout_s)
+    _, outcomes = _run_live(
+        server, [(entries[i]["tool_name"], entries[i]["arguments"]) for i in live_indexes],
+        frozenset(allow_tools), timeout_s, policy.destructive,
+    )
     for i, (kind, payload) in zip(live_indexes, outcomes):
         entry = entries[i]
         if kind != "ok":
@@ -300,6 +310,11 @@ def run_fixture_check(
     final = [s for s in statuses if s is not None]
     _print(final, "check", output_stream)
     return final
+
+
+def capture_failed(statuses: Sequence[EntryStatus]) -> bool:
+    """Report live errors and require at least one captured entry."""
+    return any(s.status == "ERROR" for s in statuses) or not any(s.status == "CAPTURED" for s in statuses)
 
 
 def check_failed(statuses: Sequence[EntryStatus]) -> bool:

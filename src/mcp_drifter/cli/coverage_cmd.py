@@ -29,9 +29,9 @@ import sys
 from pathlib import Path
 from typing import TextIO
 
-from mcp_drifter.cli.config import ConfigError, DrifterConfig, load_config
+from mcp_drifter.cli.config import ConfigError, DrifterConfig, load_config, load_project_calibration
 from mcp_drifter.cli.stats import resolve_runs_dir
-from mcp_drifter.record.calibration import Calibration, load_calibration
+from mcp_drifter.record.calibration import Calibration
 from mcp_drifter.replay.coverage import estimate_coverage, render_coverage
 from mcp_drifter.replay.coverage_curve import coverage_curve, render_curve
 
@@ -69,7 +69,7 @@ def run_coverage(
             raise ConfigError(f"More than one server is configured ({names}) — pass --server to choose one.")
         server = config.servers[0].name
 
-    calibration = calibration or load_calibration()
+    calibration = calibration or load_project_calibration(config_path)
     session_paths = sorted(runs_dir.glob("*.jsonl")) if runs_dir.exists() else []
     if not session_paths:
         raise ConfigError(f"No recorded sessions found in {runs_dir}. Run `drifter observe` first.")

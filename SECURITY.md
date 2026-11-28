@@ -28,13 +28,16 @@ filesystem and network access. The relevant boundaries are:
   - `.drifter/raw/*.frames`: a full copy of every message on the wire, **including the
     complete contents of every tool result**.
 
-  In both files, strings that look like secrets (API keys, tokens, credentials matching
-  common high-entropy patterns) are redacted before anything touches disk. Nothing
-  else is: an ordinary value such as a customer name in a tool result, or a path in an
-  argument, is written as is. Treat `.drifter/raw/` as holding everything your tools
-  returned, and don't share it. The README's "Sharing a recording" section says what is
+  Pattern-based redaction covers argument values, persisted tool descriptions,
+  annotation values, schema values, and raw payload values. Ordinary values such
+  as a customer name in a tool result or a path in an argument remain visible.
+  Treat `.drifter/raw/` as holding everything your tools returned, and don't share it.
+  The README's "Sharing a recording" section says what is
   safe to send. Drifter's own repository ignores `.drifter/`, but `drifter init` does
   not add it to yours: add `.drifter/` to your project's `.gitignore` before recording.
+- **Live fixture maintenance.** `fixture capture` and `fixture check` honor
+  `policy.destructive`. The override takes precedence over server annotations and
+  `--allow-tool`.
 - **The loopback HTTP listener** (`agent.mode: http`, used when your agent is driven by
   a client — like the Claude Code CLI — that speaks MCP over its own subprocess rather
   than yours). Binds to `127.0.0.1` only, with no config option to widen that. Validates
@@ -53,7 +56,7 @@ filesystem and network access. The relevant boundaries are:
   `instead of`) and rejected if it matches, so a mutation can't accidentally produce
   something that reads as a prompt injection. Every mutation is logged with an exact
   before/after and an inverse mapping.
-- **Upstream credentials (built for 0.3.0, not yet released; docs/SPEC.md §5.2).** A `url` server can be sent
+- **Upstream credentials (Drifter 0.3.0 and later, docs/SPEC.md §5.2).** A `url` server can be sent
   a credential Drifter holds on its own behalf: a static token read from a named environment variable
   (`bearer_env`), a stored OAuth login made with `drifter auth login` (`oauth`), or service credentials
   exchanged for a token on each run (`client_credentials`: a client secret or a signed-assertion key, sent

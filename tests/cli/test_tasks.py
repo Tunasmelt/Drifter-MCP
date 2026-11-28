@@ -364,6 +364,36 @@ def test_candidates_mined_from_another_server_are_not_loaded_as_tasks(tmp_path):
         load_config(config)
 
 
+def test_run_rejects_an_approved_task_for_a_different_configured_server(tmp_path):
+    from mcp_drifter.cli.run import run_run
+
+    config, runs = _workspace(tmp_path, extra_config="agent: {command: ['unused']}\n")
+    _mine(config)
+    _approve_with_prompt(config)
+    text = config.read_text(encoding="utf-8")
+    config.write_text(text.replace("record:", "  - name: other\n    command: ['unused']\nrecord:"), encoding="utf-8")
+    task_id = "search_get_customer_create_invoice"
+
+    with pytest.raises(ConfigError, match="mined from server 'srv'.*--server srv"):
+        run_run(config_path=config, fixture=runs, server_name="other", task_id=task_id, dry_run=True)
+    out = io.StringIO()
+    run_run(config_path=config, fixture=runs, server_name="srv", task_id=task_id, dry_run=True, output_stream=out)
+    assert "Dry run" in out.getvalue()
+
+
+def test_mining_uses_calibration_beside_the_selected_config(tmp_path, monkeypatch):
+    project = tmp_path / "project"
+    project.mkdir()
+    config, _ = _workspace(project)
+    (project / "calibration.yaml").write_text("mine: {min_support: 999}\n", encoding="utf-8")
+    (tmp_path / "calibration.yaml").write_text("mine: {min_support: 2}\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+
+    _mine(config)
+
+    assert not _candidates(config).exists()
+
+
 def test_a_candidates_file_with_nothing_approved_is_not_checked_against_the_server(tmp_path):
     config, _ = _workspace(tmp_path)
     _mine(config)
