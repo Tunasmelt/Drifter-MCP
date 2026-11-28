@@ -1810,13 +1810,18 @@ must not imply otherwise.
       both MCP handshake eras, replay coverage, and the Behavior evidence floor.
       The README lists each limitation.
 - [x] SECURITY.md documents security updates for the latest published 1.x release.
-- [ ] Release 1.0.0 through the publish workflow.
+- [x] Released 1.0.0 through the publish workflow.
       Local preflight passed. The wheel and source distribution for 1.0.0
       passed strict Twine and the installed CLI smoke checks. Runtime
       dependency audits passed on Windows and Linux. Installed-wheel full
       suites finished with 1,849 passed on Windows/Python 3.11 and 1,861
       passed on Linux/Python 3.12. The targeted Python 3.13 suite passed
-      56 tests. The publish workflow and production install remain pending.
+      56 tests. The [tagged commit passed the CI matrix](https://github.com/Tunasmelt/Drifter-MCP/actions/runs/46195413927).
+      The [publish workflow](https://github.com/Tunasmelt/Drifter-MCP/actions/runs/46196218726)
+      uploaded both distributions, and PyPI file hashes matched the build
+      artifacts. A clean production install verified the CLI, read a legacy
+      0.1 recording, and wrote a new 1.0 recording. The website changelog
+      records the 1.0.0 release.
 
 #### Exit test
 
