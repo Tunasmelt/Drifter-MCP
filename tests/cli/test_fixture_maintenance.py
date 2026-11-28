@@ -18,6 +18,7 @@ from mcp.client.stdio import StdioServerParameters, stdio_client
 
 from mcp_drifter.cli.config import ConfigError
 from mcp_drifter.cli.fixture import (
+    EntryStatus,
     check_failed,
     contains_redaction,
     content_digest,
@@ -157,6 +158,48 @@ def test_check_reports_fresh_for_an_unchanged_server(recorded, tmp_path):
 
     assert [s.status for s in statuses] == ["FRESH", "FRESH"]
     assert not check_failed(statuses)
+
+
+def test_capture_and_check_respect_project_destructive_override(recorded, tmp_path):
+    config, corpus = recorded
+    responses = _captured(recorded, tmp_path)
+    config.write_text(config.read_text(encoding="utf-8") + "policy: {destructive: [find_order]}\n", encoding="utf-8")
+    output = tmp_path / "filtered.yaml"
+    common = {
+        "fixture": [corpus],
+        "config_path": config,
+        "allow_tools": ["find_order"],
+        "output_stream": io.StringIO(),
+    }
+
+    captured = run_fixture_capture(output=output, **common)
+    checked = run_fixture_check(responses=responses, **common)
+
+    assert [(entry.tool_name, entry.status) for entry in captured] == [
+        ("find_order", "SKIPPED"), ("get_order", "CAPTURED"),
+    ]
+    assert [(entry.tool_name, entry.status) for entry in checked] == [
+        ("find_order", "SKIPPED"), ("get_order", "FRESH"),
+    ]
+    assert "classified destructive" in captured[0].detail
+    assert "classified destructive" in checked[0].detail
+
+
+@pytest.mark.parametrize(
+    ("statuses", "exit_code"),
+    [(["ERROR"], 1), (["SKIPPED"], 1), (["CAPTURED", "ERROR"], 1), (["CAPTURED", "SKIPPED"], 0)],
+)
+def test_capture_cli_exit_code_reflects_outcome(statuses, exit_code, monkeypatch):
+    from mcp_drifter.cli.app import main
+
+    monkeypatch.setattr(sys, "argv", ["drifter", "fixture", "capture", "--fixture", "corpus", "--output", "fixture.yaml"])
+    monkeypatch.setattr(
+        "mcp_drifter.cli.fixture.run_fixture_capture",
+        lambda **kwargs: [EntryStatus("find_order", {}, status) for status in statuses],
+    )
+    with pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == exit_code
 
 
 def test_check_reports_stale_when_the_stored_body_no_longer_matches(recorded, tmp_path):

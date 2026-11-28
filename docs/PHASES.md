@@ -1738,25 +1738,45 @@ docs/CHANGELOG.md's "Planned: 0.3.0 and 1.0.0" entry for each one's reasoning.
       `client_credentials` branch of `cli/upstream.py`. Tests: `tests/auth/test_service_credentials.py`.
 
 **P5 — dogfood and release**
-- [ ] One real, public, OAuth-protected MCP server, chosen and its metadata checked
-      against the 2026-07-28 spec before use. Read-only tools only (same rule as §15
-      limitation 23: write-capable servers are not used). One `observe` session, one
-      `drifter run` with `parameter_rename`, evidence bundled under
-      `tests/fixtures/experiments/` like limitations 22/23.
+- [x] Fresh-wheel OAuth rehearsal passed all three fixture identity modes.
+      Each mode used a CLI login, forced refresh, authenticated observation,
+      HTTP 401 and 403, and offline `parameter_rename` replay after the fixture
+      stopped and the login was removed. The baseline resolved exactly and
+      the mutated call resolved through the inverse mapping. The F-47 canary
+      was absent from project files, protocol output, and command logs.
+      See `tests/auth/test_oauth_release_rehearsal.py`.
+- [x] Live OAuth evidence accepted for 0.3.0 using Sentry Inspect. Drifter logged
+      in with the deployed CIMD identity and an `org:read` grant, recorded one
+      public `get_doc` call, and replayed `description_update` offline with both
+      task arms passing. The catalog advertised write tools and the rehearsal
+      invoked only `get_doc`. Sentry offered no rename-eligible parameters.
+      The fresh-wheel fixture above supplies the offline `parameter_rename`
+      evidence. The same-server OAuth and parameter rename test remains a follow-up.
+      See `tests/fixtures/experiments/p5_sentry_oauth/manifest.json`.
 - [ ] SECURITY.md "Upstream credentials" moves from planned to current state; README
-      auth section; website changelog. SECURITY.md and the README section are done (marked
-      "0.3.0, not yet released"); the website changelog entry waits for the release itself,
+      auth section; website changelog. SECURITY.md and the README section describe
+      the features available from 0.3.0. The website changelog entry waits for the release itself,
       because the site deploys from master and an entry earlier would announce a release
       that does not exist.
 - [ ] Release 0.3.0: same fresh-wheel smoke test and `pip-audit` as 0.2.0; published by
       the user through `publish.yml`.
+      The build job checks the wheel and sdist with strict Twine, installs the
+      wheel into a fresh Python 3.11 environment, exercises both CLI entry
+      points and verifies that `drifter init` gives an actionable exit 4 in an
+      empty project. It audits the installed runtime dependencies and checks
+      that a GitHub release tag matches the wheel version before uploading
+      the artifacts for publishing. The local 0.3.0 wheel and sdist passed
+      strict Twine, the fresh-wheel CLI smoke test and the runtime dependency
+      audit. The selected installed-wheel suites finished with 1,086 passed
+      and 17 skipped on Windows/Python 3.11. Publication is pending.
 
 #### Exit test
 
 From a fresh wheel: `drifter auth login` against the fixture in each identity mode,
 then `drifter observe` records a session through an OAuth-protected server, then
 `drifter run` replays it offline with no network — and the F-47 canary test passes
-across all of it. Then the same `observe` + `run` against the real dogfood server.
+across all of it. The live Sentry rehearsal verifies CIMD login, authenticated
+observation and offline `description_update` under the approved release gate.
 
 #### Kill criterion
 

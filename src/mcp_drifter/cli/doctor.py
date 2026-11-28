@@ -55,6 +55,7 @@ from mcp_drifter.cli.config import (
     PolicyConfig,
     ServerConfig,
     load_config,
+    load_project_calibration,
     tasks_file_problem,
 )
 from mcp_drifter.auth.diagnose import AuthFinding, diagnose_auth
@@ -62,7 +63,7 @@ from mcp_drifter.auth.errors import UpstreamAuthRejected
 from mcp_drifter.cli.stats import resolve_runs_dir
 from mcp_drifter.cli.upstream import UpstreamGrant, connect_upstream
 from mcp_drifter.policy.classify import Classification, classify_manifest
-from mcp_drifter.record.calibration import Calibration, load_calibration
+from mcp_drifter.record.calibration import Calibration
 from mcp_drifter.record.schema import ToolDescriptor
 from mcp_drifter.replay.coverage import estimate_coverage
 
@@ -275,6 +276,7 @@ def run_doctor(config_path: Path | None = None, output_stream: TextIO = sys.stdo
     display_path = config_path or Path("drifter.yaml")
     try:
         config = load_config(config_path, merge_tasks=False)
+        calibration = load_project_calibration(config_path)
     except ConfigError as e:
         output_stream.write(f"[FAIL] config ({display_path}): {e}\n")
         return False
@@ -287,7 +289,6 @@ def run_doctor(config_path: Path | None = None, output_stream: TextIO = sys.stdo
             f"[WARN] tasks_file: {tasks_problem} — `drifter run`/`report` will refuse until it is fixed\n"
         )
 
-    calibration = load_calibration()
     timeout_seconds = calibration.doctor.connectivity_timeout_seconds
 
     runs_dir = resolve_runs_dir(config, config_path)

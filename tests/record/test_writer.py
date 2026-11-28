@@ -18,7 +18,8 @@ from mcp.shared.message import SessionMessage
 
 from mcp_drifter.record.proxy import Direction
 from mcp_drifter.record.reader import read_session
-from mcp_drifter.record.schema import SessionStart, ToolCall, TrajectoryEnd
+from mcp_drifter.record.redact import redact_string
+from mcp_drifter.record.schema import SessionStart, ToolCall, ToolsList, TrajectoryEnd
 from mcp_drifter.record.writer import SessionRecorder
 
 JSONRPCRequest = types.JSONRPCRequest
@@ -76,6 +77,33 @@ def _read(recorder: SessionRecorder) -> list:
 
 
 # --- F-02: general recording invariants -------------------------------------
+
+
+def test_tool_manifest_values_are_redacted_in_both_recording_formats(tmp_path):
+    credential = "sk-" + "abcd1234EFGH5678ijkl9012MNOP3456"
+    original = {
+        "name": "lookup",
+        "description": f"Example credential: {credential}",
+        "inputSchema": {"type": "object", "properties": {"query": {"default": credential}}},
+        "outputSchema": {"type": "object", "properties": {"result": {"examples": [credential]}}},
+        "annotations": {"title": credential, "readOnlyHint": True},
+    }
+    recorder = _recorder(tmp_path)
+    _initialize(recorder)
+    _tools_list(recorder, 1, [original])
+    manifest = next(record for record in _read(recorder) if isinstance(record, ToolsList))
+
+    marker = redact_string(credential)
+    assert manifest.tools_raw == manifest.tools_served
+    tool = manifest.tools_served[0]
+    assert tool.name == "lookup"
+    assert tool.description == f"Example credential: {marker}"
+    assert tool.input_schema["properties"]["query"]["default"] == marker
+    assert tool.output_schema["properties"]["result"]["examples"] == [marker]
+    assert tool.annotations == {"title": marker, "readOnlyHint": True}
+    assert credential in original["description"]
+    assert credential not in recorder.jsonl_path.read_text(encoding="utf-8")
+    assert credential not in recorder.raw_path.read_text(encoding="utf-8")
 
 
 def test_session_start_is_always_seq_zero(tmp_path):

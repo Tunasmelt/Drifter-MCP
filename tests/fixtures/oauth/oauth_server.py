@@ -90,6 +90,7 @@ ISSUER_MISMATCH_VALUE = "https://issuer-mismatch.invalid"
 class FixtureTool:
     name: str
     scope: str | None  # scope a token must carry for the tool to be listed and callable
+    argument_name: str = "id"
 
 
 DEFAULT_TOOLS = (
@@ -533,7 +534,7 @@ def _build_server(state: FixtureState) -> Server:
             types.Tool(
                 name=t.name,
                 description=f"{t.name} (needs scope {t.scope})" if t.scope else t.name,
-                input_schema={"type": "object", "properties": {"id": {"type": "string"}}},
+                input_schema={"type": "object", "properties": {t.argument_name: {"type": "string"}}},
             )
             for t in config.tools
             if _allowed(t)

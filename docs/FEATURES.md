@@ -61,7 +61,7 @@ table and docs/PHASES.md for gate-level narrative.
 | F-44 | Authenticated upstream connection | ✅ Built (P4) | `observe`, `doctor` and `fixture` use the stored login through a non-interactive provider (no redirect/callback handler); silent refresh; every other failure is exit 4 saying what to run |
 | F-45 | Non-interactive auth (client credentials / private-key JWT) | ✅ Built (P4) | `client_secret` (`secret_env`) or signed assertion (`private_key_env`); `issuer` required; in-memory token, no TTY, nothing stored |
 | F-46 | Auth-aware fingerprint + `doctor` auth checks | ✅ Built (P4) | Fingerprint records auth type + GRANTED scopes, never a token; legacy hashes unchanged; cohort/comparison compare the grant; doctor reports login, discovery, S256, issuer and grant drift per credential type |
-| F-47 | Token non-disclosure guarantee | ❌ Not built — 0.3.0, red-test-first | Canary token must never reach JSONL, raw frames, logs, exception text or `.drifter/`. Same discipline as F-04 |
+| F-47 | Token non-disclosure checks | ✅ Fixture rehearsal passed | The installed CLI passed canary checks for login, refresh, observation, 401, 403 and offline replay in all three interactive identity modes. See the tool-result redaction limit in SECURITY.md. |
 | F-48 | Record + config schema freeze | ❌ Not built — 1.0.0 | Record `schema_version` "0.1" → "1.0", reader keeps reading "0.1"; `drifter.yaml` `version: 1` enforced |
 | F-49 | CLI public-API contract | ❌ Not built — 1.0.0 | `drifter --version`; commands, flags, exit codes documented as semver API; deprecation policy |
 

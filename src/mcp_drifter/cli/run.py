@@ -63,7 +63,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import TextIO
 
-from mcp_drifter.cli.config import ConfigError, PolicyConfig, assertions_for, find_task, load_config
+from mcp_drifter.cli.config import ConfigError, PolicyConfig, find_task, load_config, load_project_calibration
 from mcp_drifter.cli.report_format import RunResult, render_run_result
 from mcp_drifter.cli.stats import resolve_runs_dir
 from mcp_drifter.cli.subprocess_adapter import make_run_once
@@ -267,6 +267,7 @@ def run_mutation_comparison(
             env_var=agent_env_var,
             corpus_facts=facts,
             authored_responses=authored,
+            calibration=calibration,
             # docs/PHASES.md R5: enforces the budget DURING execution too, not
             # just between repeats -- see policy/budget.py's own updated
             # module docstring. `count_after=False` below because these two
@@ -317,6 +318,7 @@ def run_mutation_comparison(
             inverse_map=inverse_map,
             corpus_facts=facts,
             authored_responses=authored,
+            calibration=calibration,
             budget_exceeded=tracker.exceeded,
             budget_record=tracker.record_call,
         ),
@@ -446,7 +448,7 @@ def run_run(
     session_dir = runs_dir / "run" / task_id / experiment_id
     raw_dir = runs_dir.parent / "raw" / "run" / task_id / experiment_id
 
-    calibration = load_calibration()
+    calibration = load_project_calibration(config_path)
     effective_repeats = repeats if repeats is not None else calibration.baseline.repeats
 
     # F-24: `--task-id` selects an authored task from `drifter.yaml`'s
@@ -455,8 +457,8 @@ def run_run(
     # behaved before authored tasks existed -- so this widens what --task-id
     # can mean without breaking the ad-hoc `--task-id X --prompt Y` usage
     # every existing caller and test relies on.
-    task = find_task(config.tasks, task_id)
-    assertions = assertions_for(config.tasks, task_id)
+    task = find_task(config.tasks, task_id, server_name=server_name)
+    assertions = task.assertions() if task is not None else TaskAssertions()
     if task is not None and not prompt:
         prompt = task.prompt
 
@@ -512,6 +514,7 @@ def run_run(
         seed=seed,
         repeats=repeats,
         timeout_s=timeout_s,
+        calibration=calibration,
         agent_mode=config.agent.mode,
         agent_env_var=config.agent.env_var,
         policy=config.policy,

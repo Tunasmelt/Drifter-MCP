@@ -24,6 +24,7 @@ from mcp_drifter.cli.config import (
     DrifterConfig,
     approved_task_from_entry,
     load_config,
+    load_project_calibration,
     resolve_tasks_file,
 )
 from mcp_drifter.cli.stats import resolve_runs_dir
@@ -40,7 +41,7 @@ from mcp_drifter.mine.candidates import (
 from mcp_drifter.mine.prefixspan import PatternLimitError, mine_patterns, supporting_tools
 from mcp_drifter.mine.signature import group_signatures, load_corpus_trajectories
 from mcp_drifter.policy.classify import classify_manifest
-from mcp_drifter.record.calibration import Calibration, load_calibration
+from mcp_drifter.record.calibration import Calibration
 
 
 def _only_server(config: DrifterConfig | None, server: str | None) -> str:
@@ -92,7 +93,7 @@ def run_tasks_mine(
         runs_dir = resolve_runs_dir(config, config_path)
     server = _only_server(config, server)
     path = output if output is not None else resolve_tasks_file(config, config_path)
-    settings = (calibration or load_calibration()).mine
+    settings = (calibration or load_project_calibration(config_path)).mine
 
     session_paths = sorted(runs_dir.glob("*.jsonl")) if runs_dir.exists() else []
     if not session_paths:

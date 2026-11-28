@@ -104,6 +104,7 @@ from anyio.streams.text import TextReceiveStream
 from mcp.shared.message import SessionMessage
 
 from mcp_drifter.cli.http_proxy import serve_replay_over_http
+from mcp_drifter.record.calibration import Calibration
 from mcp_drifter.record.schema import ToolDescriptor
 from mcp_drifter.record.writer import SessionRecorder
 from mcp_drifter.replay.corpus_facts import CorpusFacts
@@ -132,6 +133,7 @@ def make_run_once(
     authored_responses: AuthoredResponses | None = None,
     budget_exceeded: Callable[[], bool] | None = None,
     budget_record: Callable[[], None] | None = None,
+    calibration: Calibration | None = None,
 ):
     """Binds `run_agent_subprocess`'s (or, for `agent_mode="http"`,
     `run_agent_subprocess_http`'s — F-38) fixed parameters once and
@@ -216,6 +218,7 @@ def make_run_once(
                 authored_responses,
                 budget_exceeded,
                 budget_record,
+                calibration,
             )
         return anyio.run(
             run_agent_subprocess,
@@ -234,6 +237,7 @@ def make_run_once(
             authored_responses,
             budget_exceeded,
             budget_record,
+            calibration,
         )
 
     return run_once
@@ -295,6 +299,7 @@ async def run_agent_subprocess(
     authored_responses: AuthoredResponses | None = None,
     budget_exceeded: Callable[[], bool] | None = None,
     budget_record: Callable[[], None] | None = None,
+    calibration: Calibration | None = None,
 ) -> Path:
     """Spawns `command` (an already-resolved argv — templating and
     config-loading are the caller's job, see module docstring point 1),
@@ -313,7 +318,9 @@ async def run_agent_subprocess(
     Matches `evaluate.baseline.run_baseline`'s `run_once` contract when
     partially applied down to a zero-arg callable.
     """
-    recorder = SessionRecorder(session_dir=session_dir, raw_dir=raw_dir, server_name=server_name)
+    recorder = SessionRecorder(
+        session_dir=session_dir, raw_dir=raw_dir, server_name=server_name, calibration=calibration
+    )
 
     read_stream_writer, read_stream = anyio.create_memory_object_stream(0)
     write_stream, write_stream_reader = anyio.create_memory_object_stream(0)
@@ -414,6 +421,7 @@ async def run_agent_subprocess_http(
     authored_responses: AuthoredResponses | None = None,
     budget_exceeded: Callable[[], bool] | None = None,
     budget_record: Callable[[], None] | None = None,
+    calibration: Calibration | None = None,
 ) -> Path:
     """The `mode: http` sibling of `run_agent_subprocess` (F-38, docs/SPEC.md
     §5.1): instead of wiring the spawned agent's own stdin/stdout to an
@@ -435,7 +443,9 @@ async def run_agent_subprocess_http(
     mid-`accept()` on Windows) `should_exit` plus a graceful task-group
     exit is used instead of `cancel_scope.cancel()`.
     """
-    recorder = SessionRecorder(session_dir=session_dir, raw_dir=raw_dir, server_name=server_name)
+    recorder = SessionRecorder(
+        session_dir=session_dir, raw_dir=raw_dir, server_name=server_name, calibration=calibration
+    )
     stdout_chunks: list[str] = []
 
     async with serve_replay_over_http(

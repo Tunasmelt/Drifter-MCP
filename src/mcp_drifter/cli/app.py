@@ -348,15 +348,15 @@ def main() -> None:
             print(f"drifter replay-serve: {e}", file=sys.stderr)
             raise SystemExit(4) from None
     elif args.command == "fixture":
-        from mcp_drifter.cli.fixture import check_failed, run_fixture_capture, run_fixture_check
+        from mcp_drifter.cli.fixture import capture_failed, check_failed, run_fixture_capture, run_fixture_check
 
         try:
             if args.fixture_command == "capture":
-                run_fixture_capture(
+                statuses = run_fixture_capture(
                     fixture=args.fixture, output=args.output, config_path=args.config, server_name=args.server,
                     allow_tools=args.allow_tools, force=args.force, timeout_s=args.timeout,
                 )
-                raise SystemExit(0)
+                raise SystemExit(1 if capture_failed(statuses) else 0)
             if args.fixture_command == "check":
                 statuses = run_fixture_check(
                     fixture=args.fixture, responses=args.responses, config_path=args.config, server_name=args.server,

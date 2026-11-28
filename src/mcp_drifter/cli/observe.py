@@ -36,7 +36,14 @@ import anyio
 import httpx2
 
 from mcp_drifter.auth.errors import UpstreamAuthRejected
-from mcp_drifter.cli.config import ConfigError, DrifterConfig, ServerConfig, load_config, server_target
+from mcp_drifter.cli.config import (
+    ConfigError,
+    DrifterConfig,
+    ServerConfig,
+    load_config,
+    load_project_calibration,
+    server_target,
+)
 from mcp_drifter.cli.upstream import UpstreamGrant, upstream_http_client
 from mcp_drifter.cli.stats import anchor_relative_to_config, resolve_runs_dir
 from mcp_drifter.record.proxy import Direction, run_passthrough_proxy
@@ -249,6 +256,7 @@ def run_observe(
         session_dir=runs_dir,
         raw_dir=raw_dir,
         server_name=server.name,
+        calibration=load_project_calibration(config_path),
         auth_type=grant.auth_type,
         granted_scopes=grant.granted_scopes,
     )
