@@ -57,7 +57,7 @@ table and docs/PHASES.md for gate-level narrative.
 | F-40 | `parameter_rename` mutation operator | ✅ Built | `mutate/parameter_rename.py` — the third Level 0/1 operator, added specifically to give F-12 a real inverse to resolve against (neither F-16 nor F-17 can: schema-immune / no prior recording respectively). Closed-set, deterministic snake_case→camelCase, exactly one property per tool |
 | F-41 | Upstream auth config (`servers[].auth`) + `bearer_env` | ✅ Built (P2) | Typed, strict `auth` block; `bearer_env` works end to end; `oauth` uses a stored login (F-44); `client_credentials` uses a service credential (F-45); every auth type either connects with its credential or stops, never unauthenticated |
 | F-42 | Token storage (`TokenStorage`) | ✅ Built (P2), used by F-43 and F-44 | Usable keyring extra, else private file (POSIX modes / verified Windows ACL) outside the project (DEC-029). Also stores the absolute token expiry, which F-44 needs |
-| F-43 | `drifter auth login` / `status` / `logout` | ✅ Built (P3), CIMD URL pending DEC-030 | Interactive auth code + PKCE via the SDK's `OAuthClientProvider`; loopback callback; identity order pre-registered → CIMD → DCR. `observe`, `doctor` and `fixture` use the stored login (F-44) |
+| F-43 | `drifter auth login` / `status` / `logout` | ✅ Built (P3), CIMD deployment and real-server verification pending | Interactive auth code + PKCE via the SDK's `OAuthClientProvider`; loopback callback; identity order pre-registered → CIMD → DCR. `observe`, `doctor` and `fixture` use the stored login (F-44) |
 | F-44 | Authenticated upstream connection | ✅ Built (P4) | `observe`, `doctor` and `fixture` use the stored login through a non-interactive provider (no redirect/callback handler); silent refresh; every other failure is exit 4 saying what to run |
 | F-45 | Non-interactive auth (client credentials / private-key JWT) | ✅ Built (P4) | `client_secret` (`secret_env`) or signed assertion (`private_key_env`); `issuer` required; in-memory token, no TTY, nothing stored |
 | F-46 | Auth-aware fingerprint + `doctor` auth checks | ✅ Built (P4) | Fingerprint records auth type + GRANTED scopes, never a token; legacy hashes unchanged; cohort/comparison compare the grant; doctor reports login, discovery, S256, issuer and grant drift per credential type |
@@ -1130,7 +1130,8 @@ prints the canonical URL, so a `user:password@` typed into a URL is not echoed.
 **Known limits.** The redirect URI always uses an OS-assigned loopback port, so a server that
 requires a pre-registered redirect URI with an exact port cannot be used with a pre-registered
 `client_id` (dynamic registration registers the port it will use); there is no `--callback-port`
-yet. The CIMD document is not published until DEC-030 names the origin.
+yet. DEC-030 selects GitHub Pages for the CIMD document. Publication and verification
+against a real authorization server remain open in the phase plan.
 
 ### F-44 Authenticated upstream connection
 

@@ -228,10 +228,10 @@ token out of Drifter's own records, logs and error text (F-47).
 
 **Client identity, tried in order:** (1) a pre-registered `client_id` in `drifter.yaml`;
 (2) CIMD, when the authorization server advertises
-`client_id_metadata_document_supported` — Drifter's document is hosted at a fixed HTTPS
-URL on the project website (DEC-030, confirmed). The `client_id` IS that URL and the
-site is deployed to both GitHub Pages and Vercel, so DEC-030 must name ONE canonical
-origin and never change it. The document targets CIMD **draft -03**, not the -00 the
+`client_id_metadata_document_supported`. DEC-030 fixes Drifter's `client_id` to
+`https://tunasmelt.github.io/Drifter-MCP/oauth/client-metadata.json`.
+The GitHub Pages build serves the document. Changing the URL would create a new
+OAuth client. The document targets CIMD **draft -03**, not the -00 the
 2026-07-28 spec cites: the MCP draft revision already moves its MUST to -03, and a
 -03-shaped document is also valid under -00. Under -03 that means: the URL has a
 non-root path and is written in RFC 3986 §6.2.2–6.2.3 normalized form, because

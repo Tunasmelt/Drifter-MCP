@@ -1714,17 +1714,14 @@ docs/CHANGELOG.md's "Planned: 0.3.0 and 1.0.0" entry for each one's reasoning.
       `auth/login.py`, `auth/callback.py`, `cli/auth_cmd.py`. A real `drifter auth login`
       subprocess, with this test as the browser, logs in against the fixture; `status` and
       `logout` follow. A timed SIGINT test ends a login in ~0.13 s (the wait is 300 s).
-      The CIMD identity path is built and tested against the fixture, but
-      `auth/identity.py` leaves `CANONICAL_CLIENT_METADATA_URL` unset, so real servers fall
-      through to dynamic registration until DEC-030 is decided.
-- [ ] CIMD document published on the website at a fixed URL, loopback `redirect_uris`
-      (DEC-030 confirmed). One canonical origin (Pages or Vercel, not both),
-      served as a static file from `website/public/`, which Vite copies verbatim.
-      Shaped to CIMD draft -03 (docs/SPEC.md §5.2): non-root path, normalized URL,
-      no token-endpoint auth properties. A test reads the committed file and asserts
-      `client_id` equals the canonical URL exactly. CIMD -03 now permits any port on
-      a loopback redirect, so this is allowed by the draft — but still verify one real
-      authorization server accepts it, since servers may still implement -00.
+- [x] Prepare the draft -03 CIMD document and wire the permanent GitHub Pages
+      client ID (DEC-030). The Pages build copies the document from
+      `website/public/`. The CLI fixture test loads that file, checks the exact
+      `client_id` and loopback redirect, and verifies login with an OS-assigned port.
+- [ ] Publish the metadata on GitHub Pages. Verify that
+      `https://tunasmelt.github.io/Drifter-MCP/oauth/client-metadata.json`
+      returns HTTP 200 and JSON directly. Verify that one real authorization server
+      accepts the client ID and callback, since deployed servers may implement -00.
 
 **P4 — wiring, errors, fingerprint**
 - [x] F-44 authed `http_client` in `connect_to_server`; refresh; exit-4 paths. Built: `auth/session.py`

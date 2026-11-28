@@ -11,6 +11,7 @@ exit promptly, not after the 300 s timeout. That is timed here with a real signa
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import signal
@@ -25,8 +26,10 @@ import httpx2
 import pytest
 
 from canary_scan import assert_no_leaks, scan_text, scan_tree
+from mcp_drifter.auth.callback import CALLBACK_PATH, HOST
+from mcp_drifter.auth.identity import CANONICAL_CLIENT_METADATA_URL
 from mcp_drifter.auth.storage import TokenStore
-from oauth_server import serve_oauth_fixture
+from oauth_server import FixtureConfig, serve_oauth_fixture
 
 CLI = [sys.executable, "-m", "mcp_drifter.cli"]
 URL_LINE = re.compile(r"^\s*(https?://\S+/authorize\?\S+)\s*$")
@@ -169,6 +172,43 @@ async def test_login_then_status_then_logout(tmp_path):
         again = _run(tmp_path, "logout", "remote-crm", config=config)
         assert again.returncode == 0 and "No stored login" in again.stdout
         assert re.search(r"logged in\s*:\s*no", _run(tmp_path, "status", config=config).stdout)
+
+
+@pytest.mark.anyio
+async def test_cli_logs_in_using_the_github_pages_client_metadata_document(tmp_path):
+    website = Path(__file__).resolve().parents[2] / "website"
+    document = json.loads((website / "public/oauth/client-metadata.json").read_text(encoding="utf-8"))
+    client_id = CANONICAL_CLIENT_METADATA_URL
+    assert client_id == "https://tunasmelt.github.io/Drifter-MCP/oauth/client-metadata.json"
+    assert document["client_id"] == client_id
+    assert document["redirect_uris"] == [f"http://{HOST}{CALLBACK_PATH}"]
+    assert document["grant_types"] == ["authorization_code", "refresh_token"]
+    assert document["response_types"] == ["code"]
+    assert "token_endpoint_auth_method" not in document
+    assert "token_endpoint_auth_methods_supported" not in document
+
+    async with serve_oauth_fixture(FixtureConfig(registration="cimd")) as handle:
+        handle.state.publish_client_document(client_id, document)
+        config = _oauth_config(tmp_path, handle.mcp_url)
+        process = await _start_login(tmp_path, config)
+        try:
+            url, _ = await _read_authorization_url(process)
+            query = parse_qs(urlparse(url).query)
+            assert query["client_id"] == [client_id]
+            redirect = urlparse(query["redirect_uri"][0])
+            assert (redirect.scheme, redirect.hostname, redirect.path) == ("http", HOST, CALLBACK_PATH)
+            assert redirect.port is not None and redirect.port > 0
+            await _browse(url)
+            code, stdout, stderr = await _finish(process)
+            assert code == 0, (stdout, stderr)
+        finally:
+            if process.returncode is None:
+                process.kill()
+            await process.aclose()
+
+        store = TokenStore("remote-crm", handle.mcp_url, base_dir=_config_base(tmp_path), backend="file")
+        assert (await store.get_client_info()).client_id == client_id
+        assert handle.state.registrations == 0
 
 
 @pytest.mark.anyio
