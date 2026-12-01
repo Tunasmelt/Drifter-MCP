@@ -159,6 +159,11 @@ async def _check_server(server: ServerConfig, timeout_seconds: float, grant: Ups
     return ServerCheck(server.name, True, "initialize handshake succeeded")
 
 
+def _risk_phrase(risk: str) -> str:
+    """A risk level as a reader would say it: both read-only levels are "read-only"."""
+    return "read-only" if risk.startswith("read_only") else risk.replace("_", " ")
+
+
 def _classify_server(server: ServerConfig, tools: list[ToolDescriptor], policy: PolicyConfig) -> dict[str, Classification]:
     return classify_manifest(tools, destructive_override=policy.destructive)
 
@@ -288,6 +293,15 @@ def run_doctor(config_path: Path | None = None, output_stream: TextIO = sys.stdo
                 )
             else:
                 output_stream.write(f"[ OK ] server {check.name!r}: all {len(classifications)} tool(s) classified\n")
+            # F-52 (1.0.1): a tool whose name overruled a safer annotation. Not a failure (the more dangerous
+            # level is already what is used), but the server is claiming something about the tool that is not true.
+            for name, classification in sorted(classifications.items()):
+                if classification.overruled_annotation is not None:
+                    output_stream.write(
+                        f"[WARN] server {check.name!r}: {name}: annotation says "
+                        f"{_risk_phrase(classification.overruled_annotation)}, name says "
+                        f"{_risk_phrase(classification.risk)}; treated as {_risk_phrase(classification.risk)}\n"
+                    )
 
     if config.agent is not None and config.agent.mode == "http":
         agent_check = _check_http_agent_mode(config.agent)
