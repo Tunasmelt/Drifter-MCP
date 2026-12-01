@@ -6,6 +6,65 @@ not just a diff.
 
 ---
 
+## Planned: 1.0.1 patch and v1.5 (from the 2026-11-30 external review)
+
+**The review.** An external review of 1.0.0 ran Drifter against a second Claude Code session
+driving the `marionette` MCP server on a demo Flutter project, and scored it 4.5/10. The
+reviewers read the code but could not run the test suite. Its place as evidence (not a
+planning document, so DEC-026 allows it) is `docs/reviews/2026-11-30-marionette-review.md`.
+**That file is not in the repository yet:** the review text was not available when this plan
+was written, and every pointer to the path below waits on it. Nothing here rests on the
+text alone: each claim was checked against the code, as the table shows.
+
+**Its claims, checked against `master` `aa90430`** (none was already fixed):
+
+| # | Finding | Where | Verdict |
+|---|---|---|---|
+| R1 | False NO_REGRESSION: mutated runs that leave the recorded path fall below `fidelity_floor` and are excluded; the survivors are scored | `evaluate/baseline.py` (exclusions are text only); `evaluate/assertions.py` (valid runs only) | Confirmed, with a correction: **Safety is NOT affected** (`policy/safety.py` has no fidelity gate). The Task axis leaks: a `never_calls` breach in an excluded run is never seen |
+| R2 | UNKNOWN exits 0, so a typo'd `agent.command` passes CI | `cli/report_format.py` | Confirmed. A documented design choice; the CI criticism stands |
+| R3 | Responses paired to requests by `id` only | `record/writer.py` `observe` ignores `direction` | Confirmed: a colliding server request lets the agent's reply complete the agent's own `tools/call` |
+| R4a | `readOnlyHint: true` beats a destructive name | `policy/classify.py` | Confirmed; `fixture capture` would then call the tool live |
+| R4b | No way to mark a tool safe | `policy/` has no allowlist | Confirmed |
+| R5 | Replay returns empty content; corpus facts leak the recorded path and can carry injected text | `replay/corpus_facts.py` | Confirmed; already partly §15 |
+| R6 | Redaction misses key-named secrets and common token formats; `.frames` hold full results | `record/redact.py` | Confirmed |
+| R7 | No agent works out of the box; `init` reads 3 locations and drops `env` | `cli/init.py`; wrapper only in test fixtures | Confirmed |
+| R8 | `parameter_rename` renames the alphabetically first eligible property | `mutate/parameter_rename.py` (`sorted(properties)`) | Confirmed |
+| R9 | Docs drift ("0.2.0 adds", site "alpha"); no mypy; `mcp>=2.2` unbounded while `auth/` overrides 4 private SDK methods | `README.md`, `website/index.html`, `ci.yml`, `pyproject.toml` | Confirmed |
+
+**Decisions, made by the user on 2026-11-30:**
+
+- **DEC-032:** 1.0.1 is a patch release for R1 (stopgap), R3, R4a, R6 and R9. A known false
+  pass doesn't wait for a feature release.
+- **DEC-033:** the v1.5 phase is replaced. Plan-only screening, ddmin root-cause isolation and
+  live read-only fallback move unchanged to a new `## v1.6+` section.
+- **DEC-034:** v1.5 order is P1 verdicts → P2 safety allowlist → P3 adapters/`init` → P4
+  operators → P5 content-aware replay → P6 server-author `drifter diff` → P7 GitHub Action.
+  Everything additive under F-49; shipped as minor releases (1.1.0, 1.2.0, …); the phase
+  name stays "v1.5".
+- **DEC-035:** content-aware replay (P5) reads payloads from existing `.frames` files, only
+  after 1.0.1's redaction fix, opt-in and local only. No new recording mode.
+- **DEC-036:** failing on UNKNOWN is opt-in in 1.x (`--fail-on-unknown`, exit `6`). The
+  default stays `0` until 2.0.
+
+**Two compatibility traps the plan respects (1.x contract):**
+- `ClassificationSource` is a `Literal` inside the frozen 1.0 record schema
+  (`record/schema.py`). A new value such as `conflict` would be rejected by a 1.0.0 reader,
+  so the R4a fix (F-52) records an existing source value and reports the conflict through
+  `doctor` instead.
+- §12 makes exit codes public API, so UNKNOWN cannot start failing by default in 1.x
+  (DEC-036).
+
+**Disagreement recorded with the review:** server authors (P6) are a second market to test,
+not an assumed first one. P6 ships because it is cheap; field reports decide which audience
+to lead with.
+
+**New IDs:** F-50–F-53 (1.0.1), F-54–F-67 (v1.5); SPEC §15 limitations 25–27; §8, §10 and
+§12 notes, each marked planned.
+
+Nothing built.
+
+---
+
 ## 1.0.0 release preflight
 
 Set the package and lockfile to 1.0.0. The README states the four reconfirmed

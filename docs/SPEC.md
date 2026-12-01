@@ -449,6 +449,14 @@ gate exists because `natural_variation`/`baseline_spread` are statistical estima
 meaningless at n=1, whereas an assertion is a deterministic check on one real
 trajectory. Run counts are always reported so a reader can weigh the evidence.
 
+*Planned for 1.0.1 (F-51, not built): `never_calls` on every run.* As of 1.0.0, `never_calls`
+reads valid runs only, so a forbidden call in a run excluded for low fidelity is never seen
+(review R1, §15 limitation 25). From 1.0.1, `never_calls` is evaluated on every run of the
+mutated arm, excluded runs included: a forbidden call is an observed fact whatever the run's
+replay fidelity, unlike a missing call, which a low-fidelity run can explain. `calls`,
+`calls_before`, `result_has_keys` and `no_errors` keep reading valid runs only, for the reason
+given above.
+
 *Adaptive scheduling (F-27, docs/CHANGELOG.md).* The mutated arm stops as soon as no
 remaining run could change the verdict — a certainty bound, not a peek at an interim
 result, so verdicts are identical to running the full count. §8's original three-stage
@@ -527,6 +535,17 @@ reversible_write
 irreversible_write    → excluded from live runs by default
 destructive            → never mutated, never invoked, excluded always
 ```
+
+*Planned for 1.0.1 (F-52, not built): conflicting tiers.* As of 1.0.0 the cascade above
+stops at the first confident tier, so `readOnlyHint: true` on a tool named `delete_repo`
+classifies it read-only, and `fixture capture` would call it live (review R4a). From
+1.0.1, when the annotation tier and the name heuristic both produce a level and disagree,
+the MORE dangerous level wins (the order of the taxonomy above), and
+`classification_source` records whichever of the two tiers supplied the winning level.
+There is no new source value such as `conflict`: `ClassificationSource` is a `Literal`
+inside the record schema frozen at "1.0" (F-48), and a 1.0.0 reader would reject a value
+it does not know. The conflict itself is reported by `doctor` as a `[WARN]`, not stored.
+User policy override still wins over both.
 
 **Mutation-as-injection defense.** Generated mutation text is rejected if it matches
 imperative-instruction patterns (`ignore`, `always call`, `you must`, `disregard`,
@@ -668,7 +687,7 @@ release first. Every command and command group supports `-h` and `--help`.
 | `score` | `--config`, `--runs-dir` |
 | `coverage` | `--config`, `--runs-dir`, `--server`, `--curve`, `--samples-per-size`, `--seed` |
 | `report` | `--config`, `--runs-dir`, `--task-id`, `--experiment` |
-| `run` | `--config`, `--fixture`, `--server`, `--task-id`, `--prompt`, `--operator`, `--runs-dir`, `--seed`, `--replay-discovered-values`, `--response-fixture`, `--force` (deprecated), `--repeats`, `--timeout`, `--yes` / `-y`, `--no-adaptive`, `--dry-run`, `--budget`, `--max-wall-time` |
+| `run` | `--config`, `--fixture`, `--server`, `--task-id`, `--prompt`, `--operator`, `--runs-dir`, `--seed`, `--replay-discovered-values`, `--response-fixture`, `--force` (deprecated), `--repeats`, `--timeout`, `--yes` / `-y`, `--no-adaptive`, `--dry-run`, `--budget`, `--max-wall-time`; `--fail-on-unknown` **[v1.5 P1, F-55, not built]** |
 | `fixture capture` | `--config`, `--server`, `--fixture`, `--allow-tool`, `--timeout`, `--output`, `--force` |
 | `fixture check` | `--config`, `--server`, `--fixture`, `--allow-tool`, `--timeout`, `--responses` |
 | `auth login` | `server`, `--config`, `--no-browser`, `--dynamic-registration`, `--timeout` |
@@ -684,7 +703,12 @@ retain their overwrite behavior.
 
 `run` and `report` verdict exits: `0` clean, `1` Behavior regression, `2` task
 assertion failure, `3` Safety violation, `4` config or connectivity error,
-and `5` budget exceeded. `run` reads the budget tracker and `report` reconstructs
+and `5` budget exceeded. An UNKNOWN verdict exits `0` in every 1.x release (DEC-036).
+
+*Planned, not built (v1.5 P1, F-55):* `run --fail-on-unknown`, which makes an UNKNOWN
+verdict exit `6`. Opt-in only: the default UNKNOWN exit is public API under the contract
+above and stays `0` until 2.0. The flag and exit `6` are additions, so they need no
+deprecation period; they are not part of the contract until they ship. `run` reads the budget tracker and `report` reconstructs
 that status from the recorded exclusions.
 
 Argument parsing errors exit `2`. `fixture capture` and `fixture check` apply
@@ -1601,3 +1625,34 @@ when*.
     rights between two runs is not detected. A token response with no `scope` and no requested scope is also
     unknown. Replay sessions carry no auth fields (replay is offline and unauthenticated), so the two arms of a
     `drifter run` always agree; grant drift is caught where the corpus is aggregated, not between arms.
+
+25. **Fidelity exclusion can produce a false NO_REGRESSION (review R1).** A mutated run
+    that leaves the recorded path misses in replay, falls below `fidelity_floor` (0.70) and
+    is excluded from Behavior scoring (`evaluate/baseline.py`). Nothing compares how many
+    runs each arm excluded: the exclusions are only printed as text. So when a mutation
+    really breaks the agent, the broken runs are discarded and the runs that stayed on the
+    old path are scored. Example: 20 baseline runs all on the recorded path; 20 mutated runs
+    of which 12 leave it and 8 stay on it. The 12 are excluded, the 8 match the baseline,
+    and Behavior reports NO_REGRESSION. **Safety is not affected:** `policy/safety.py` has no
+    fidelity gate (§8), so a destructive call in an excluded run is still a violation.
+    **Task is affected:** assertions read valid runs only (§8), so a `never_calls` breach in
+    an excluded run is never seen. Status: 1.0.1 stopgap planned (F-51: a large
+    mutated-minus-baseline exclusion rate turns NO_REGRESSION into INCONCLUSIVE, and
+    `never_calls` reads every run); proper fix planned for v1.5 P1 (F-54: exclusion counted
+    as regression evidence under a rule pre-registered before its validation study). Not
+    built. Evidence: `docs/reviews/2026-11-30-marionette-review.md`.
+
+26. **Recorder response pairing ignores direction (review R3).** `SessionRecorder.observe`
+    receives the message direction and never uses it: pending requests are keyed by
+    JSON-RPC `id` alone (`record/writer.py`). Request ids are chosen independently by the
+    agent and by the server, so a server-initiated request (`ping`, `sampling/createMessage`)
+    whose id equals a pending agent `tools/call` lets the AGENT's reply to it complete the
+    agent's own `tools/call`: the wrong result is stored and the real one is dropped. Status:
+    planned fix in 1.0.1 (F-50: pending requests keyed by direction and id). Not built.
+
+27. **Redaction misses key-named and common-format secrets (review R6).** `record/redact.py`
+    recognizes JWTs, `sk-` keys, `Bearer` values and 20+ character high-entropy strings. It
+    does not look at key names, so `{"password": "hunter2"}` is written as-is, and AWS access
+    key ids, GitHub and Slack tokens, Google API keys and long hex tokens can pass. `.frames`
+    mirrors go through the same function. Status: planned fix in 1.0.1 (F-53: key-name
+    redaction plus those formats, in JSONL and `.frames`). Not built.

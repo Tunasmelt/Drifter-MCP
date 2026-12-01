@@ -1835,7 +1835,100 @@ If freezing the record schema requires a breaking change to read the 0.x fixture
 ship that change as 0.4.0 first and restart this phase — 1.0.0 must not open with a
 migration that loses data.
 
+## 1.0.1 — Correctness and safety patch (F-50–F-53)
+
+A patch release for what the 2026-11-30 external review found (DEC-032; evidence
+`docs/reviews/2026-11-30-marionette-review.md`). Nothing new for users to learn: no record
+field, no flag, no exit-code change (F-48/F-49). A known false pass (§15 limitation 25)
+does not wait for a feature release.
+
+#### Tasks
+
+- [ ] **P1 — red tests first.** One per F-50, F-51, F-52 and F-53, each committed and seen
+      failing on `master` before any fix.
+- [ ] **P2 — F-50, then F-53.** Direction-aware pairing; key-name and known-format
+      redaction in JSONL and `.frames`.
+- [ ] **P3 — F-52, then F-51.** Conservative classification; the exclusion-asymmetry
+      guard and `never_calls` on every run.
+- [ ] **P4 — review-R9 maintenance.** Pin `mcp>=2.2,<3` in `pyproject.toml` with a comment
+      naming the four private SDK methods `auth/` overrides (`_perform_authorization`,
+      `_perform_authorization_code_grant`, `_handle_token_response`,
+      `_handle_refresh_response`). Add a mypy CI step over `src/` at the strictness the
+      code passes today, recording the baseline count in the CHANGELOG. Fix stale README
+      lines ("0.2.0 adds", early stopping, report limits). Change the site's "alpha" chip
+      to "1.0".
+- [ ] **P5 — release 1.0.1** with the same fresh-wheel, Twine and `pip-audit` checks as
+      1.0.0, published by the user through `publish.yml`.
+
+#### Exit test
+
+All four red tests pass; the 12-of-20 scenario reports INCONCLUSIVE; the colliding-id
+session stores the correct result; the full suite is green on Python 3.11–3.13; CLI help
+snapshots and the golden fixtures are unchanged.
+
+#### Kill criterion
+
+If F-51's guard turns any committed archived experiment's verdict from NO_REGRESSION to
+INCONCLUSIVE, do not tune `exclusion_delta_max` to hide it. Record each case in the
+CHANGELOG as a probable past false pass.
+
 ## v1.5
+
+Rebuilt around the 2026-11-30 external review (DEC-033, DEC-034). Every phase is additive
+under the F-49 contract and ships as a minor release (1.1.0, 1.2.0, …); the phase name
+stays "v1.5". The previous v1.5 items moved, unchanged, to v1.6+ below.
+
+**P1 — verdicts you can trust (F-54, F-55)**
+- [ ] Write the F-54 rule into SPEC §8 and commit it BEFORE the validation study runs.
+- [ ] Planted-regression study: scripted agents with known regressions (calls the wrong
+      tool after a rename, keeps calling a removed tool, skips a newly required
+      parameter). Report detection rate and false-alarm rate per operator, with intervals.
+- [ ] `--fail-on-unknown`, exit `6`, opt-in (DEC-036).
+- Exit test: the study's results are committed with the rule's commit preceding them.
+- Kill: if detection is below 50% on any operator with at least 20 runs per arm, that
+  operator's Behavior verdict is labelled experimental in the report.
+
+**P2 — safety that's usable (F-56)**
+- [ ] `policy.allow` and per-task `allowed:`; `doctor` warns on an allowlisted destructive tool.
+- Exit test: an expected `send_`-style call no longer fails every run, and still appears.
+- Kill: if the allowlist can silence a destructive call without a warning, stop.
+
+**P3 — works out of the box (F-57, F-58)**
+- [ ] `agent: claude-code`, then `codex`, `gemini`. Every flag verified against the agent
+      CLI's current documentation, never from memory, and pinned in a test.
+- [ ] `init` v2: `~/.claude.json` and other common configs; `env` as names or `${VAR}`
+      references only.
+- Exit test: a fresh project runs a task with Claude Code and no hand-written wrapper.
+- Kill: if `init` can write a literal secret from a client config's `env`, stop.
+
+**P4 — mutations that bite (F-59–F-63)**
+- [ ] `parameter_rename --param`; `tool_removal`, `tool_rename`, `param_now_required`,
+      `type_or_enum_change`. Closed-set and structural only (principle 7). Output-schema
+      drift waits for P5; pagination is deferred.
+- Exit test: each operator has an exact before/after test and an inverse where one exists.
+- Kill: an operator that needs free text is dropped, not loosened.
+
+**P5 — content-aware replay, opt-in (F-64)**
+- [ ] Gated on F-53 having shipped (DEC-035). Payloads from existing `.frames`; opt-in;
+      local only; startup warning. Corpus facts deprecated for one minor release.
+- Exit test: a content-dependent task stays on path with the flag and not without it.
+- Kill: if any payload can be served without the flag, stop.
+
+**P6 — server-author mode (F-65, F-66)**
+- [ ] `drifter diff OLD NEW` needs no agent and no network for file inputs; F-66 makes a
+      read-only `tools/list` request and nothing else.
+- Exit test: a renamed required parameter is reported against every recorded workflow
+  that used it, offline.
+- Kill: if F-66 needs anything but `tools/list`, it waits.
+
+**P7 — CI (F-67)**
+- [ ] GitHub Action: `fail-on-unknown` input, PR comment summary, cached corpus.
+- Exit test: a sample workflow posts the summary and fails on an opted-in UNKNOWN.
+- Kill: if the Action needs a secret in the repository to run replay, redesign.
+
+## v1.6+
+
+Moved here unchanged from the earlier v1.5 by DEC-033:
 
 Plan-only screening mode, ~~HTTP agent adapter (unless pulled forward by a Gate 4 kill
 criterion)~~ — pulled forward, see v1 above (Gate 4's kill criterion was left
@@ -1866,3 +1959,5 @@ Fastest lookup:
 | 4 | A tool that only ever works for its own author |
 | 0.3.0 | A token leaked to disk, or a login model that only works by borrowing the agent's credentials |
 | 1.0.0 | A "stable" release whose first upgrade breaks users' recordings or scripts |
+| 1.0.1 | A verdict that passes because the evidence was thrown away |
+| v1.5 | A tool that needs a custom wrapper before it can test anything |

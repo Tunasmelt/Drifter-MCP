@@ -19,7 +19,7 @@ claim.
    design (the one genuinely hard technical problem, now solved), the claims ledger.
    This is the source of truth for *what Drifter is*. Amend only with a CHANGELOG
    entry and a reason.
-2. **FEATURES.md** — every feature (F-01 through F-49; F-41–F-49 are planned for 0.3.0/1.0.0), what it does, why, its
+2. **FEATURES.md** — every feature (F-01 through F-67; F-50–F-53 are planned for 1.0.1 and F-54–F-67 for v1.5), what it does, why, its
    dependencies, and what "done" means for it. This is the source of truth for
    *what gets built*.
 3. **PHASES.md** — the gated build order with exit tests and kill criteria. This is
@@ -64,6 +64,17 @@ reasoning along the way (e.g. the O4 operator correction, v1.0.3).
 - **1.0.0 is a stability promise, not a validation claim.** Gate 4 closed by override with
   no second user. 1.0.0 freezes the record schema, config and CLI (F-48/F-49); it says
   nothing about outside adoption.
+- **Excluded runs are evidence, not noise.** A mutated run that falls below the fidelity
+  floor often fell because the mutation broke the agent. Scoring only the survivors can
+  report a false NO_REGRESSION (SPEC §15 limitation 25; F-51 stopgap, F-54 proper fix).
+  Safety never had a fidelity gate; keep it that way.
+- **`ClassificationSource` is frozen.** It is a `Literal` in the 1.0 record schema; adding
+  a value in 1.x breaks every 1.0.0 reader. Record an existing source and report anything
+  else through `doctor` (F-52).
+- **Exit-code defaults are frozen in 1.x.** New behavior is opt-in, such as
+  `--fail-on-unknown` and exit `6` (F-55, DEC-036); the default changes only in 2.0.
+- **`init` must never write a literal secret** from a client config's `env` into
+  `drifter.yaml`: variable names or `${VAR}` references only (F-58, F-41).
 - **Every number in the calibration register is a guess**, not a research finding.
   SPEC.md §9 lists them explicitly so nobody mistakes `fidelity_floor: 0.70` for
   something measured. They get re-derived from real data at Gate 2 — don't defend
