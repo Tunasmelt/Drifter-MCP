@@ -189,11 +189,24 @@ async def _discover_within(server_url: str, timeout_seconds: float) -> _Discover
 # -- the individual checks -----------------------------------------------------------------------------------------
 
 
-def _login_finding(server: ServerConfig, store: TokenStore) -> tuple[AuthFinding, list[str] | None, bool]:
-    """(finding, granted scopes of the stored login, whether a usable login exists)."""
+async def _login_finding(
+    server: ServerConfig, store: TokenStore, timeout_seconds: float
+) -> tuple[AuthFinding, list[str] | None, bool]:
+    """(finding, granted scopes of the stored login, whether a usable login exists). The keyring is read off the
+    event loop under `doctor`'s timeout: an unlock prompt nobody answers is a failed check, not a hung doctor."""
     login = f"run `drifter auth login {server.name}`"
     try:
-        summary = store.summary()
+        with anyio.fail_after(timeout_seconds):
+            summary = await store.summary_async()
+    except TimeoutError:
+        return (
+            _fail(
+                "login",
+                f"the OS keyring did not answer within {timeout_seconds:g} s; it may be waiting for an unlock prompt",
+            ),
+            None,
+            False,
+        )
     except StorageError as exc:
         return _fail("login", f"the stored login cannot be read ({_shown(exc)}); {login}"), None, False
     if not summary.has_tokens:
@@ -390,7 +403,7 @@ async def diagnose_auth(
         login_ok = False
         scopes: list[str] | None = None
         if store is not None:
-            login, scopes, login_ok = _login_finding(server, store)
+            login, scopes, login_ok = await _login_finding(server, store, timeout_seconds)
             findings.append(login)
         discovery = await _discover(server.url, timeout_seconds)
         findings.append(discovery.finding)

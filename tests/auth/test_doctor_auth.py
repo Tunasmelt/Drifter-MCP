@@ -383,3 +383,6 @@ class _NoLogin:
         from mcp_drifter.auth.storage import StoredSummary
 
         return StoredSummary(backend="file", has_tokens=False, has_client_info=False, refreshable=False, expires_at=None, scope=None)
+
+    async def summary_async(self):  # doctor reads the store off the event loop (keyring deadline fix)
+        return self.summary()
