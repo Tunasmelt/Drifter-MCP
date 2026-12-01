@@ -17,6 +17,15 @@ fidelity_flag_threshold: 0.90
 # reasoning. A guess, like everything else here.
 min_valid_runs: 3
 
+# F-51 (1.0.1, SPEC.md §15 limitation 25): when the mutated arm loses this much
+# more of its runs to the fidelity floor than the baseline arm does (excluded /
+# total, mutated minus baseline), a NO_REGRESSION from the runs that remain is
+# unsupported and Behavior reports INCONCLUSIVE instead. Runs that fall off the
+# recorded path are usually runs the mutation broke. 0.20 is a guess, like
+# everything else here; v1.5 P1 (F-54) replaces this threshold with a rule
+# validated against planted regressions.
+exclusion_delta_max: 0.20
+
 # When `drifter coverage --curve` calls a corpus-growth curve flat
 # (SPEC.md §15 limitation 16's experiment). Neither constant has been
 # derived from a real single-task corpus yet -- that experiment has not

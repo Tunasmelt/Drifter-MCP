@@ -166,7 +166,10 @@ def build_report_result(
         mutation_log=mutation_log,
         safety=safety,
         baseline_task=evaluate_task(baseline_result.valid_session_paths, effective_assertions),
-        mutated_task=evaluate_task(mutated_result.valid_session_paths, effective_assertions),
+        mutated_task=evaluate_task(
+            mutated_result.valid_session_paths, effective_assertions,
+            excluded_session_paths=tuple(r.path for r in mutated_result.excluded_runs if r.path is not None),
+        ),
     )
     # `budget_exceeded` can't be read off the tracker (there isn't one here,
     # only recorded sessions) — reconstructed from `ExcludedRun.reason` text

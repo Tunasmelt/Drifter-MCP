@@ -180,6 +180,11 @@ class Calibration(BaseModel):
     # where a zero spread is weak evidence rather than no evidence.
     # Re-derive against real corpus data before defending this number.
     min_valid_runs: int = 3
+    # F-51 (1.0.1, docs/SPEC.md §15 limitation 25): the largest (mutated minus baseline) share of runs lost to the
+    # fidelity floor that still allows a NO_REGRESSION. At or above it, Behavior is INCONCLUSIVE: the runs the
+    # mutation pushed off the recorded path are evidence, and scoring only the survivors would hide them. A guess
+    # (calibration.yaml says so too), superseded by F-54's validated rule in v1.5.
+    exclusion_delta_max: float = 0.20
     plateau: Plateau = Plateau()
     mine: Mine = Mine()
     effect_size: EffectSize = EffectSize()
