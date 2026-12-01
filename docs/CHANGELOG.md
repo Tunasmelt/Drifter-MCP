@@ -10,8 +10,11 @@ not just a diff.
 
 **The review.** An external review of 1.0.0 ran Drifter against a second Claude Code session
 driving the `marionette` MCP server on a demo Flutter project, and scored it 4.5/10. The
-reviewers read the code but could not run the test suite. Saved as evidence (not a planning
-document, so DEC-026 allows it) at `docs/reviews/2026-11-30-marionette-review.md`.
+reviewers read the code but could not run the test suite. Its place as evidence (not a
+planning document, so DEC-026 allows it) is `docs/reviews/2026-11-30-marionette-review.md`.
+**That file is not in the repository yet:** the review text was not available when this plan
+was written, and every pointer to the path below waits on it. Nothing here rests on the
+text alone: each claim was checked against the code, as the table shows.
 
 **Its claims, checked against `master` `aa90430`** (none was already fixed):
 
