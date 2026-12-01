@@ -1429,6 +1429,10 @@ fixed before the test that checks it.
 **Done when:** the rule is committed before the study; the study reports detection and
 false-alarm rates per operator with intervals.
 
+*Proposed pre-registration (2026-12-01, awaiting approval):* docs/PHASES.md v1.5 P1. Runs
+excluded for low fidelity are counted as off the path of interest instead of dropped;
+everything else is R4's approved rule.
+
 ### F-55 `--fail-on-unknown` (v1.5 P1)
 
 **Technical:** `drifter run --fail-on-unknown` exits `6` when a verdict is UNKNOWN. Opt-in;
