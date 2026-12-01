@@ -17,9 +17,9 @@ not just a diff.
   the flag does.
 - **F-54 pre-registration proposed, not approved** (docs/PHASES.md v1.5 P1). Nothing is
   implemented or simulated until the user approves it.
-- **1.0.1 exit test, locally:** the full suite passes on Python 3.11, 3.12 and 3.13 (1,876
-  passed, 4 skipped, 1 xfailed each). Windows is covered only by CI, which has not run on
-  the 1.0.1 commits yet.
+- **1.0.1 exit test met:** the full suite passes locally on Python 3.11, 3.12 and 3.13 (1,876
+  passed, 4 skipped, 1 xfailed each), and CI on #23 passed on all three plus Windows/3.11 and
+  the new mypy job. Releasing 1.0.1 (PHASES 1.0.1 P5) is the user's step.
 
 ---
 
