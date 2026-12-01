@@ -263,3 +263,15 @@ def test_a_hanging_server_is_reported_as_error_promptly(recorded, tmp_path):
 
     assert [s.status for s in statuses] == ["ERROR", "ERROR"]
     assert elapsed < 20.0, f"hanging server held check for {elapsed:.1f}s with a 5s timeout"
+
+
+def test_capture_refuses_a_tool_whose_name_and_annotation_conflict():
+    """F-52 (1.0.1): `delete_repo` claiming `readOnlyHint: true` must never be called live by `fixture capture`."""
+    from mcp_drifter.policy.classify import classify_manifest
+    from mcp_drifter.record.schema import ToolDescriptor
+
+    tool = ToolDescriptor(name="delete_repo", description="d", input_schema={}, annotations={"readOnlyHint": True})
+    risk = classify_manifest([tool])["delete_repo"].risk
+    assert gate("delete_repo", risk, frozenset({"delete_repo"})) == (
+        "classified destructive; fixture capture never calls write or destructive tools live"
+    )

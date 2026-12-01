@@ -225,7 +225,33 @@ def evaluate_run(records: Sequence[object], assertions: TaskAssertions) -> RunAs
     return RunAssertionResult(passed=not failures, failures=tuple(failures))
 
 
-def evaluate_task(session_paths: Sequence[Path], assertions: TaskAssertions) -> TaskResult:
+def _never_calls_in(session_paths: Sequence[Path], forbidden: Sequence[str]) -> list[AssertionFailure]:
+    """`never_calls` breaches in runs excluded from the other checks (F-51). An unreadable session is skipped: it
+    was already reported as excluded, and there is nothing in it to read."""
+    if not forbidden:
+        return []
+    counts: dict[str, int] = {}
+    for path in session_paths:
+        try:
+            records = list(read_session(path))
+        except Exception:  # noqa: BLE001 - unreadable runs are reported by the baseline exclusion already
+            continue
+        for record in records:
+            if isinstance(record, ToolCall) and record.tool_name in forbidden:
+                counts[record.tool_name] = counts.get(record.tool_name, 0) + 1
+    return [
+        AssertionFailure(
+            "never_calls",
+            f"{name!r} must never be called, but was called {counts[name]}x in run(s) excluded for low replay fidelity",
+        )
+        for name in forbidden
+        if name in counts
+    ]
+
+
+def evaluate_task(
+    session_paths: Sequence[Path], assertions: TaskAssertions, excluded_session_paths: Sequence[Path] = ()
+) -> TaskResult:
     """Aggregates `evaluate_run` across an arm's runs.
 
     `session_paths` should be the arm's VALID (fidelity-passing) sessions,
@@ -234,7 +260,13 @@ def evaluate_task(session_paths: Sequence[Path], assertions: TaskAssertions) -> 
     asserting on it would report a task failure that is really a fidelity
     failure. `cli/run.py` passes `BaselineResult.valid_session_paths` for
     exactly this reason.
+
+    `excluded_session_paths` (F-51, 1.0.1) are the arm's EXCLUDED runs, read for
+    `never_calls` only: a forbidden call is an observed fact whatever the run's
+    replay fidelity, unlike a missing call, which low fidelity can explain.
+    `runs_evaluated` and `runs_passed` still count valid runs only.
     """
+    excluded_failures = _never_calls_in(excluded_session_paths, assertions.never_calls)
     if assertions.empty:
         return TaskResult(
             verdict="UNKNOWN",
@@ -245,6 +277,10 @@ def evaluate_task(session_paths: Sequence[Path], assertions: TaskAssertions) -> 
         )
 
     if not session_paths:
+        if excluded_failures:
+            return TaskResult(
+                verdict="FAIL", runs_evaluated=0, runs_passed=0, failures=tuple(excluded_failures), reason=None
+            )
         return TaskResult(
             verdict="UNKNOWN",
             runs_evaluated=0,
@@ -303,6 +339,11 @@ def evaluate_task(session_paths: Sequence[Path], assertions: TaskAssertions) -> 
             if key not in seen:
                 seen.add(key)
                 failures.append(failure)
+
+    for failure in excluded_failures:
+        if (failure.kind, failure.detail) not in seen:
+            seen.add((failure.kind, failure.detail))
+            failures.append(failure)
 
     evaluated = len(session_paths)
     if failures:

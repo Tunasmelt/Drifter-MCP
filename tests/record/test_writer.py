@@ -340,3 +340,51 @@ def test_a_purely_empty_session_still_gets_a_session_start_at_close(tmp_path):
     assert start.environment.agent_identity == "test-agent/1.0"
     assert start.environment.tool_manifest_hash is None
     assert not any(isinstance(r, ToolCall) for r in records)
+
+
+# --- F-50 (1.0.1): responses are paired by direction AND id ------------------
+
+
+def test_a_server_request_with_a_colliding_id_never_steals_the_agents_tools_call_response(tmp_path, monkeypatch):
+    """docs/SPEC.md §15 limitation 26 (review R3). JSON-RPC ids are chosen
+    independently by each side, so the server may send `ping` with the same
+    id as a `tools/call` the agent is still waiting on. Keyed by id alone, the
+    AGENT's reply to that ping completed the agent's own `tools/call`: the
+    empty ping result was stored as the tool result and the real one dropped.
+    The clock is scripted so `duration_ms` is exact: the call must be timed
+    from its request (t=10) to the SERVER's response (t=13), not the agent's
+    ping reply (t=12)."""
+    import mcp_drifter.record.writer as writer_module
+
+    now = {"t": 0.0}
+    recorder = _recorder(tmp_path)
+    _initialize(recorder)
+    monkeypatch.setattr(writer_module.time, "monotonic", lambda: now["t"])
+
+    now["t"] = 10.0  # the agent's call, id 5
+    recorder.observe(
+        Direction.AGENT_TO_SERVER,
+        SessionMessage(JSONRPCRequest(jsonrpc="2.0", id=5, method="tools/call", params={"name": "lookup", "arguments": {}})),
+    )
+    now["t"] = 11.0  # the server's own request, also id 5
+    recorder.observe(
+        Direction.SERVER_TO_AGENT, SessionMessage(JSONRPCRequest(jsonrpc="2.0", id=5, method="ping", params={}))
+    )
+    now["t"] = 12.0  # the agent answers the ping
+    recorder.observe(
+        Direction.AGENT_TO_SERVER, SessionMessage(JSONRPCResponse(jsonrpc="2.0", id=5, result={}))
+    )
+    now["t"] = 13.0  # the server answers the tools/call
+    recorder.observe(
+        Direction.SERVER_TO_AGENT,
+        SessionMessage(JSONRPCResponse(jsonrpc="2.0", id=5, result={"content": [{"type": "text", "text": "REAL"}]})),
+    )
+    monkeypatch.undo()
+
+    calls = [r for r in _read(recorder) if isinstance(r, ToolCall)]
+    assert len(calls) == 1
+    (call,) = calls
+    assert call.tool_name == "lookup"
+    assert call.result_shape is not None and "content" in call.result_shape["keys"]
+    assert call.duration_ms == 3000.0
+    assert call.fault is False

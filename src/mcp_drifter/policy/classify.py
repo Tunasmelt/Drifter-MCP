@@ -50,7 +50,8 @@ something more permissive.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import get_args
 
 from mcp_drifter.record.schema import ClassificationSource, RiskLevel, ToolDescriptor
 
@@ -80,6 +81,15 @@ class Classification:
 
     risk: RiskLevel
     source: ClassificationSource
+    # F-52 (1.0.1): the annotation's level when the name heuristic overruled it as more dangerous, else None. Kept
+    # out of equality and out of the record (a new `ClassificationSource` value would break 1.0.0 readers); it
+    # exists so `doctor` can say why a tool that claims to be safe is not treated as safe.
+    overruled_annotation: RiskLevel | None = field(default=None, compare=False)
+
+
+# Least to most dangerous, `unknown` first: the order `RiskLevel` is declared in (record/schema.py), the same order
+# policy/blast_radius.py and policy/safety.py rank levels by.
+_SEVERITY: tuple[RiskLevel, ...] = get_args(RiskLevel)
 
 
 def _classify_from_annotations(tool: ToolDescriptor) -> Classification | None:
@@ -153,7 +163,17 @@ def classify_tool(tool: ToolDescriptor, destructive_override: frozenset[str] = f
     if tool.name in destructive_override:
         return Classification(risk="destructive", source="user_override")
 
-    for tier in (_classify_from_annotations, _classify_from_name_heuristic, _classify_from_observed_behavior):
+    # F-52 (1.0.1, docs/SPEC.md §10): annotations are untrusted hints, so when the name heuristic reads the tool
+    # as MORE dangerous than its annotation, the name wins (`delete_repo` with `readOnlyHint: true` is
+    # destructive). An annotation that is equally or more cautious than the name still wins, as before.
+    annotated = _classify_from_annotations(tool)
+    if annotated is not None:
+        named = _classify_from_name_heuristic(tool)
+        if named is not None and _SEVERITY.index(named.risk) > _SEVERITY.index(annotated.risk):
+            return Classification(risk=named.risk, source=named.source, overruled_annotation=annotated.risk)
+        return annotated
+
+    for tier in (_classify_from_name_heuristic, _classify_from_observed_behavior):
         result = tier(tool)
         if result is not None:
             return result

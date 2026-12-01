@@ -172,3 +172,24 @@ def test_classify_manifest_applies_the_override_list_across_the_whole_manifest()
     result = classify_manifest(tools, destructive_override=["get_customer"])
     assert result["get_customer"].source == "user_override"
     assert result["list_files"].source == "heuristic"
+
+
+# --- F-52 (1.0.1): when the annotation and the name disagree, the more dangerous reading wins ---
+
+
+def test_a_destructive_name_beats_a_read_only_annotation():
+    """Review R4a. Annotations are untrusted hints (docs/SPEC.md §10); a tool named `delete_repo` that says
+    it is read-only must not be treated as read-only. The source is the tier that supplied the winning level,
+    an EXISTING value: `ClassificationSource` is frozen in the 1.0 record schema."""
+    tool = _tool("delete_repo", annotations={"readOnlyHint": True})
+    assert classify_tool(tool) == Classification(risk="destructive", source="heuristic")
+
+
+def test_a_read_only_name_with_a_read_only_annotation_stays_read_only_from_the_annotation():
+    tool = _tool("get_user", annotations={"readOnlyHint": True})
+    assert classify_tool(tool) == Classification(risk="read_only_local", source="mcp_annotation")
+
+
+def test_a_more_dangerous_annotation_still_wins_over_a_safer_name():
+    tool = _tool("get_user", annotations={"readOnlyHint": False, "destructiveHint": True})
+    assert classify_tool(tool) == Classification(risk="destructive", source="mcp_annotation")

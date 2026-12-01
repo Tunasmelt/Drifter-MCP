@@ -462,3 +462,23 @@ def test_doctor_says_so_when_nothing_has_been_recorded_yet(tmp_path):
     out = io.StringIO()
     run_doctor(config_path=_record_dir_config(tmp_path, tmp_path / "never_recorded"), output_stream=out)
     assert "nothing recorded yet" in out.getvalue()
+
+
+CONFLICTING_SERVER = str(Path(__file__).parent.parent / "fixtures" / "conflicting_server.py")
+
+
+def test_run_doctor_warns_when_a_tools_name_overrules_its_read_only_annotation(tmp_path):
+    """F-52 (1.0.1): one [WARN] per conflicting tool, naming both readings and the outcome. A warning, never a
+    failure: the tool is already treated as the more dangerous level, so nothing unsafe happens."""
+    config_path = _drifter_yaml(tmp_path, [("conflicting", [sys.executable, CONFLICTING_SERVER])])
+
+    out = io.StringIO()
+    ok = run_doctor(config_path=config_path, output_stream=out)
+    text = out.getvalue()
+
+    assert ok is True
+    assert (
+        "[WARN] server 'conflicting': delete_repo: annotation says read-only, name says destructive; "
+        "treated as destructive\n"
+    ) in text
+    assert text.count("annotation says") == 1  # get_user agrees with its annotation

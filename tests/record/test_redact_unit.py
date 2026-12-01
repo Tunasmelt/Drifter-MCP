@@ -223,3 +223,57 @@ def test_an_error_with_no_secret_keeps_its_message_readable():
     out = redact_rpc_payload(payload)
 
     assert out["error"]["message"] == "Method not found"
+
+
+# --- F-53 (1.0.1): key-named secrets and common token formats ----------------------------------------------
+#
+# Key matching rule (decided here, documented in record/redact.py): the key is normalised (camelCase split,
+# lower-cased, `-` read as `_`) and matches when it EQUALS a listed name or ENDS with `_<name>`. So `Api-Key`,
+# `apiKey`, `access_token` and `db_password` are secrets; `password_policy` (the name is a prefix, not the
+# subject) is not.
+
+from mcp_drifter.record.redact import _redaction_marker  # noqa: E402
+
+GITHUB_CLASSIC = "ghp_" + "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8"  # lowercase + digits: no entropy-rule hit
+GITHUB_FINE = "github_pat_" + "11abcdefghij0123456789_" + "abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstu"
+GOOGLE = "AIza" + "abcdefghijklmnopqrstuvwxyzabcdefghi"
+HEX40 = "0123456789abcdef0123456789abcdef01234567"
+
+
+def test_values_under_secret_key_names_are_redacted_whatever_they_look_like():
+    assert redact_secrets({"password": "hunter2"}) == {"password": _redaction_marker("hunter2")}
+    assert redact_secrets({"Api-Key": "abc"}) == {"Api-Key": _redaction_marker("abc")}
+    assert redact_secrets({"client_secret": "x"}) == {"client_secret": _redaction_marker("x")}
+    assert redact_secrets({"accessToken": "t0k"}) == {"accessToken": _redaction_marker("t0k")}
+    assert redact_secrets({"headers": {"Authorization": "Basic dXNlcjpwYXNz"}}) == {
+        "headers": {"Authorization": _redaction_marker("Basic dXNlcjpwYXNz")}
+    }
+
+
+def test_known_token_formats_are_redacted_inside_text():
+    for secret in ("AKIAIOSFODNN7EXAMPLE", GITHUB_CLASSIC, GITHUB_FINE, "xoxb-123-456-abc", GOOGLE):
+        assert redact_string(f"key {secret} end") == f"key {_redaction_marker(secret)} end", secret
+
+
+def test_look_alikes_are_left_alone():
+    assert redact_secrets({"password_policy": "min 8"}) == {"password_policy": "min 8"}
+    assert redact_string("order a1b2c3d4e5f6") == "order a1b2c3d4e5f6"  # a 12-char hex id
+    uuid = "123e4567-e89b-12d3-a456-426614174000"
+    assert redact_string(uuid) == uuid
+    assert redact_string("the token expired") == "the token expired"
+    assert redact_secrets({"token_count": 3}) == {"token_count": 3}  # not a string: left alone
+
+
+def test_a_bare_hex_run_is_left_alone_but_a_hex_secret_under_a_secret_key_is_not():
+    """1.0.1 decision (docs/CHANGELOG.md): no bare-hex rule. A 40-hex string is a git commit id as often as a
+    token, and a marker in a recorded argument makes `fixture capture` refuse the call. Under a secret key name it
+    is redacted like any other value."""
+    assert redact_string(f"commit {HEX40}") == f"commit {HEX40}"
+    assert redact_secrets({"api_key": HEX40}) == {"api_key": _redaction_marker(HEX40)}
+
+
+def test_a_value_that_is_already_a_marker_is_not_redacted_twice():
+    """Replay re-redacts STORED arguments when it builds its index (replay_store.replay_key), so a stored marker
+    under a secret key must come back unchanged, or every recording would stop matching itself."""
+    marker = _redaction_marker("hunter2")
+    assert redact_secrets({"password": marker}) == {"password": marker}

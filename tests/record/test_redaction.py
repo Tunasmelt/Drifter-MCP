@@ -77,3 +77,37 @@ async def test_planted_secrets_never_reach_disk(tmp_path):
 @pytest.fixture
 def anyio_backend():
     return "asyncio"
+
+
+def test_key_named_secrets_and_token_formats_never_reach_the_jsonl_or_the_frames(tmp_path):
+    """F-53 (1.0.1), docs/SPEC.md §15 limitation 27: checked on the BYTES written, in both formats."""
+    import mcp_types as types
+    from mcp.shared.message import SessionMessage
+
+    from mcp_drifter.record.proxy import Direction
+    from mcp_drifter.record.writer import SessionRecorder
+
+    secrets = {
+        "hunter2": {"password": "hunter2"},
+        "abc-api-key-value": {"Api-Key": "abc-api-key-value"},
+        "x-client-secret": {"client_secret": "x-client-secret"},
+        "AKIAIOSFODNN7EXAMPLE": {"note": "AKIAIOSFODNN7EXAMPLE"},
+        "ghp_a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8": {"note": "ghp_a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8"},
+        "xoxb-123-456-abc": {"note": "xoxb-123-456-abc"},
+        "0123456789abcdef0123456789abcdef01234567": {"session_token": "0123456789abcdef0123456789abcdef01234567"},
+    }
+    recorder = SessionRecorder(session_dir=tmp_path / "runs", raw_dir=tmp_path / "raw", server_name="fake")
+    for i, arguments in enumerate(secrets.values(), start=1):
+        recorder.observe(
+            Direction.AGENT_TO_SERVER,
+            SessionMessage(types.JSONRPCRequest(jsonrpc="2.0", id=i, method="tools/call", params={"name": "t", "arguments": arguments})),
+        )
+        recorder.observe(
+            Direction.SERVER_TO_AGENT,
+            SessionMessage(types.JSONRPCResponse(jsonrpc="2.0", id=i, result={"echo": arguments})),
+        )
+    recorder.close()
+
+    written = recorder.jsonl_path.read_bytes() + recorder.raw_path.read_bytes()
+    leaked = [value for value in secrets if value.encode() in written]
+    assert leaked == []

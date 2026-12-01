@@ -1,6 +1,6 @@
 [project]
 name = "mcp-drifter"
-version = "1.0.0"
+version = "1.0.1"
 description = "Records MCP tool-use trajectories; experimental structural mutation and offline replay of tool interfaces."
 readme = "README.md"
 license = "MIT"
@@ -27,7 +27,10 @@ classifiers = [
 dependencies = [
     # >=2.2: 2.0.0 carries four known vulnerabilities (CVE-2026-59951, -116684, -116685,
     # -116686), caught by CI's pip-audit step; 2.2.0 is the first 2.x release fixing them.
-    "mcp>=2.2",
+    # <3: auth/ overrides four PRIVATE methods of the SDK's OAuth provider (`_perform_authorization`,
+    # `_perform_authorization_code_grant`, `_handle_token_response`, `_handle_refresh_response`), which a major
+    # release is free to rename or reshape (review R9). Raise the bound only after re-running tests/auth on it.
+    "mcp>=2.2,<3",
     "pydantic>=2.0",
     "pyyaml>=6.0.3",
     # F-38 (docs/SPEC.md §5.1): cli/http_proxy.py imports uvicorn directly to
@@ -106,3 +109,34 @@ packages = [
     "mcp_drifter.cli",
     "mcp_drifter.auth",
 ]
+
+# 1.0.1 (review R9): mypy runs in CI at its default strictness. The modules below had errors when it was added
+# (43 errors in 19 modules, docs/CHANGELOG.md "1.0.1 built") and are suppressed rather than mass-edited in a patch
+# release. Every other module is checked, so a new module starts clean. Remove a module from this list when it
+# passes; never add one.
+[tool.mypy]
+python_version = "3.11"
+
+[[tool.mypy.overrides]]
+module = [
+    "mcp_drifter.auth.callback",
+    "mcp_drifter.auth.login",
+    "mcp_drifter.auth.service",
+    "mcp_drifter.auth.storage",
+    "mcp_drifter.cli.app",
+    "mcp_drifter.cli.auth_cmd",
+    "mcp_drifter.cli.config",
+    "mcp_drifter.cli.doctor",
+    "mcp_drifter.cli.init",
+    "mcp_drifter.cli.observe",
+    "mcp_drifter.cli.subprocess_adapter",
+    "mcp_drifter.evaluate.effect_size",
+    "mcp_drifter.mutate.parameter_rename",
+    "mcp_drifter.record.fingerprint",
+    "mcp_drifter.record.proxy",
+    "mcp_drifter.record.segment",
+    "mcp_drifter.record.writer",
+    "mcp_drifter.replay.coverage_curve",
+    "mcp_drifter.replay.replay_proxy",
+]
+ignore_errors = true

@@ -188,6 +188,10 @@ class ExcludedRun:
     session_id: str | None
     path: Path | None
     reason: str
+    # F-51 (1.0.1): True only for a run excluded because its replay fidelity fell below the floor, i.e. a run that
+    # left the recorded path. The exclusion-asymmetry guard counts these and nothing else: a null hash, an
+    # unattempted task or a crash says nothing about what the mutation did to the agent.
+    low_fidelity: bool = False
 
 
 @dataclass(frozen=True)
@@ -274,6 +278,11 @@ class BaselineResult:
         answer. See the field comments above.
         """
         return self.valid_runs > 0
+
+    @property
+    def low_fidelity_runs(self) -> int:
+        """Runs excluded for falling below the fidelity floor (F-51); other exclusion reasons are not counted."""
+        return sum(1 for r in self.excluded_runs if r.low_fidelity)
 
     @property
     def fingerprint_warning(self) -> str | None:
@@ -542,6 +551,7 @@ def aggregate_baseline_runs(
                     session_id=session_start.session_id,
                     path=session_path,
                     reason=_fidelity_excluded_reason(fidelity, calibration.fidelity_floor),
+                    low_fidelity=True,
                 )
             )
             continue

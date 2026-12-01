@@ -54,7 +54,8 @@ PATH_SOURCE_BASELINE = "baseline arm (biased)"
 @dataclass(frozen=True)
 class EffectSizeResult:
     """`deviation_rate` / `effect_size` / `interval` are `None` exactly when
-    `verdict` is UNKNOWN; `reason` is set only then."""
+    `verdict` is UNKNOWN. `reason` is set when the verdict is UNKNOWN, and on an
+    INCONCLUSIVE produced by the exclusion-asymmetry guard (F-51)."""
 
     deviation_rate: float | None
     effect_size: float | None
@@ -128,6 +129,29 @@ def path_of_interest_from_sessions(session_paths: Sequence[Path], server: str | 
 def confidence_percent(z: float) -> float:
     """Two-sided coverage of a +/- z interval, for labelling the report."""
     return math.erf(z / math.sqrt(2.0)) * 100.0
+
+
+def _exclusion_asymmetry(baseline: BaselineResult, mutated: BaselineResult, delta_max: float) -> str | None:
+    """F-51 (1.0.1, docs/SPEC.md §15 limitation 25): the reason a NO_REGRESSION is unsupported, or None.
+
+    A mutated run that leaves the recorded path misses in replay and is excluded for low fidelity, so a mutation
+    that breaks most runs leaves only the runs that stayed on the old path to be scored. When the mutated arm loses
+    `delta_max` or more of its runs to the fidelity floor beyond what the baseline loses (excluded / total per arm),
+    the survivors cannot support NO_REGRESSION. Only fidelity exclusions count (`ExcludedRun.low_fidelity`).
+    REGRESSION and UNKNOWN are never touched, and no exit code changes (INCONCLUSIVE already exits 0). A stopgap:
+    F-54 (v1.5) replaces the threshold with a rule that treats these runs as regression evidence.
+    """
+    k_m, n_m = mutated.low_fidelity_runs, mutated.total_runs
+    k_b, n_b = baseline.low_fidelity_runs, baseline.total_runs
+    if n_m == 0:
+        return None
+    rate_b = k_b / n_b if n_b else 0.0
+    if k_m / n_m - rate_b < delta_max - 1e-9:  # tolerance: 0.25 - 0.05 must count as reaching 0.20
+        return None
+    return (
+        f"mutated arm left the recorded path in {k_m} of {n_m} runs (baseline {k_b} of {n_b}); a NO_REGRESSION "
+        f"from the remaining runs would be unsupported (calibration.exclusion_delta_max={delta_max:g})"
+    )
 
 
 def compute_behavior_effect_size(
@@ -217,7 +241,13 @@ def compute_behavior_effect_size(
             path_source=source,
         )
     verdict, d, lower, upper = verdict_for_counts(x_b, baseline.valid_runs, x_m, mutated.valid_runs, margin, z)
+    reason = None
+    if verdict == "NO_REGRESSION":
+        reason = _exclusion_asymmetry(baseline, mutated, calibration.exclusion_delta_max)
+        if reason is not None:
+            verdict = "INCONCLUSIVE"
     return EffectSizeResult(
+        reason=reason,
         deviation_rate=1.0 - x_m / mutated.valid_runs,
         effect_size=d,
         verdict=verdict,

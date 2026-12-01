@@ -6,6 +6,57 @@ not just a diff.
 
 ---
 
+## 1.0.1 built: correctness and safety patch (F-50–F-53, review R9)
+
+Built test-first on top of the plan below. Each fix had a red test committed and seen
+failing on `aa90430` first, and each was mutation-checked by hand (9 mutants, all killed,
+including the brief's two: F-50 keyed by `rpc.id` alone, and `exclusion_delta_max: 1.0`).
+No record field, `Literal` value, flag, command or exit code changed; CLI help snapshots and
+the golden fixture are unchanged.
+
+- **F-50.** `SessionRecorder` keys pending requests by `(direction, id)`; a response
+  completes only a request that travelled the other way.
+- **F-51.** `calibration.exclusion_delta_max` (0.20, a guess, in both `calibration.yaml`
+  copies). When the mutated arm's share of runs excluded for low fidelity exceeds the
+  baseline's by that much or more, NO_REGRESSION becomes INCONCLUSIVE with the reason
+  "mutated arm left the recorded path in k of n runs (baseline k0 of n0)", printed under
+  BEHAVIOR. Only fidelity exclusions count (`ExcludedRun.low_fidelity`). `never_calls` also
+  reads the mutated arm's excluded runs, in `run` and `report`. **Probable past false
+  passes: none.** Every archived experiment's evidence test still rebuilds its report byte
+  for byte, so the PHASES 1.0.1 kill criterion did not fire.
+- **F-52.** The more dangerous of annotation and name heuristic wins; the source is the tier
+  that supplied it (existing values only). `doctor` prints `[WARN] server 'S': TOOL:
+  annotation says read-only, name says destructive; treated as destructive`. No committed
+  experiment's safety verdict changed.
+- **F-53.** Redaction patterns, for auditing:
+  - **Key names** (case-insensitive, camelCase split, `-` read as `_`; match on equality
+    or a `_<name>` suffix, so `password_policy` is not a match): `password`, `passwd`,
+    `secret`, `token`, `api_key`, `apikey`, `access_key`, `private_key`, `authorization`,
+    `cookie`, `session`, `client_secret`. Only strings directly under the key; nested
+    objects are walked as before; an existing marker is never re-hashed.
+  - **Formats:** AWS access key ids `\b(?:AKIA|ASIA)[A-Z0-9]{16}\b`; GitHub
+    `gh[pousr]_[A-Za-z0-9]{36,}` and `github_pat_[A-Za-z0-9_]{22,}`; Slack
+    `xox[abprs]-[A-Za-z0-9-]+`; Google `AIza[0-9A-Za-z_-]{35}`; plus the existing JWT,
+    `sk-`, Bearer and high-entropy rules.
+  - **Decision: no bare-hex rule.** The planned "32+ hex" rule was built and dropped. It
+    redacted Drifter's own evidence bundles (sha256 digests, 32-hex session ids: six
+    evidence tests failed) and, in real recordings, git commit ids and 32-hex resource ids.
+    A marker in a recorded argument makes `fixture capture` refuse that call, so it would
+    have stopped live capture for git- and Notion-style tools. A hex secret is redacted
+    under a secret key name or with a vendor prefix.
+  - Replay matching of pre-1.0.1 recordings is unaffected: `replay_key` redacts the stored
+    and the live arguments with the same function, so both sides get the same marker.
+- **R9.** `mcp>=2.2,<3` (comment names the four private SDK methods `auth/` overrides; the
+  lock still resolves 2.3.0). New `mypy` CI job, pinned to mypy 2.4.1 with PyYAML and
+  jsonschema stubs. **Baseline: 43 errors in 19 modules suppressed** through
+  `[tool.mypy]` overrides in `pyproject.toml`, none mass-edited; every other module is
+  checked. README: the "What 0.2.0 adds" block, the early-stopping claims (verdict-based
+  early stopping has been off since R4) and the "report can't show what was mutated" line
+  were stale and are corrected; a sentence says UNKNOWN exits 0 throughout 1.x. Site chip
+  "alpha" → "1.0". Version 1.0.1.
+
+---
+
 ## Planned: 1.0.1 patch and v1.5 (from the 2026-11-30 external review)
 
 **The review.** An external review of 1.0.0 ran Drifter against a second Claude Code session

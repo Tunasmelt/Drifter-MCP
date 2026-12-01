@@ -360,7 +360,10 @@ def run_mutation_comparison(
     # that is really a fidelity failure (see evaluate/assertions.py).
     effective_assertions = assertions or TaskAssertions()
     baseline_task = evaluate_task(baseline_result.valid_session_paths, effective_assertions)
-    mutated_task = evaluate_task(mutated_result.valid_session_paths, effective_assertions)
+    mutated_task = evaluate_task(
+        mutated_result.valid_session_paths, effective_assertions,
+        excluded_session_paths=tuple(r.path for r in mutated_result.excluded_runs if r.path is not None),
+    )
 
     return RunResult(
         task_id=task_id,

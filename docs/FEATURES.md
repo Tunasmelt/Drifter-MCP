@@ -64,10 +64,10 @@ table and docs/PHASES.md for gate-level narrative.
 | F-47 | Token non-disclosure checks | ✅ Fixture rehearsal passed | The installed CLI passed canary checks for login, refresh, observation, 401, 403 and offline replay in all three interactive identity modes. See the tool-result redaction limit in SECURITY.md. |
 | F-48 | Record + config schema freeze | ✅ Built for 1.0.0 | New records are "1.0"; the reader accepts "0.1" and "1.0"; `drifter.yaml` `version: 1` is unchanged |
 | F-49 | CLI public-API contract | ✅ Built for 1.0.0 | `drifter --version`; commands, flags, exit codes documented as semver API; deprecation policy |
-| F-50 | Direction-aware response pairing | ❌ Not built (1.0.1) | §15 limitation 26 (review R3) |
-| F-51 | Exclusion-asymmetry guard + `never_calls` on all runs | ❌ Not built (1.0.1) | §15 limitation 25 stopgap (review R1) |
-| F-52 | Conservative classification on conflict | ❌ Not built (1.0.1) | Review R4a; existing source values only (schema freeze) |
-| F-53 | Key-name and known-format redaction | ❌ Not built (1.0.1) | §15 limitation 27 (review R6) |
+| F-50 | Direction-aware response pairing | ✅ Built (1.0.1) | `record/writer.py`; `tests/record/test_writer.py::test_a_server_request_with_a_colliding_id_never_steals_the_agents_tools_call_response` |
+| F-51 | Exclusion-asymmetry guard + `never_calls` on all runs | ✅ Built (1.0.1) | `evaluate/effect_size.py`, `evaluate/assertions.py`; `tests/evaluate/test_exclusion_guard.py` |
+| F-52 | Conservative classification on conflict | ✅ Built (1.0.1) | `policy/classify.py`, `cli/doctor.py`; `tests/policy/test_classify.py`, `tests/cli/test_doctor.py`, `tests/cli/test_fixture_maintenance.py` |
+| F-53 | Key-name and known-format redaction | ✅ Built (1.0.1) | `record/redact.py`; `tests/record/test_redact_unit.py`, `tests/record/test_redaction.py`. No bare-hex rule (see the entry) |
 | F-54 | Exclusion-as-evidence verdict rule | ❌ Not built (v1.5 P1) | Supersedes F-51's threshold; rule pre-registered before validation |
 | F-55 | `--fail-on-unknown` (exit 6) | ❌ Not built (v1.5 P1) | Opt-in; UNKNOWN still exits 0 by default in 1.x (DEC-036) |
 | F-56 | Safety allowlist | ❌ Not built (v1.5 P2) | Review R4b |
@@ -1397,6 +1397,15 @@ runs. Applies to JSONL and `.frames` (both use `redact_rpc_payload`). The existi
 format is kept, so retry detection and replay matching keep working. Exact-key versus
 suffix matching (`password_policy`) is decided and documented when built; a borderline
 value is better missed than a replay key corrupted.
+
+*Built (1.0.1), with two decisions.* Keys match on equality or a `_<name>` suffix after
+normalising (camelCase split, lower case, `-` as `_`), so `password_policy` is left
+alone; only strings directly under the key are redacted, so a tool schema's
+`{"password": {"type": "string"}}` keeps its structure. The bare 32+ hex rule was
+**dropped**: it redacted sha256 digests, git commit ids and 32-hex resource ids, and a
+marker in a recorded argument makes `fixture capture` refuse that call. A hex secret is
+redacted under a secret key name or with a vendor prefix. The "40-char hex" case in
+"Done when" is therefore met only under a secret key name.
 
 **Simple:** passwords, API keys and common token formats stop ending up in recordings.
 
