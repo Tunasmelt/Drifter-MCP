@@ -356,22 +356,26 @@ def test_a_server_request_with_a_colliding_id_never_steals_the_agents_tools_call
     ping reply (t=12)."""
     import mcp_drifter.record.writer as writer_module
 
-    ticks = iter([10.0, 11.0, 12.0, 13.0])
+    now = {"t": 0.0}
     recorder = _recorder(tmp_path)
     _initialize(recorder)
-    monkeypatch.setattr(writer_module.time, "monotonic", lambda: next(ticks))
+    monkeypatch.setattr(writer_module.time, "monotonic", lambda: now["t"])
 
-    recorder.observe(  # t=10: the agent's call, id 5
+    now["t"] = 10.0  # the agent's call, id 5
+    recorder.observe(
         Direction.AGENT_TO_SERVER,
         SessionMessage(JSONRPCRequest(jsonrpc="2.0", id=5, method="tools/call", params={"name": "lookup", "arguments": {}})),
     )
-    recorder.observe(  # t=11: the server's own request, also id 5
+    now["t"] = 11.0  # the server's own request, also id 5
+    recorder.observe(
         Direction.SERVER_TO_AGENT, SessionMessage(JSONRPCRequest(jsonrpc="2.0", id=5, method="ping", params={}))
     )
-    recorder.observe(  # t=12: the agent answers the ping
+    now["t"] = 12.0  # the agent answers the ping
+    recorder.observe(
         Direction.AGENT_TO_SERVER, SessionMessage(JSONRPCResponse(jsonrpc="2.0", id=5, result={}))
     )
-    recorder.observe(  # t=13: the server answers the tools/call
+    now["t"] = 13.0  # the server answers the tools/call
+    recorder.observe(
         Direction.SERVER_TO_AGENT,
         SessionMessage(JSONRPCResponse(jsonrpc="2.0", id=5, result={"content": [{"type": "text", "text": "REAL"}]})),
     )

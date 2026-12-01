@@ -85,6 +85,11 @@ def compute_result_shape(result: Any) -> dict:
     return {"type": type(result).__name__}
 
 
+def _opposite(direction: Direction) -> Direction:
+    """The direction a response travels for a request that travelled `direction`."""
+    return Direction.SERVER_TO_AGENT if direction is Direction.AGENT_TO_SERVER else Direction.AGENT_TO_SERVER
+
+
 class SessionRecorder:
     """Writes one session's JSONL + raw frame mirror as messages arrive."""
 
@@ -125,7 +130,10 @@ class SessionRecorder:
 
         self._seq = 0
         # JSON-RPC request id -> what we'll need once its response arrives.
-        self._pending: dict[Any, dict[str, Any]] = {}
+        # Keyed by (direction the REQUEST travelled, id): JSON-RPC ids are chosen independently by the agent and
+        # by the server, so the same id can be pending in both directions at once (F-50, docs/SPEC.md §15
+        # limitation 26). A response completes only a request that travelled the OTHER way.
+        self._pending: dict[tuple[Direction, Any], dict[str, Any]] = {}
 
         self._started_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         self._first_raw_offset: int | None = None
@@ -245,7 +253,7 @@ class SessionRecorder:
             # (time.monotonic() can't be affected by clock adjustments
             # mid-call, and has far finer resolution than _now()'s
             # one-second-granularity ISO string).
-            self._pending[rpc.id] = {
+            self._pending[(direction, rpc.id)] = {
                 "method": rpc.method,
                 "params": rpc.params or {},
                 "requested_at": time.monotonic(),
@@ -257,7 +265,7 @@ class SessionRecorder:
                 if name:
                     self._agent_identity = f"{name}/{version}" if version else name
         elif isinstance(rpc, JSONRPCResponse):
-            pending = self._pending.pop(rpc.id, None)
+            pending = self._pending.pop((_opposite(direction), rpc.id), None)
             if pending is None:
                 return  # not a request this recorder tracks
             if pending["method"] == "initialize":
@@ -302,7 +310,7 @@ class SessionRecorder:
                 self._ensure_session_start_written()
                 self._write_tools_list(rpc.result, offset)
         elif isinstance(rpc, JSONRPCError):
-            pending = self._pending.pop(rpc.id, None)
+            pending = self._pending.pop((_opposite(direction), rpc.id), None)
             self.error_count += 1
             # `initialize`/`tools/list` protocol faults have no ToolCall-
             # shaped home (they're not per-call attempts) and stay
