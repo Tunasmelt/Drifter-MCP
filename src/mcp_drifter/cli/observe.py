@@ -44,7 +44,7 @@ from mcp_drifter.cli.config import (
     load_project_calibration,
     server_target,
 )
-from mcp_drifter.cli.upstream import UpstreamGrant, upstream_http_client
+from mcp_drifter.cli.upstream import UpstreamGrant, UpstreamUnreachable, upstream_http_client
 from mcp_drifter.cli.stats import anchor_relative_to_config, resolve_runs_dir
 from mcp_drifter.record.proxy import Direction, run_passthrough_proxy
 from mcp_drifter.record.writer import SessionRecorder
@@ -112,11 +112,13 @@ def handle_sigint(
     exit_fn(0)
 
 
-async def _proxy_through_upstream(server: ServerConfig, target, on_message, on_rejected, grant, on_interrupt) -> None:
+async def _proxy_through_upstream(
+    server: ServerConfig, target, on_message, on_rejected, grant, on_interrupt, on_unreachable=None
+) -> None:
     """`run_passthrough_proxy` with the credentials `server.auth` calls for (F-41). A config
     problem (variable unset, auth type not yet supported) raises here, before the proxy reads
     a byte of the agent's stdin, so it exits 4 immediately instead of hanging."""
-    async with upstream_http_client(server, on_rejected, grant=grant) as http_client:
+    async with upstream_http_client(server, on_rejected, grant=grant, on_unreachable=on_unreachable) as http_client:
         await run_passthrough_proxy(target, on_message, http_client, on_interrupt=on_interrupt)
 
 
@@ -124,10 +126,11 @@ def exit_on_upstream_rejection(
     recorder: SessionRecorder,
     status: LiveStatus,
     status_stream: TextIO,
-    error: UpstreamAuthRejected,
+    error: UpstreamAuthRejected | UpstreamUnreachable,
     exit_fn=os._exit,
 ) -> None:
-    """The upstream refused our credentials (401/403): say why, flush the recording, exit 4.
+    """The upstream refused our credentials (401/403), or refused the connection: say why, flush the recording,
+    exit 4.
 
     A plain function for the same reason as `handle_sigint`, and for the same root cause: the
     exception the response hook raises cancels the proxy's task group, but `stdio_server()`'s
@@ -190,6 +193,10 @@ def run_observe(
     def on_rejected(error: UpstreamAuthRejected) -> None:
         exit_on_upstream_rejection(recorder, status, status_stream, error)
 
+    def on_unreachable(error: UpstreamUnreachable) -> None:
+        # Same exit as a rejected credential, for the same reason: unwinding would wait on the agent's stdin.
+        exit_on_upstream_rejection(recorder, status, status_stream, error)
+
     target = server_target(server)
     description = server.url if server.url is not None else " ".join(server.command)
 
@@ -201,7 +208,9 @@ def run_observe(
         status_stream.write(f"drifter observe — proxying {server.name!r} ({description})\n")
         status_stream.flush()
         try:
-            anyio.run(_proxy_through_upstream, server, target, on_message, on_rejected, grant, on_interrupt)
+            anyio.run(
+                _proxy_through_upstream, server, target, on_message, on_rejected, grant, on_interrupt, on_unreachable
+            )
         except* UpstreamAuthRejected as eg:
             # F-41/F-44: the SDK reports a 401/403 as an opaque "Server returned an error
             # response"; the response hook in cli/upstream.py kept the status and the
