@@ -76,8 +76,58 @@ def is_redaction_marker(value: Any) -> bool:
 _JWT_RE = re.compile(r"[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}")
 _OPENAI_KEY_RE = re.compile(r"sk-[A-Za-z0-9_-]{20,}")
 _BEARER_RE = re.compile(r"[Bb]earer\s+[A-Za-z0-9\-_.=]{8,}")
+# F-53 (1.0.1): common credential formats the entropy rule below misses because they are single-case or lack a
+# digit. Each is a documented vendor prefix, so a match is a credential, not a guess.
+_AWS_ACCESS_KEY_RE = re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b")
+_GITHUB_TOKEN_RE = re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,})")
+_SLACK_TOKEN_RE = re.compile(r"\bxox[abprs]-[A-Za-z0-9-]+")
+_GOOGLE_API_KEY_RE = re.compile(r"\bAIza[0-9A-Za-z_-]{35}")
+# 32+ hex characters: API keys, session secrets and signing keys in hex. Also catches content hashes and git
+# commit ids, which is the accepted cost: they are redacted consistently (same marker every time), so replay
+# matching and data-flow references keep working.
+_HEX_TOKEN_RE = re.compile(r"(?<![0-9A-Fa-f])[0-9A-Fa-f]{32,}(?![0-9A-Fa-f])")
 
-_KNOWN_SECRET_PATTERNS = (_JWT_RE, _OPENAI_KEY_RE, _BEARER_RE)
+_KNOWN_SECRET_PATTERNS = (
+    _AWS_ACCESS_KEY_RE,
+    _GITHUB_TOKEN_RE,
+    _SLACK_TOKEN_RE,
+    _GOOGLE_API_KEY_RE,
+    _JWT_RE,
+    _OPENAI_KEY_RE,
+    _BEARER_RE,
+    _HEX_TOKEN_RE,
+)
+
+# F-53 (1.0.1): a value stored under one of these key names is a secret whatever it looks like (`"password":
+# "hunter2"` trips no pattern). The key is normalised first (camelCase split, lower-cased, `-` read as `_`) and
+# matches when it EQUALS a name or ENDS with `_<name>`: `Api-Key`, `apiKey`, `access_token`, `db_password` match;
+# `password_policy` does not (there the name is a qualifier, not the subject). Only STRING values directly under
+# such a key are redacted; a nested object is walked as usual, so a tool schema's
+# `{"password": {"type": "string"}}` keeps its structure (replay's schema enforcement reads it).
+_SECRET_KEY_NAMES = (
+    "password", "passwd", "secret", "token", "api_key", "apikey", "access_key", "private_key",
+    "authorization", "cookie", "session", "client_secret",
+)
+_CAMEL_BOUNDARY_RE = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
+
+
+def is_secret_key(key: Any) -> bool:
+    """True if a value stored under `key` is treated as a secret (F-53)."""
+    if not isinstance(key, str):
+        return False
+    normalised = _CAMEL_BOUNDARY_RE.sub("_", key).lower().replace("-", "_")
+    return any(normalised == name or normalised.endswith("_" + name) for name in _SECRET_KEY_NAMES)
+
+
+def _redact_secret_value(value: Any) -> Any:
+    """A value under a secret key name: every string in it becomes a marker, except an empty string (nothing to
+    hide) and an existing marker (replay re-redacts STORED arguments, which must come back unchanged). A list of
+    strings is covered; an object is walked by `redact_secrets` instead."""
+    if isinstance(value, str):
+        return value if not value or is_redaction_marker(value) else _redaction_marker(value)
+    if isinstance(value, list):
+        return [_redact_secret_value(v) if isinstance(v, (str, list)) else redact_secrets(v) for v in value]
+    return redact_secrets(value)
 
 # Catch-all: a long random-looking token not matching any known format.
 # Entropy alone isn't discriminating enough — concatenated natural-language
@@ -144,7 +194,7 @@ def redact_secrets(value: Any) -> Any:
     if isinstance(value, str):
         return redact_string(value)
     if isinstance(value, dict):
-        return {k: redact_secrets(v) for k, v in value.items()}
+        return {k: _redact_secret_value(v) if is_secret_key(k) else redact_secrets(v) for k, v in value.items()}
     if isinstance(value, list):
         return [redact_secrets(v) for v in value]
     return value
