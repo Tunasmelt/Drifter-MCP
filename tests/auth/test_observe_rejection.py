@@ -9,8 +9,8 @@ cause CLAUDE.md records three times already (`handle_sigint` is the Ctrl+C insta
 the same fix: do the synchronous work (flush the recording, say why) and exit the process
 directly, without waiting for the task tree to unwind.
 
-Pre-existing and NOT fixed here: an unreachable `url` upstream hangs the same way. It predates
-F-41 and has its own failure path; see docs/CHANGELOG.md.
+An unreachable `url` upstream hung the same way; it predated F-41 and is fixed separately, by the same exit
+(tests/cli/test_observe_unreachable.py).
 """
 
 from __future__ import annotations

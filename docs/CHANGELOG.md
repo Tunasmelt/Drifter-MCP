@@ -6,6 +6,22 @@ not just a diff.
 
 ---
 
+## Fix: `observe` exits 4 when a `url` upstream refuses the connection
+
+Recorded as pre-existing during F-41 (tests/auth/test_observe_rejection.py) and left open since: with the agent
+holding stdin open, `drifter observe` against a `url` server that refuses connections never exited, and the agent
+got no answer. A connect error in a request's POST escapes the SDK transport's task group, and unwinding then waits
+on the agent-side stdin read, which cancellation cannot interrupt: the 401/403 hang's root cause. Same fix: the
+HTTP client reports the failure where it happens (`cli/upstream.py`, `_ReportingClient`, an `AsyncClient`
+subclass with the SDK's own timeouts, overriding `send` so a proxy mount cannot bypass it), and `observe` flushes the
+recording and exits 4 with "could not connect to URL (ConnectError)". Deliberately narrow: only a POST to the MCP
+endpoint, only `ConnectError`/`ConnectTimeout`; an idle SSE stream, a token endpoint, or a read timeout after
+connecting is left to the SDK. Only `observe` asks for it; `doctor` and `fixture` keep the SDK's default client.
+Red test first: a real `observe` process with stdin held open, timed (still running at 20 s before; under 1 s
+after). Four mutants (no report, any method, any host, every transport error) all fail the tests.
+
+Still open: a token endpoint that never answers (connected, then silent) is bounded only by the SDK's HTTP timeouts.
+
 ## Fix: a keyring that never answers no longer hangs `auth status`, `logout` or `doctor`
 
 Closes the item the 0.3.0 audit recorded as found and not fixed. `TokenStore.summary()` and `.delete()` read the

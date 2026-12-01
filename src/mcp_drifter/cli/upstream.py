@@ -16,7 +16,7 @@ from pathlib import Path
 import anyio
 import httpx2
 from mcp import ClientSession
-from mcp.shared._httpx_utils import create_mcp_http_client
+from mcp.shared._httpx_utils import MCP_DEFAULT_SSE_READ_TIMEOUT, MCP_DEFAULT_TIMEOUT, create_mcp_http_client
 
 from mcp_drifter.auth.errors import AuthSetupError, UpstreamAuthRejected
 from mcp_drifter.auth.service import service_provider
@@ -70,6 +70,61 @@ def _service_advice(auth):
     return advice
 
 
+class UpstreamUnreachable(Exception):
+    """A request to a `url` upstream could not even connect (refused, or the connect timed out)."""
+
+
+class _ReportingClient(httpx2.AsyncClient):
+    """The SDK's default MCP client (same timeouts, headers and auth), plus one report: a POST to the MCP endpoint
+    that cannot CONNECT calls `on_unreachable` before the error propagates.
+
+    Why: the error escapes the SDK transport's task group, and unwinding then waits on `observe`'s agent-side stdin
+    read, which cancellation cannot interrupt, so with the agent connected `observe` never exited (the same root
+    cause as a rejected credential, see `auth.upstream.rejection_hook`). Narrow on purpose: only a POST (an agent
+    request that can now never be answered) and only a connect failure, so an idle SSE stream's read timeout or a
+    request to another host (a token endpoint) is left to the SDK. Overrides `send`, not the transport, so a proxy
+    mount from the environment cannot bypass it.
+    """
+
+    def __init__(self, *, on_unreachable: Callable[[UpstreamUnreachable], None], server_url: str, **kwargs) -> None:
+        super().__init__(**kwargs)
+        self._on_unreachable = on_unreachable
+        self._server_url = server_url
+        self._is_endpoint = _same_endpoint(server_url)
+
+    async def send(self, request: httpx2.Request, **kwargs) -> httpx2.Response:
+        try:
+            return await super().send(request, **kwargs)
+        except (httpx2.ConnectError, httpx2.ConnectTimeout) as exc:
+            if request.method == "POST" and self._is_endpoint(request):
+                self._on_unreachable(
+                    UpstreamUnreachable(
+                        f"could not connect to {canonical_server_url(self._server_url)} ({type(exc).__name__}); "
+                        "check that the server is running and the url is right"
+                    )
+                )
+            raise
+
+
+def _mcp_http_client(
+    server_url: str,
+    *,
+    headers: dict[str, str] | None = None,
+    auth: httpx2.Auth | None = None,
+    on_unreachable: Callable[[UpstreamUnreachable], None] | None = None,
+) -> httpx2.AsyncClient:
+    """`create_mcp_http_client`, or the reporting variant of it when someone needs to hear about an unreachable
+    upstream (only `observe`)."""
+    if on_unreachable is None:
+        return create_mcp_http_client(headers=headers, auth=auth)
+    kwargs: dict = {"timeout": httpx2.Timeout(MCP_DEFAULT_TIMEOUT, read=MCP_DEFAULT_SSE_READ_TIMEOUT)}
+    if headers is not None:
+        kwargs["headers"] = headers
+    if auth is not None:
+        kwargs["auth"] = auth
+    return _ReportingClient(on_unreachable=on_unreachable, server_url=server_url, **kwargs)
+
+
 class UpstreamGrant:
     """What `observe` records about the credential it connected with (F-46): the auth type, and the scopes
     the server GRANTED, read from the token the connection actually holds.
@@ -108,6 +163,7 @@ async def upstream_http_client(
     store: TokenStore | None = None,
     project_root: Path | None = None,
     grant: UpstreamGrant | None = None,
+    on_unreachable: Callable[[UpstreamUnreachable], None] | None = None,
 ) -> AsyncIterator[httpx2.AsyncClient | None]:
     """Yields the `httpx2` client to connect with, or `None` for "use the SDK's default".
 
@@ -122,10 +178,19 @@ async def upstream_http_client(
 
     `on_rejected` (see `auth.upstream.rejection_hook`) is how `observe` gets to exit the
     process when the server refuses the credentials; omit it to just receive the exception.
+    `on_unreachable` likewise hears about an upstream that refuses the connection (`_ReportingClient`); with it, an
+    unauthenticated `url` server gets that client instead of the SDK's default, otherwise identical.
     """
     auth = server.auth
-    if server.url is None or auth is None or auth.type == "none":
+    if server.url is None:
         yield None
+        return
+    if auth is None or auth.type == "none":
+        if on_unreachable is None:
+            yield None
+            return
+        async with _mcp_http_client(server.url, on_unreachable=on_unreachable) as client:
+            yield client
         return
     if auth.type == "oauth":
         if store is None:
@@ -137,7 +202,7 @@ async def upstream_http_client(
         await provider.check_usable()
         if grant is not None:
             grant.bind(provider)
-        client = create_mcp_http_client(auth=provider)
+        client = _mcp_http_client(server.url, auth=provider, on_unreachable=on_unreachable)
         client.event_hooks = {
             "request": [],
             "response": [
@@ -161,7 +226,7 @@ async def upstream_http_client(
         if grant is not None:
             grant.bind(provider)
         credential = auth.secret_env or auth.private_key_env
-        client = create_mcp_http_client(auth=provider)
+        client = _mcp_http_client(server.url, auth=provider, on_unreachable=on_unreachable)
         client.event_hooks = {
             "request": [],
             "response": [
@@ -185,7 +250,7 @@ async def upstream_http_client(
         headers = bearer_headers(auth, server.name, os.environ)
     except AuthSetupError as exc:
         raise ConfigError(str(exc)) from None
-    client = create_mcp_http_client(headers=headers)
+    client = _mcp_http_client(server.url, headers=headers, on_unreachable=on_unreachable)
     client.event_hooks = {"request": [], "response": [rejection_hook(server.name, f"environment variable {auth.token_env}", on_rejected)]}
     async with client:
         yield client
@@ -230,4 +295,4 @@ async def fetch_tool_manifest(server: ServerConfig, timeout_seconds: float) -> l
         return None
 
 
-__all__ = ["UpstreamGrant", "connect_upstream", "fetch_tool_manifest", "upstream_http_client"]
+__all__ = ["UpstreamGrant", "UpstreamUnreachable", "connect_upstream", "fetch_tool_manifest", "upstream_http_client"]
