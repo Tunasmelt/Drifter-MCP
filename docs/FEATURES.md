@@ -69,7 +69,7 @@ table and docs/PHASES.md for gate-level narrative.
 | F-52 | Conservative classification on conflict | ✅ Built (1.0.1) | `policy/classify.py`, `cli/doctor.py`; `tests/policy/test_classify.py`, `tests/cli/test_doctor.py`, `tests/cli/test_fixture_maintenance.py` |
 | F-53 | Key-name and known-format redaction | ✅ Built (1.0.1) | `record/redact.py`; `tests/record/test_redact_unit.py`, `tests/record/test_redaction.py`. No bare-hex rule (see the entry) |
 | F-54 | Exclusion-as-evidence verdict rule | ❌ Not built (v1.5 P1) | Supersedes F-51's threshold; rule pre-registered before validation |
-| F-55 | `--fail-on-unknown` (exit 6) | ❌ Not built (v1.5 P1) | Opt-in; UNKNOWN still exits 0 by default in 1.x (DEC-036) |
+| F-55 | `--fail-on-unknown` (exit 6) | ✅ Built (v1.5 P1, unreleased; ships in 1.1.0) | Opt-in; UNKNOWN still exits 0 by default in 1.x (DEC-036). `cli/report_format.py`, `cli/app.py`; `tests/cli/test_report_format.py`, `tests/cli/test_public_api.py` |
 | F-56 | Safety allowlist | ❌ Not built (v1.5 P2) | Review R4b |
 | F-57 | Built-in agent adapters | ❌ Not built (v1.5 P3) | Review R7; `claude-code` first |
 | F-58 | `init` v2 | ❌ Not built (v1.5 P3) | Review R7; never writes a literal secret |
@@ -1428,6 +1428,10 @@ fixed before the test that checks it.
 **Depends on:** F-51.
 **Done when:** the rule is committed before the study; the study reports detection and
 false-alarm rates per operator with intervals.
+
+*Proposed pre-registration (2026-12-01, awaiting approval):* docs/PHASES.md v1.5 P1. Runs
+excluded for low fidelity are counted as off the path of interest instead of dropped;
+everything else is R4's approved rule.
 
 ### F-55 `--fail-on-unknown` (v1.5 P1)
 

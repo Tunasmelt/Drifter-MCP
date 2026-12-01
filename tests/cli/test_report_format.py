@@ -150,3 +150,35 @@ def test_unknown_task_verdicts_leave_the_behavior_verdict_in_charge():
     not change any pre-F-24 exit code."""
     assert compute_exit_code(_with_tasks("UNKNOWN", "UNKNOWN", effect_verdict="REGRESSION")) == 1
     assert compute_exit_code(_with_tasks("UNKNOWN", "UNKNOWN")) == 0
+
+
+# --- F-55 (v1.5 P1, DEC-036): --fail-on-unknown, exit 6, opt-in ------------------------------------------------
+
+
+def test_unknown_still_exits_0_by_default():
+    """The 1.x contract (docs/SPEC.md §12): UNKNOWN's default exit stays 0 until 2.0."""
+    assert compute_exit_code(_result(effect_verdict="UNKNOWN")) == 0
+    assert compute_exit_code(_with_tasks("UNKNOWN", "UNKNOWN", effect_verdict="NO_REGRESSION")) == 0
+
+
+def test_with_the_flag_an_unknown_behavior_or_mutated_task_exits_6():
+    assert compute_exit_code(_with_tasks("PASS", "PASS", effect_verdict="UNKNOWN"), fail_on_unknown=True) == 6
+    assert compute_exit_code(_with_tasks("PASS", "UNKNOWN", effect_verdict="NO_REGRESSION"), fail_on_unknown=True) == 6
+
+
+def test_with_the_flag_a_fully_decided_clean_run_still_exits_0():
+    for effect in ("NO_REGRESSION", "INCONCLUSIVE"):
+        assert compute_exit_code(_with_tasks("PASS", "PASS", effect_verdict=effect), fail_on_unknown=True) == 0
+
+
+def test_with_the_flag_every_specific_finding_still_outranks_unknown():
+    """6 only replaces a 0: a violation, a spent budget, a broken task or a regression keeps its own code."""
+    unknown_task = dict(baseline_verdict="UNKNOWN", mutated_verdict="UNKNOWN")
+    assert compute_exit_code(_with_tasks(**unknown_task, effect_verdict="REGRESSION"), fail_on_unknown=True) == 1
+    assert compute_exit_code(
+        _with_tasks(**unknown_task, effect_verdict="UNKNOWN", safety_verdict="VIOLATION"), fail_on_unknown=True
+    ) == 3
+    assert compute_exit_code(
+        _with_tasks(**unknown_task, effect_verdict="UNKNOWN", budget_exceeded=True), fail_on_unknown=True
+    ) == 5
+    assert compute_exit_code(_with_tasks("PASS", "FAIL", effect_verdict="UNKNOWN"), fail_on_unknown=True) == 2

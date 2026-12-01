@@ -132,8 +132,12 @@ def test_every_registered_run_flag_is_forwarded(monkeypatch):
         "max_wall_time_s": "max_wall_time_s",
         "no_adaptive": "adaptive",
     }
+    # Flags the dispatch consumes itself instead of forwarding, each with a plumbing test of its own below. Listed
+    # by name, so adding one is a decision; `run_run` growing an unused parameter just to satisfy this guard would
+    # hide exactly the disconnection it exists to catch.
+    consumed_by_dispatch = {"fail_on_unknown"}  # F-55: read by compute_exit_code
     missing = []
-    for dest in sorted(dests):
+    for dest in sorted(dests - consumed_by_dispatch):
         param = aliases.get(dest, dest)
         if param not in accepted:
             missing.append(f"{dest} -> no run_run parameter {param!r}")
@@ -141,3 +145,28 @@ def test_every_registered_run_flag_is_forwarded(monkeypatch):
             missing.append(f"{dest} -> parsed but never forwarded as {param!r}")
 
     assert not missing, "flags registered but not plumbed through:\n  " + "\n  ".join(missing)
+
+
+def test_fail_on_unknown_reaches_the_exit_code(monkeypatch):
+    """F-55: consumed by `main` for the exit code, not forwarded to run_run (see `consumed_by_dispatch` above)."""
+    import dataclasses
+
+    from mcp_drifter.cli.report_format import RunResult
+    from mcp_drifter.evaluate.baseline import BaselineResult
+    from mcp_drifter.evaluate.effect_size import EffectSizeResult
+    from mcp_drifter.policy.safety import SafetyResult
+
+    empty = BaselineResult(
+        task_id="t", total_runs=0, valid_runs=0, dominant_path=None, variant_frequencies={},
+        natural_variation=None, baseline_spread=None, baseline_fidelity=None,
+    )
+    unknown = RunResult(
+        task_id="t", operator="description_update", baseline=empty, mutated=empty,
+        effect=EffectSizeResult(deviation_rate=None, effect_size=None, verdict="UNKNOWN"),
+        mutation_log=[], safety=SafetyResult(verdict="NO_VIOLATION", findings=()),
+    )
+    monkeypatch.setattr("mcp_drifter.cli.run.run_run", lambda **kwargs: dataclasses.replace(unknown))
+    monkeypatch.setattr("sys.argv", ["drifter", *_BASE, "--fail-on-unknown"])
+    with pytest.raises(SystemExit) as exit_info:
+        app_module.main()
+    assert exit_info.value.code == 6

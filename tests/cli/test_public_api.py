@@ -48,3 +48,27 @@ def test_run_force_warns_once_and_keeps_working(monkeypatch, capsys):
     assert capsys.readouterr().err.splitlines() == [
         "drifter run: warning: --force is deprecated. Remove this flag. Each run uses a new experiment directory.",
     ]
+
+
+def test_run_fail_on_unknown_reaches_the_exit_code(monkeypatch):
+    """F-55: the flag is parsed and applied; without it the same UNKNOWN result exits 0 (DEC-036)."""
+    from mcp_drifter.cli.report_format import RunResult
+    from mcp_drifter.evaluate.baseline import BaselineResult
+    from mcp_drifter.evaluate.effect_size import EffectSizeResult
+    from mcp_drifter.policy.safety import SafetyResult
+
+    empty = BaselineResult(
+        task_id="t", total_runs=0, valid_runs=0, dominant_path=None, variant_frequencies={},
+        natural_variation=None, baseline_spread=None, baseline_fidelity=None,
+    )
+    unknown = RunResult(
+        task_id="t", operator="description_update", baseline=empty, mutated=empty,
+        effect=EffectSizeResult(deviation_rate=None, effect_size=None, verdict="UNKNOWN"),
+        mutation_log=[], safety=SafetyResult(verdict="NO_VIOLATION", findings=()),
+    )
+    monkeypatch.setattr(run, "run_run", lambda **kwargs: unknown)
+    for extra, expected in (([], 0), (["--fail-on-unknown"], 6)):
+        monkeypatch.setattr(sys, "argv", ["drifter", "run", "--fixture", "f.jsonl", "--server", "s", *extra])
+        with pytest.raises(SystemExit) as exit_info:
+            main()
+        assert exit_info.value.code == expected, extra

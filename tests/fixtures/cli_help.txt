@@ -109,8 +109,8 @@ usage: drifter run [-h] [--config CONFIG] --fixture FIXTURE [FIXTURE ...] --serv
                    [--operator {description_update,tool_addition,parameter_rename}]
                    [--runs-dir RUNS_DIR] [--seed SEED] [--replay-discovered-values]
                    [--response-fixture RESPONSE_FIXTURE] [--force] [--repeats REPEATS]
-                   [--timeout TIMEOUT] [--yes] [--no-adaptive] [--dry-run]
-                   [--budget BUDGET] [--max-wall-time MAX_WALL_TIME_S]
+                   [--timeout TIMEOUT] [--yes] [--no-adaptive] [--fail-on-unknown]
+                   [--dry-run] [--budget BUDGET] [--max-wall-time MAX_WALL_TIME_S]
 
 options:
   -h, --help            show this help message and exit
@@ -139,10 +139,12 @@ options:
   --timeout TIMEOUT     Per-agent-run timeout in seconds
   --yes, -y             Skip the blast-radius preview confirmation prompt (F-31,
                         docs/SPEC.md §10)
-  --no-adaptive         Always run the full --repeats count on the mutated arm instead
-                        of stopping once the verdict is provably settled (F-27).
-                        Verdicts are identical either way; this only spends more real
-                        agent runs.
+  --no-adaptive         Always run the mutated arm, even when the baseline has too few
+                        valid runs for any Behavior verdict (F-27). Verdicts are
+                        identical either way; this only spends more real agent runs.
+  --fail-on-unknown     Exit 6 instead of 0 when Behavior or the mutated arm's Task is
+                        UNKNOWN (F-55). A task with no assertions is always UNKNOWN on
+                        Task.
   --dry-run             Show the blast-radius preview and exit without running
                         anything (F-32)
   --budget BUDGET       Max total tool calls across both arms before remaining repeats

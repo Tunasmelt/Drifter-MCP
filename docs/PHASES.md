@@ -1879,11 +1879,57 @@ under the F-49 contract and ships as a minor release (1.1.0, 1.2.0, …); the ph
 stays "v1.5". The previous v1.5 items moved, unchanged, to v1.6+ below.
 
 **P1 — verdicts you can trust (F-54, F-55)**
+
+**F-54 pre-registration, PROPOSED 2026-12-01, NOT APPROVED. Nothing below is implemented;
+nothing is simulated or measured yet.** Like R4's, it needs the user's approval before code,
+and its acceptance bars are committed as a test before the validation study runs. It changes
+one thing in R4's approved rule: what a run excluded for low replay fidelity counts as.
+
+- *Counted runs, per arm:* every run that produced a readable session and passed the harness
+  checks (not crashed, timed out or interrupted; manifest hash known; task attempted; same
+  environment as the arm's reference session). A run excluded for low replay fidelity is
+  **counted, as a run that did not take the path of interest P**. It is no longer dropped.
+- *Measure:* `s_b`, `s_m` = (counted runs that are valid AND took P) / (counted runs);
+  `d = s_b - s_m`. P is chosen exactly as in R4 (corpus-wide, persisted before either arm).
+- *Interval and verdict:* unchanged from R4: Newcombe hybrid-score interval at `z = 1.645`;
+  REGRESSION if `lower > 0` and `d >= margin` (0.3); NO_REGRESSION if `upper < margin`;
+  INCONCLUSIVE otherwise.
+- *UNKNOWN:* fewer than `min_valid_runs` COUNTED runs in either arm; baseline share on P
+  below `behavior.min_baseline_share` (Amendment A, now over counted runs); arms in different
+  environments. All as before except the denominator.
+- *Why symmetric:* the baseline arm's fidelity exclusions also count as off-P. A baseline
+  that loses runs to replay gaps lowers `s_b`, which makes REGRESSION harder, never easier,
+  and Amendment A turns a badly covered baseline into UNKNOWN. A mutation that pushes runs
+  off the corpus lowers `s_m` only.
+- *F-51 is removed* when F-54 ships: its threshold is superseded. The 12-of-20 case
+  (baseline 20/20 on P; mutated 8 on P, 12 excluded) gives `d = 1.0 - 0.4 = 0.6` and reads
+  REGRESSION, where F-51 reads INCONCLUSIVE.
+- *Compatibility (1.x):* exit codes keep their meanings (F-49), but a corpus that read
+  NO_REGRESSION or INCONCLUSIVE can now read REGRESSION and exit `1`. Proposed: the
+  experiment directory records the rule it was scored with (`behavior_rule.json`, `"r4"` or
+  `"f54"`), `drifter report` rebuilds with the recorded rule, and a directory without the file
+  is `"r4"`, so every archived report still rebuilds byte for byte.
+
+*Acceptance bars, proposed, committed as a seeded simulation test (4,000 trials per cell)
+against the implemented code BEFORE the validation study:*
+1. False REGRESSION <= 5% at N=20 per arm, both arms drawn from the same distribution, for
+   every on-P probability p in {1.0, 0.95, 0.9, 0.8, 0.7} crossed with every fidelity-exclusion
+   probability e in {0, 0.1, 0.3}.
+2. REGRESSION >= 90% at N=20 when the mutated arm's exclusion probability is `e + 0.6`
+   (capped at 1), for p in {1.0, 0.95, 0.9, 0.8} and e in {0, 0.1}.
+3. The deterministic 12-of-20 case reads REGRESSION.
+A missed bar is recorded as a miss (a strict xfail), never tuned until it passes.
+
+*Open questions for approval:* (a) the rule-version file in the experiment directory; (b) the
+study's "ignores a removed tool" and "skips a newly required parameter" cells need F-60 and
+F-62, which are P4: run those cells on scripted sessions now, or after P4?
+
+- [ ] F-54 pre-registration approved by the user (the block above, or an amended version).
 - [ ] Write the F-54 rule into SPEC §8 and commit it BEFORE the validation study runs.
 - [ ] Planted-regression study: scripted agents with known regressions (calls the wrong
       tool after a rename, keeps calling a removed tool, skips a newly required
       parameter). Report detection rate and false-alarm rate per operator, with intervals.
-- [ ] `--fail-on-unknown`, exit `6`, opt-in (DEC-036).
+- [x] `--fail-on-unknown`, exit `6`, opt-in (DEC-036). Built test-first; help snapshot updated.
 - Exit test: the study's results are committed with the rule's commit preceding them.
 - Kill: if detection is below 50% on any operator with at least 20 runs per arm, that
   operator's Behavior verdict is labelled experimental in the report.

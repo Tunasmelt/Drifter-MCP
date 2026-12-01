@@ -6,6 +6,23 @@ not just a diff.
 
 ---
 
+## v1.5 P1 (part 1): F-55 `--fail-on-unknown`; F-54 pre-registration proposed
+
+- **F-55 built** (ships in 1.1.0). `drifter run --fail-on-unknown`: a run that would exit `0`
+  exits `6` when Behavior or the mutated arm's Task is UNKNOWN; safety (3), budget (5), a
+  broken task (2) and a regression (1) keep precedence. Default unchanged (DEC-036). Red tests
+  first; 3 mutants killed (6 returned as 0, default flipped on, the Task arm ignored). The
+  help snapshot changes in two places only: the new flag, and `--no-adaptive`'s help text,
+  which still claimed early stopping on a settled verdict (off since R4) and now says what
+  the flag does.
+- **F-54 pre-registration proposed, not approved** (docs/PHASES.md v1.5 P1). Nothing is
+  implemented or simulated until the user approves it.
+- **1.0.1 exit test met:** the full suite passes locally on Python 3.11, 3.12 and 3.13 (1,876
+  passed, 4 skipped, 1 xfailed each), and CI on #23 passed on all three plus Windows/3.11 and
+  the new mypy job. Releasing 1.0.1 (PHASES 1.0.1 P5) is the user's step.
+
+---
+
 ## 1.0.1 built: correctness and safety patch (F-50–F-53, review R9)
 
 Built test-first on top of the plan below. Each fix had a red test committed and seen

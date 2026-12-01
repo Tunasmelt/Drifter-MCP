@@ -96,7 +96,7 @@ def budget_exceeded_from_excluded_runs(result: RunResult) -> bool:
     )
 
 
-def compute_exit_code(result: RunResult) -> int:
+def compute_exit_code(result: RunResult, *, fail_on_unknown: bool = False) -> int:
     """docs/SPEC.md §12's verdict-specific exit codes, computed from an
     already-built `RunResult` — shared by `drifter run` and `drifter
     report`, since both produce the same `RunResult` shape. Precedence
@@ -115,6 +115,12 @@ def compute_exit_code(result: RunResult) -> int:
     point the user at the wrong thing. `0` covers NO_REGRESSION and the
     honestly-uncertain INCONCLUSIVE/UNKNOWN verdicts alike — this scheme
     flags genuine problems, not "we don't know."
+
+    `fail_on_unknown` (F-55, `run --fail-on-unknown`, opt-in by DEC-036): a run
+    that would exit 0 exits 6 when Behavior or the mutated arm's Task is UNKNOWN,
+    so CI can refuse "could not tell" (a wrong `agent.command`, a task with no
+    assertions). It only ever replaces a 0; every specific finding above keeps
+    its own code. The default stays 0 throughout 1.x (docs/SPEC.md §12).
     """
     if result.safety.verdict == "VIOLATION":
         return 3
@@ -124,6 +130,8 @@ def compute_exit_code(result: RunResult) -> int:
         return 2
     if result.effect.verdict == "REGRESSION":
         return 1
+    if fail_on_unknown and "UNKNOWN" in (result.effect.verdict, result.mutated_task.verdict):
+        return 6
     return 0
 
 
