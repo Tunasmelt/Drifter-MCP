@@ -34,9 +34,20 @@ filesystem and network access. The relevant boundaries are:
   annotation values, schema values, and raw payload values. Ordinary values such
   as a customer name in a tool result or a path in an argument remain visible.
   Treat `.drifter/raw/` as holding everything your tools returned, and don't share it.
+  **Known gap, as of 1.0.0:** redaction does not look at key names, so a value under
+  `password`, `api_key` or `client_secret` is written as-is, and several common token
+  formats (AWS access key ids, GitHub and Slack tokens, Google API keys, long hex tokens)
+  are not recognized. Planned fix in 1.0.1 (F-53, docs/SPEC.md §15 limitation 27); not
+  built yet.
   The README's "Sharing a recording" section says what is
   safe to send. Drifter's own repository ignores `.drifter/`, but `drifter init` does
   not add it to yours: add `.drifter/` to your project's `.gitignore` before recording.
+- **Tool classification, known gap as of 1.0.0.** An MCP annotation outranks a tool's
+  name, so a tool named `delete_repo` that declares `readOnlyHint: true` is classified
+  read-only, and `fixture capture` would call it live. Annotations are untrusted hints
+  (docs/SPEC.md §10). Planned fix in 1.0.1 (F-52): when the two disagree, the more dangerous
+  reading wins and `doctor` warns. Not built yet; until then, list such tools in
+  `policy.destructive`.
 - **Live fixture maintenance.** `fixture capture` and `fixture check` honor
   `policy.destructive`. The override takes precedence over server annotations and
   `--allow-tool`.

@@ -38,23 +38,23 @@ table and docs/PHASES.md for gate-level narrative.
 | F-21 | Baseline calibration | ✅ Built | Gate 2 |
 | F-22 | Baseline fidelity gating | ✅ Built | Gate 2 |
 | F-23 | Behavior effect-size scoring | ✅ Built | Gate 2, zero-spread edge case is a stated design decision |
-| F-24 | Task assertion engine | ✅ Built | `evaluate/assertions.py` + `drifter.yaml`'s `tasks:` block. 3 of docs/SPEC.md §8's 4 named types built; `result_contains` is structurally unevaluable under shape-only recording and is rejected loudly, with `result_has_keys`/`no_errors` offered instead. Did NOT need F-30 — that dependency was about auto-DISCOVERING tasks, and was blocking a whole verdict axis |
-| F-25 | Safety verdict engine | ✅ Built | `policy/safety.py`, 3 of docs/SPEC.md §8's 5 check categories built (destructive invocation, confirmation_required bypass, `policy.max_risk` risk ceiling), 2 real documented gaps — wired into `drifter run`'s real report, evaluated with no fidelity gate |
-| F-26 | Tool risk classification | ✅ Built | `policy/classify.py`'s 4-tier resolution (user override → MCP annotations → name heuristics → observed behavior), wired into `drifter doctor`. Tier 4 (observed behavior) is a documented, deliberate stub — no signal currently recorded can honestly distinguish write from read-only |
+| F-24 | Task assertion engine | ✅ Built | `evaluate/assertions.py` + `drifter.yaml`'s `tasks:` block. 3 of docs/SPEC.md §8's 4 named types built; `result_contains` is structurally unevaluable under shape-only recording and is rejected loudly, with `result_has_keys`/`no_errors` offered instead. Did NOT need F-30 — that dependency was about auto-DISCOVERING tasks, and was blocking a whole verdict axis **1.0.1/v1.5 planned:** `never_calls` misses breaches in fidelity-excluded runs (review R1, §15 limitation 25); F-51 reads every run for it |
+| F-25 | Safety verdict engine | ✅ Built | `policy/safety.py`, 3 of docs/SPEC.md §8's 5 check categories built (destructive invocation, confirmation_required bypass, `policy.max_risk` risk ceiling), 2 real documented gaps — wired into `drifter run`'s real report, evaluated with no fidelity gate **1.0.1/v1.5 planned:** Safety itself is unaffected by review R1 (no fidelity gate); a known-safe allowlist is F-56 |
+| F-26 | Tool risk classification | ✅ Built | `policy/classify.py`'s 4-tier resolution (user override → MCP annotations → name heuristics → observed behavior), wired into `drifter doctor`. Tier 4 (observed behavior) is a documented, deliberate stub — no signal currently recorded can honestly distinguish write from read-only **1.0.1/v1.5 planned:** an annotation can mark a destructively named tool read-only (review R4a); F-52 |
 | F-27 | Adaptive repeat scheduling | ✅ Built, reframed | `evaluate/scheduling.py`. The three-stage screen/confirm/resolve ladder allocates budget across MANY mutations, which `drifter run` doesn't have — and `screen: 1` can no longer produce a verdict at all under DEC-027's min_valid_runs. Same principle rebuilt as sequential early stopping within one comparison, with a PROVABLE stopping rule (stops only when no remaining run could change the verdict), so verdicts are identical to fixed-N by construction |
 | F-28 | Signature grouping | ✅ Built | `mine/signature.py`. Signature = the ordered tool-name sequence, computed at read time (never stored); trajectory boundaries come from `TrajectoryEnd.call_seqs`. Calls no trajectory names are counted and reported, not folded into one. 300-trajectory fixture collapses to exactly its 4 known signatures (`tests/mine/test_signature.py`) |
 | F-29 | Frequent subsequence mining (PrefixSpan) | ✅ Built | `mine/prefixspan.py`, written from the published algorithm (no dependency). Support counts trajectories, weighted by signature count; gapped subsequences; closed patterns only, closed WITHIN `max_length` (which also bounds the search — unbounded gapped mining of a long trajectory is exponential). Thresholds live in `calibration.yaml`'s `mine:` block, all guesses. Every support is cross-checked against an independent brute-force count in `tests/mine/test_prefixspan.py` |
 | F-30 | Task candidate generation + approval | ✅ Built | `mine/candidates.py` + `cli/tasks.py`: `drifter tasks mine` writes `task_candidates.yaml` (`status: candidate`, `prompt` deliberately empty — mining cannot recover intent), `drifter tasks approve <id>` promotes one, refusing without a prompt or with an invalid `assert`. Edits are TEXT edits: nothing re-serializes the user's file, so their comments and edits survive `mine` and `approve` byte for byte. Approved entries merge into `config.tasks` at load (`tasks_file:` in drifter.yaml, default `task_candidates.yaml`), so `drifter run --task-id` treats them as ordinary tasks. `mine` also lists the tools no approved task covers |
 | F-31 | Blast-radius preview | ✅ Built, reframed | `policy/blast_radius.py`, gates real agent-process spawning (drifter run's actual real-cost path today), not a live-server mode that doesn't exist. "Estimated replay coverage" in that section's live-fallback sense stays unbuilt, but the useful reading of it — what fraction of an agent's calls the corpus can answer — is built as DEC-027(c) (`replay/coverage.py`), shown alongside the preview |
 | F-32 | Budget and hard limits | ✅ Built, reframed | `policy/budget.py`; `--budget` is a TOOL-CALL ceiling (not literally "model calls" — unobservable, docs/SPEC.md §15 limitation 2), checked before each repeat starts, never mid-run. `--dry-run` reuses F-31's preview |
-| F-33 | `drifter init` | ✅ Built | Generates project config. `--classify` starts the discovered stdio servers and reports F-26 tool-risk classifications. |
+| F-33 | `drifter init` | ✅ Built | Generates project config. `--classify` starts the discovered stdio servers and reports F-26 tool-risk classifications. **1.0.1/v1.5 planned:** reads 3 locations, not `~/.claude.json`, and drops `env` (review R7); F-58 |
 | F-34 | Subprocess agent adapter (stdio) | ✅ Built | Gate 2 scope, deliberately narrower than original spec text (now widened by F-38, not replaced) |
 | F-35 | `drifter run` | ✅ Built | Gate 3 minimal scope, deliberate (no `--budget`, no adaptive scheduling, no full report format) |
 | F-36 | `drifter score` / `drifter report` | ✅ Both built | `cli/report_format.py` split out of `cli/run.py` so `cli/report.py` stays genuinely execution-free — `mutation_log` is a real, stated gap (not reconstructable from disk, see F-36's own entry) |
 | F-37 | `drifter doctor` | ⚠️ Gate 1 scope + F-38's http check + F-26 classification + DEC-027(c) coverage | Surfaces unresolved classifications and below-floor projected replay coverage as `[WARN]`, neither counted against its exit code — not yet a hard live-mode gate (F-31/F-32 don't exist to gate against) |
 | F-38 | HTTP agent adapter | ✅ Built, twice-audited | v1, four real bugs found and fixed; final-answer capture is scope beyond the literal ask (see CHANGELOG) |
 | F-39 | HTTP real-server connection | ✅ Built | `record/proxy.py`'s `connect_to_server` picks `streamable_http_client`/`stdio_client` by the target's own type; `cli/config.py`'s `ServerConfig.url` mutually exclusive with `command`; `drifter observe`/`drifter doctor` both give actionable errors (not a raw `ExceptionGroup`) on an unreachable url |
-| F-40 | `parameter_rename` mutation operator | ✅ Built | `mutate/parameter_rename.py` — the third Level 0/1 operator, added specifically to give F-12 a real inverse to resolve against (neither F-16 nor F-17 can: schema-immune / no prior recording respectively). Closed-set, deterministic snake_case→camelCase, exactly one property per tool |
+| F-40 | `parameter_rename` mutation operator | ✅ Built | `mutate/parameter_rename.py` — the third Level 0/1 operator, added specifically to give F-12 a real inverse to resolve against (neither F-16 nor F-17 can: schema-immune / no prior recording respectively). Closed-set, deterministic snake_case→camelCase, exactly one property per tool **1.0.1/v1.5 planned:** always the alphabetically first eligible property (review R8); F-59 adds `--param` |
 | F-41 | Upstream auth config (`servers[].auth`) + `bearer_env` | ✅ Built (P2) | Typed, strict `auth` block; `bearer_env` works end to end; `oauth` uses a stored login (F-44); `client_credentials` uses a service credential (F-45); every auth type either connects with its credential or stops, never unauthenticated |
 | F-42 | Token storage (`TokenStorage`) | ✅ Built (P2), used by F-43 and F-44 | Usable keyring extra, else private file (POSIX modes / verified Windows ACL) outside the project (DEC-029). Also stores the absolute token expiry, which F-44 needs |
 | F-43 | `drifter auth login` / `status` / `logout` | ✅ Built (P3), CIMD deployed | Interactive auth code + PKCE via the SDK's `OAuthClientProvider`; loopback callback; identity order pre-registered → CIMD → DCR. `observe`, `doctor` and `fixture` use the stored login (F-44) |
@@ -64,6 +64,24 @@ table and docs/PHASES.md for gate-level narrative.
 | F-47 | Token non-disclosure checks | ✅ Fixture rehearsal passed | The installed CLI passed canary checks for login, refresh, observation, 401, 403 and offline replay in all three interactive identity modes. See the tool-result redaction limit in SECURITY.md. |
 | F-48 | Record + config schema freeze | ✅ Built for 1.0.0 | New records are "1.0"; the reader accepts "0.1" and "1.0"; `drifter.yaml` `version: 1` is unchanged |
 | F-49 | CLI public-API contract | ✅ Built for 1.0.0 | `drifter --version`; commands, flags, exit codes documented as semver API; deprecation policy |
+| F-50 | Direction-aware response pairing | ❌ Not built (1.0.1) | §15 limitation 26 (review R3) |
+| F-51 | Exclusion-asymmetry guard + `never_calls` on all runs | ❌ Not built (1.0.1) | §15 limitation 25 stopgap (review R1) |
+| F-52 | Conservative classification on conflict | ❌ Not built (1.0.1) | Review R4a; existing source values only (schema freeze) |
+| F-53 | Key-name and known-format redaction | ❌ Not built (1.0.1) | §15 limitation 27 (review R6) |
+| F-54 | Exclusion-as-evidence verdict rule | ❌ Not built (v1.5 P1) | Supersedes F-51's threshold; rule pre-registered before validation |
+| F-55 | `--fail-on-unknown` (exit 6) | ❌ Not built (v1.5 P1) | Opt-in; UNKNOWN still exits 0 by default in 1.x (DEC-036) |
+| F-56 | Safety allowlist | ❌ Not built (v1.5 P2) | Review R4b |
+| F-57 | Built-in agent adapters | ❌ Not built (v1.5 P3) | Review R7; `claude-code` first |
+| F-58 | `init` v2 | ❌ Not built (v1.5 P3) | Review R7; never writes a literal secret |
+| F-59 | `parameter_rename --param` | ❌ Not built (v1.5 P4) | Review R8 |
+| F-60 | `tool_removal` operator | ❌ Not built (v1.5 P4) |  |
+| F-61 | `tool_rename` operator | ❌ Not built (v1.5 P4) |  |
+| F-62 | `param_now_required` operator | ❌ Not built (v1.5 P4) |  |
+| F-63 | `type_or_enum_change` operator | ❌ Not built (v1.5 P4) |  |
+| F-64 | Content-aware replay (opt-in) | ❌ Not built (v1.5 P5) | Review R5; gated on F-53 (DEC-035) |
+| F-65 | `drifter diff OLD NEW` | ❌ Not built (v1.5 P6) | Server-author mode; no agent, no network |
+| F-66 | Next-real-version comparison | ❌ Not built (v1.5 P6) | Read-only `tools/list` only |
+| F-67 | GitHub Action | ❌ Not built (v1.5 P7) |  |
 
 **Priority order for what to build next**, per docs/PHASES.md's own v1 ordering and the
 dependency chain above (not a re-ranking, just made explicit in one place):
@@ -119,6 +137,13 @@ dependency chain above (not a re-ranking, just made explicit in one place):
 12. **F-48 → F-49 + the 1.0.0 gap fixes (F-05, F-09, F-33)** — 1.0.0, the stability
     freeze (docs/PHASES.md "1.0.0"). Starts only after 0.3.0 has been dogfooded, because
     new surface area is what forces format changes, and 1.0.0 promises there will be none.
+13. **F-50 → F-53 → F-52 → F-51, then the review-R9 maintenance items** — 1.0.1, a
+    correctness and safety patch (DEC-032, docs/PHASES.md "1.0.1"). Red tests for all four
+    first. A known false pass (F-51) does not wait for a feature release.
+14. **v1.5 P1 → P7** (DEC-034): verdicts (F-54, F-55) → safety allowlist (F-56) →
+    adapters and `init` (F-57, F-58) → operators (F-59–F-63) → content-aware replay (F-64,
+    gated on F-53) → server-author `drifter diff` (F-65, F-66) → GitHub Action (F-67).
+    Everything additive under F-49; shipped as 1.1.0, 1.2.0, ….
 
 ---
 
@@ -1296,6 +1321,251 @@ a warning first.
 **Depends on:** F-48.
 **Done when:** `drifter --version` matches `importlib.metadata`; the help-snapshot test
 fails on a removed flag.
+
+---
+
+## Module: 1.0.1 patch and v1.5 (planned — none built)
+
+Planned from the 2026-11-30 external review (docs/CHANGELOG.md "Planned: 1.0.1 patch and
+v1.5"; evidence `docs/reviews/2026-11-30-marionette-review.md`). Every item is additive
+under F-48/F-49: no record-schema field or `Literal` value, no removed flag, no changed
+exit-code default.
+
+### F-50 Direction-aware response pairing (1.0.1)
+
+**Technical:** `record/writer.py` keys `_pending` by `(direction, id)` instead of `id`. A
+request recorded in one direction is completed only by a response travelling the other
+way. Server-initiated requests (`ping`, `sampling/*`, `elicitation/*`, `roots/list`) never
+disturb a pending agent request.
+
+**Simple:** the recorder stops mixing up whose answer is whose when the agent and the
+server happen to pick the same request number.
+
+**Depends on:** nothing.
+**Done when:** a scripted session where the server sends `ping` (or `sampling/createMessage`)
+with the same id as a pending agent `tools/call` stores exactly one `ToolCall`, with the
+server's real result shape and correct `duration_ms` ordering; the golden fixture
+re-renders byte-identically. The test fails on 1.0.0.
+
+### F-51 Exclusion-asymmetry guard + `never_calls` on all runs (1.0.1)
+
+**Technical:** per arm, `rate = fidelity exclusions / total runs` (null-hash and
+no-task-attempt exclusions do not count). If `rate(mutated) − rate(baseline)` ≥
+`exclusion_delta_max` (new `calibration.yaml` constant, default **0.20**, a documented
+guess like every other constant there) and Behavior would be NO_REGRESSION, Behavior
+becomes INCONCLUSIVE with the reason "mutated arm left the recorded path in N of M runs".
+REGRESSION and UNKNOWN are untouched. `never_calls` is evaluated on every mutated-arm
+session, excluded ones included; other assertion types keep reading valid runs only.
+The report shows per-arm exclusion counts on the BEHAVIOR line when the guard fires. No
+exit-code change (INCONCLUSIVE already exits 0).
+
+**Simple:** if the change made most runs fall off the recording, Drifter stops calling
+that "no regression", and a forbidden tool call counts even in a run it threw away.
+
+**Depends on:** nothing. Superseded by F-54.
+**Done when:** the 12-of-20 case (20 baseline runs on-path; 12 of 20 mutated runs below
+the fidelity floor) reports INCONCLUSIVE naming "12 of 20"; an excluded mutated run with
+a `never_calls` tool makes Task FAIL naming it. Both fail on 1.0.0. A committed experiment
+whose verdict flips is recorded as a probable past false pass, never hidden by tuning
+the threshold (docs/PHASES.md 1.0.1 kill criterion).
+
+### F-52 Conservative classification on conflict (1.0.1)
+
+**Technical:** `policy/classify.py` computes both the annotation tier and the name
+heuristic. If both produce a level and they disagree, the more dangerous level wins, using
+the module's existing risk ordering. `classification_source` is the tier that supplied the
+winning level, an existing value only (`ClassificationSource` is frozen, F-48). `doctor`
+prints one `[WARN]` per conflicting tool; `fixture capture` refuses a tool whose resolved
+level is not read-only, which now includes every conflicting tool.
+
+**Simple:** a tool called `delete_repo` that claims to be read-only is treated as
+dangerous, and Drifter says so.
+
+**Depends on:** F-26.
+**Done when:** `delete_repo` annotated `readOnlyHint: true` resolves `destructive` with
+the name-heuristic source; `get_user` annotated read-only stays read-only; `fixture
+capture` refuses the conflicting tool. Fails on 1.0.0.
+
+### F-53 Key-name and known-format redaction (1.0.1)
+
+**Technical:** `record/redact.py` redacts values whose dict key matches, case-insensitive
+and `-`/`_` tolerant, `password, passwd, secret, token, api_key, apikey, access_key,
+private_key, authorization, cookie, session, client_secret`; and adds patterns for AWS
+access key ids (`AKIA`/`ASIA` + 16), GitHub tokens (`ghp_ gho_ ghu_ ghs_ ghr_
+github_pat_`), Slack (`xox[abprs]-`), Google API keys (`AIza` + 35) and 32+ character hex
+runs. Applies to JSONL and `.frames` (both use `redact_rpc_payload`). The existing marker
+format is kept, so retry detection and replay matching keep working. Exact-key versus
+suffix matching (`password_policy`) is decided and documented when built; a borderline
+value is better missed than a replay key corrupted.
+
+**Simple:** passwords, API keys and common token formats stop ending up in recordings.
+
+**Depends on:** F-04.
+**Done when:** each listed value is absent from both the JSONL and the `.frames` bytes; the
+negative cases (`password_policy`, a 12-char hex id, a UUID, the word "token" in prose)
+are left alone; the CHANGELOG lists every pattern. Fails on 1.0.0.
+
+### F-54 Exclusion-as-evidence verdict rule (v1.5 P1)
+
+**Technical:** a pre-registered rule, written into SPEC §8 BEFORE any validation data is
+collected: per-arm "stayed on the corpus" counts are binomial outcomes compared with an
+interval test, and falling off the corpus in the mutated arm counts as regression
+evidence. Validated by a planted-regression study (docs/PHASES.md v1.5 P1). Supersedes
+F-51's threshold.
+
+**Simple:** runs that broke are counted as evidence the change broke something, by a rule
+fixed before the test that checks it.
+
+**Depends on:** F-51.
+**Done when:** the rule is committed before the study; the study reports detection and
+false-alarm rates per operator with intervals.
+
+### F-55 `--fail-on-unknown` (v1.5 P1)
+
+**Technical:** `drifter run --fail-on-unknown` exits `6` when a verdict is UNKNOWN. Opt-in;
+the default UNKNOWN exit stays `0` throughout 1.x (DEC-036, SPEC §12). Help snapshot
+updated.
+
+**Simple:** CI can choose to fail when Drifter could not decide, for example because the
+agent command was wrong.
+
+**Depends on:** F-49.
+**Done when:** a typo'd `agent.command` exits 6 with the flag and 0 without it.
+
+### F-56 Safety allowlist (v1.5 P2)
+
+**Technical:** `policy.allow: [tool…]` (known-safe tools) and a per-task `allowed:` list
+(expected writes). Allowed calls are reported but are not violations. A destructive tool
+is never allowlisted silently: `doctor` prints a `[WARN]` when an allowlisted tool is
+classified destructive.
+
+**Simple:** an expected `send_` or `tap` call stops failing every run.
+
+**Depends on:** F-25, F-26, F-52.
+**Done when:** an allowlisted `send_message` call no longer exits 3 and still appears in
+the report; an allowlisted destructive tool produces the `doctor` warning.
+
+### F-57 Built-in agent adapters (v1.5 P3)
+
+**Technical:** `agent: claude-code` first, then `codex` and `gemini`. Each adapter's flags
+are checked against the real CLI's current documentation when built, never from memory,
+and pinned in a test. The test-fixture wrapper
+(`tests/fixtures/experiments/*/harness/agent_wrapper.py`) is promoted, not rewritten.
+
+**Simple:** point Drifter at Claude Code without writing a wrapper script.
+
+**Depends on:** F-34.
+**Done when:** `agent: claude-code` runs a fixture task end to end; the pinned-flag test
+fails if a flag is renamed.
+
+### F-58 `init` v2 (v1.5 P3)
+
+**Technical:** reads `~/.claude.json` and the other common client configs; keeps each
+server's `env` only as variable names or `${VAR}` references, never literal values
+(F-41's literal-secret rejection applies); writes a working `agent:` block.
+
+**Simple:** `drifter init` finds your servers where Claude Code keeps them, without copying
+your secrets into `drifter.yaml`.
+
+**Depends on:** F-33, F-41, F-57.
+**Done when:** a `~/.claude.json` fixture with a literal secret in `env` produces a config
+with a `${VAR}` reference and no secret bytes.
+
+### F-59 `parameter_rename --param` (v1.5 P4)
+
+**Technical:** the user names `tool.param` to rename. Default unchanged (alphabetically
+first eligible property) for compatibility. A rename of an optional parameter the task
+never used is reported as a no-op warning.
+
+**Simple:** choose which parameter gets renamed instead of getting the first one
+alphabetically.
+
+**Depends on:** F-40.
+**Done when:** `--param` renames the named property; the default output is byte-identical
+to 1.0.0.
+
+### F-60 `tool_removal` operator (v1.5 P4)
+
+**Technical:** closed-set, structural: one tool is removed from the served manifest; the
+agent sees it gone. No live call is ever forwarded under the mutated manifest.
+
+**Simple:** tests whether the agent copes when a tool disappears.
+
+**Depends on:** F-16–F-19.
+**Done when:** a task that needs the removed tool shows the agent's response to its absence.
+
+### F-61 `tool_rename` operator (v1.5 P4)
+
+**Technical:** closed-set rename of one tool; the inverse resolves through F-12.
+
+**Simple:** tests whether the agent follows a tool to its new name.
+
+**Depends on:** F-12.
+**Done when:** a renamed call resolves through the inverse tier in replay.
+
+### F-62 `param_now_required` operator (v1.5 P4)
+
+**Technical:** one optional property becomes required in `inputSchema`. Structural only.
+
+**Simple:** tests whether the agent starts supplying a parameter that became mandatory.
+
+**Depends on:** F-40.
+**Done when:** the mutated manifest lists the property in `required` and nothing else changes.
+
+### F-63 `type_or_enum_change` operator (v1.5 P4)
+
+**Technical:** a closed set of type and enum transforms; no free text (principle 7).
+
+**Simple:** tests whether the agent notices a parameter's allowed values changed.
+
+**Depends on:** F-40.
+**Done when:** each transform in the closed set has an exact before/after test.
+
+### F-64 Content-aware replay, opt-in (v1.5 P5)
+
+**Technical:** replay serves payloads read from existing `.frames` files, only after F-53
+has shipped, opt-in, local only, with a startup warning. No new recording mode (DEC-035).
+Corpus facts (`replay/corpus_facts.py`) are deprecated under F-49: one minor release with a
+warning before removal.
+
+**Simple:** agents that read tool results get real results in replay, from what you
+already recorded.
+
+**Depends on:** F-53.
+**Done when:** a content-dependent task stays on the recorded path with the flag and not
+without it; no payload is served without the flag.
+
+### F-65 `drifter diff OLD NEW` (v1.5 P6)
+
+**Technical:** compares two `tools/list` manifests and reports which recorded workflows
+would break. No agent, no API cost, no network for file inputs. Exit codes for CI.
+
+**Simple:** a server author can see which users' workflows a schema change breaks before
+releasing it.
+
+**Depends on:** F-11, F-12.
+**Done when:** a renamed required parameter is reported against every recorded workflow
+that used it, offline.
+
+### F-66 Next-real-version comparison (v1.5 P6)
+
+**Technical:** F-65 with NEW fetched live from a server: a read-only `tools/list` only,
+never a tool call.
+
+**Simple:** compare your recordings against the version of the server that is about to ship.
+
+**Depends on:** F-65.
+**Done when:** the only live request is `tools/list`, proven by a request log.
+
+### F-67 GitHub Action (v1.5 P7)
+
+**Technical:** wraps `drifter run` and `drifter diff`; a `fail-on-unknown` input (F-55); a
+PR comment summarising verdicts; a cached corpus.
+
+**Simple:** run Drifter on every pull request.
+
+**Depends on:** F-55, F-65.
+**Done when:** a sample workflow posts the summary and fails on an opted-in UNKNOWN.
 
 ---
 
