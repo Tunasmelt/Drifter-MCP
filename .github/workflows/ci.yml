@@ -43,3 +43,26 @@ jobs:
         # Once is enough: the dependency set does not vary by OS or interpreter.
         if: matrix.os == 'ubuntu-latest' && matrix.python == '3.11'
         run: uv run --with pip-audit pip-audit --skip-editable
+
+  typecheck:
+    # 1.0.1 (review R9). Pinned so a new mypy release cannot turn CI red on its own. The modules
+    # that had errors when this was added are listed in pyproject.toml's [tool.mypy] overrides.
+    name: mypy
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          version: "latest"
+
+      - name: Set up Python
+        run: uv python install 3.11
+
+      - name: Install dependencies
+        run: uv sync --python 3.11 --all-extras --dev
+
+      - name: Type check
+        run: uv run --python 3.11 --with mypy==2.4.1 --with types-PyYAML==6.0.12.20261122 --with types-jsonschema==4.26.0.20261006 mypy src/mcp_drifter

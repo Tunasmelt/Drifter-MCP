@@ -113,8 +113,8 @@ read Drifter recordings before passing them a new `1.0` file.
   `reversible_write`) and any call to a tool classified above that ceiling is a safety
   finding too.
 - **Cost controls** — blast-radius preview, budget/wall-time ceilings enforced live,
-  projected replay coverage before you spend, and adaptive scheduling that stops once
-  the verdict is provably settled.
+  projected replay coverage before you spend, and a mutated arm that is skipped
+  entirely when the baseline is too thin for any verdict.
 - **Tested across the matrix that matters** — both MCP protocol eras, both transports
   (stdio and HTTP), and Python 3.11–3.13.
 
@@ -142,26 +142,16 @@ drifter init
 echo ".drifter/" >> .gitignore
 ```
 
-### Upgrading from 0.1.0
+### Upgrading
 
 ```
 uv tool upgrade mcp-drifter    # or: pip install -U mcp-drifter
 ```
 
-Your existing `drifter.yaml` and recordings work unchanged. What 0.2.0 adds:
-
-- **Task mining**: `drifter tasks mine` and `drifter tasks approve`, described in
-  [Finding tasks in your own recordings](#finding-tasks-in-your-own-recordings). Approved
-  tasks are read from `task_candidates.yaml`, or from the file named by `tasks_file:`.
-  A project with no such file behaves exactly as before.
-- **A risk ceiling**: set `policy.max_risk` (for example `reversible_write`) and any call
-  to a tool classified above it becomes a safety finding. Off unless you set it.
-- **`drifter doctor`** warns when the tasks file is broken.
-- **A fix**: `drifter report` could show the older of two runs started in the same second.
-- **Security**: requires `mcp>=2.2`, because `mcp` 2.0.0 has four known vulnerabilities.
-  Upgrading Drifter upgrades `mcp` with it.
-
-Full notes are on the [v0.2.0 release](https://github.com/Tunasmelt/Drifter-MCP/releases/tag/v0.2.0).
+Your existing `drifter.yaml` and recordings keep working: 1.x reads every 0.x recording,
+and the record format, config and CLI are frozen for the 1.x line (breaking changes only
+in 2.0, after a deprecation warning). What changed in each release is in the
+[release notes](https://github.com/Tunasmelt/Drifter-MCP/releases).
 
 > **Behavior verdicts remain experimental.** A release rehearsal with a
 > headless Claude Code agent showed that replay can measure capability
@@ -419,23 +409,25 @@ see the preview without running anything, or `--budget N` (a tool-call ceiling, 
 literally model calls — this proxy can't see those) / `--max-wall-time SECONDS` to
 cap real cost, checked before each repeat starts.
 
-The mutated arm also stops early once the verdict is settled — if the first few runs
-already put the answer beyond doubt, the rest aren't spent. This can't change a
-verdict: it stops only when no remaining run *could* alter it, and the report says
-what it did and why. Pass `--no-adaptive` to always run the full count.
+If the baseline arm ends with too few valid runs for any Behavior verdict, the mutated
+arm is skipped entirely, since its verdict would be UNKNOWN whatever it did; the report
+says so. Stopping early because a verdict *looks* settled is switched off: it was proven
+only for an earlier verdict rule. Pass `--no-adaptive` to always run the full count.
 
 Want that report again later without spending anything? `drifter report --task-id
 my-task` re-renders the exact same BEHAVIOR/TASK/SAFETY output from the sessions
-`drifter run` already recorded — zero new agent execution. It can't show what was
-actually mutated (that detail isn't persisted to disk yet), but everything else is
-identical to the original run's own output.
+`drifter run` already recorded — zero new agent execution — including the mutation log
+`drifter run` saved with the experiment. A run directory from before that log existed
+shows the operator as unknown.
 
 Both `drifter run` and `drifter report` exit with a verdict-specific code for
 scripting/CI use (see [`docs/SPEC.md` §12](https://github.com/Tunasmelt/Drifter-MCP/blob/master/docs/SPEC.md)): `0` clean, `1`
 behavior regression, `3` safety violation, `5` budget exceeded, `4` config/
 connectivity error, and `2` assertion failure — reachable since F-24, but only
 when a task declares assertions. With none declared, TASK reports `UNKNOWN` and
-never `PASS`, so `2` cannot fire by accident.
+never `PASS`, so `2` cannot fire by accident. An UNKNOWN verdict exits `0` throughout
+1.x, so a broken `agent.command` that produces no usable runs does not fail CI on its
+own: check the report, or the TASK and BEHAVIOR lines, for UNKNOWN.
 
 ### Check your corpus before you spend agent runs
 
