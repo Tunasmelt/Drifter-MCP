@@ -252,6 +252,15 @@ class TokenStore:
             scope=tokens.get("scope"),
         )
 
+    async def summary_async(self) -> StoredSummary:
+        """`summary()` off the calling thread: a keyring read can block on an unlock prompt nobody answers, and only
+        a call the caller can abandon lets it keep a deadline (`run_in_daemon_thread`)."""
+        return await self._run(self.summary)
+
+    async def delete_async(self) -> bool:
+        """`delete()` off the calling thread, for the same reason as `summary_async`."""
+        return await self._run(self.delete)
+
     def delete(self) -> bool:
         """Forget this server's login everywhere it could be. True if there was one."""
         removed = _keyring_delete(self.key)

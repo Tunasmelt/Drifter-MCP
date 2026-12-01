@@ -27,6 +27,30 @@ from mcp_drifter.auth.storage import StorageError, TokenStore, canonical_server_
 from mcp_drifter.cli.config import ConfigError, DrifterConfig, ServerConfig, load_config
 
 EXIT_CANCELLED = 130  # 128 + SIGINT, the shell convention for "ended by Ctrl+C"
+# How long `auth status` and `auth logout` wait for the OS keyring. A user-facing deadline, like the login timeout,
+# not a tuned value: long enough to answer an unlock prompt, short enough that a prompt nobody will answer (a locked
+# Secret Service, a headless session) does not hang the command (CLAUDE.md: the shutdown-hang pattern).
+KEYRING_WAIT_S = 30.0
+
+
+class _KeyringTimeout(Exception):
+    pass
+
+
+def _with_keyring_deadline(call):
+    """Runs `call` (an async storage call) under `KEYRING_WAIT_S`. The storage call runs in a daemon thread, so
+    abandoning it at the deadline frees the command and cannot keep the process alive."""
+
+    async def bounded():
+        with anyio.fail_after(KEYRING_WAIT_S):
+            return await call()
+
+    try:
+        return anyio.run(bounded)
+    except TimeoutError:
+        raise _KeyringTimeout(
+            f"the OS keyring did not answer within {KEYRING_WAIT_S:g} s; it may be waiting for an unlock prompt"
+        ) from None
 
 
 def _emit(line: str = "") -> None:
@@ -145,9 +169,10 @@ def run_auth_status(config_path: Path, server_name: str | None) -> int:
         else:
             _emit(f"  auth        : {auth_type}")
         if auth_type == "oauth":
+            store = _store_for(server, config_path)
             try:
-                summary = _store_for(server, config_path).summary()
-            except StorageError as exc:
+                summary = _with_keyring_deadline(store.summary_async)
+            except (StorageError, _KeyringTimeout) as exc:
                 _emit(f"  logged in   : unknown ({exc})")
                 exit_code = 4
                 continue
@@ -169,8 +194,11 @@ def run_auth_logout(config_path: Path, server_name: str) -> None:
     server = _find(config, server_name)
     if server.url is None:
         raise ConfigError(f"server {server_name!r} runs a local command; there is no stored login for it")
+    store = _store_for(server, config_path)
     try:
-        removed = _store_for(server, config_path).delete()
+        removed = _with_keyring_deadline(store.delete_async)
+    except _KeyringTimeout as exc:
+        raise ConfigError(f"{exc}; nothing was removed. Unlock the keyring and run logout again") from None
     except StorageError as exc:
         raise ConfigError(str(exc)) from None
     if removed:
