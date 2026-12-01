@@ -449,7 +449,7 @@ gate exists because `natural_variation`/`baseline_spread` are statistical estima
 meaningless at n=1, whereas an assertion is a deterministic check on one real
 trajectory. Run counts are always reported so a reader can weigh the evidence.
 
-*Planned for 1.0.1 (F-51, not built): `never_calls` on every run.* As of 1.0.0, `never_calls`
+*Built in 1.0.1 (F-51): `never_calls` on every run.* In 1.0.0, `never_calls`
 reads valid runs only, so a forbidden call in a run excluded for low fidelity is never seen
 (review R1, §15 limitation 25). From 1.0.1, `never_calls` is evaluated on every run of the
 mutated arm, excluded runs included: a forbidden call is an observed fact whatever the run's
@@ -536,7 +536,7 @@ irreversible_write    → excluded from live runs by default
 destructive            → never mutated, never invoked, excluded always
 ```
 
-*Planned for 1.0.1 (F-52, not built): conflicting tiers.* As of 1.0.0 the cascade above
+*Built in 1.0.1 (F-52): conflicting tiers.* In 1.0.0 the cascade above
 stops at the first confident tier, so `readOnlyHint: true` on a tool named `delete_repo`
 classifies it read-only, and `fixture capture` would call it live (review R4a). From
 1.0.1, when the annotation tier and the name heuristic both produce a level and disagree,
@@ -545,6 +545,7 @@ the MORE dangerous level wins (the order of the taxonomy above), and
 There is no new source value such as `conflict`: `ClassificationSource` is a `Literal`
 inside the record schema frozen at "1.0" (F-48), and a 1.0.0 reader would reject a value
 it does not know. The conflict itself is reported by `doctor` as a `[WARN]`, not stored.
+An annotation that is equally or more cautious than the name still wins, as before.
 User policy override still wins over both.
 
 **Mutation-as-injection defense.** Generated mutation text is rejected if it matches
@@ -1636,11 +1637,13 @@ when*.
     and Behavior reports NO_REGRESSION. **Safety is not affected:** `policy/safety.py` has no
     fidelity gate (§8), so a destructive call in an excluded run is still a violation.
     **Task is affected:** assertions read valid runs only (§8), so a `never_calls` breach in
-    an excluded run is never seen. Status: 1.0.1 stopgap planned (F-51: a large
-    mutated-minus-baseline exclusion rate turns NO_REGRESSION into INCONCLUSIVE, and
-    `never_calls` reads every run); proper fix planned for v1.5 P1 (F-54: exclusion counted
-    as regression evidence under a rule pre-registered before its validation study). Not
-    built. Evidence: `docs/reviews/2026-11-30-marionette-review.md`.
+    an excluded run is never seen. Status: **stopgap shipped in 1.0.1 (F-51):** when the
+    mutated arm's share of fidelity exclusions exceeds the baseline's by
+    `calibration.exclusion_delta_max` (0.20, a guess) or more, NO_REGRESSION becomes
+    INCONCLUSIVE naming the counts, and `never_calls` reads every mutated run. Below that
+    threshold the original weakness remains. Proper fix planned for v1.5 P1 (F-54:
+    exclusion counted as regression evidence under a rule pre-registered before its
+    validation study). Evidence: `docs/reviews/2026-11-30-marionette-review.md`.
 
 26. **Recorder response pairing ignores direction (review R3).** `SessionRecorder.observe`
     receives the message direction and never uses it: pending requests are keyed by
@@ -1648,11 +1651,15 @@ when*.
     agent and by the server, so a server-initiated request (`ping`, `sampling/createMessage`)
     whose id equals a pending agent `tools/call` lets the AGENT's reply to it complete the
     agent's own `tools/call`: the wrong result is stored and the real one is dropped. Status:
-    planned fix in 1.0.1 (F-50: pending requests keyed by direction and id). Not built.
+    **fixed in 1.0.1 (F-50):** pending requests are keyed by direction and id. Recordings
+    made by 1.0.0 or earlier are not rewritten; a collision there stays as recorded.
 
 27. **Redaction misses key-named and common-format secrets (review R6).** `record/redact.py`
     recognizes JWTs, `sk-` keys, `Bearer` values and 20+ character high-entropy strings. It
     does not look at key names, so `{"password": "hunter2"}` is written as-is, and AWS access
     key ids, GitHub and Slack tokens, Google API keys and long hex tokens can pass. `.frames`
-    mirrors go through the same function. Status: planned fix in 1.0.1 (F-53: key-name
-    redaction plus those formats, in JSONL and `.frames`). Not built.
+    mirrors go through the same function. Status: **fixed in 1.0.1 (F-53)** for key-named
+    values and the vendor-prefixed formats, in JSONL and `.frames`. Still not caught: a
+    bare hex or other unprefixed secret that is not under a secret key name and does not
+    trip the entropy rule (a bare-hex rule was tried and dropped, docs/CHANGELOG.md).
+    Recordings made by 1.0.0 or earlier are not rewritten.

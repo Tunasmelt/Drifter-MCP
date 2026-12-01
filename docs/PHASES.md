@@ -1844,13 +1844,13 @@ does not wait for a feature release.
 
 #### Tasks
 
-- [ ] **P1 — red tests first.** One per F-50, F-51, F-52 and F-53, each committed and seen
+- [x] **P1 — red tests first.** One per F-50, F-51, F-52 and F-53, each committed and seen
       failing on `master` before any fix.
-- [ ] **P2 — F-50, then F-53.** Direction-aware pairing; key-name and known-format
+- [x] **P2 — F-50, then F-53.** Direction-aware pairing; key-name and known-format
       redaction in JSONL and `.frames`.
-- [ ] **P3 — F-52, then F-51.** Conservative classification; the exclusion-asymmetry
+- [x] **P3 — F-52, then F-51.** Conservative classification; the exclusion-asymmetry
       guard and `never_calls` on every run.
-- [ ] **P4 — review-R9 maintenance.** Pin `mcp>=2.2,<3` in `pyproject.toml` with a comment
+- [x] **P4 — review-R9 maintenance.** Pin `mcp>=2.2,<3` in `pyproject.toml` with a comment
       naming the four private SDK methods `auth/` overrides (`_perform_authorization`,
       `_perform_authorization_code_grant`, `_handle_token_response`,
       `_handle_refresh_response`). Add a mypy CI step over `src/` at the strictness the

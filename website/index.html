@@ -267,6 +267,17 @@ drifter report --task-id my-task</pre></div>
 <a class="btn" href="https://github.com/Tunasmelt/Drifter-MCP/releases" style="font-size:14px">All releases on GitHub →</a></div>
 <div style="display:flex;flex-direction:column;gap:20px">
 <article style="display:flex;flex-wrap:wrap;gap:24px">
+<div style="flex:0 0 180px;display:flex;flex-direction:column;gap:8px"><h3 class="mono" style="margin:0;font-size:22px">v1.0.1</h3><span class="muted" style="font-size:14px">Not yet released</span></div>
+<div class="panel" style="flex:1 1 520px;min-width:0;padding:28px;display:flex;flex-direction:column;gap:16px">
+<ul class="list">
+<li><b>Fixed: false NO_REGRESSION.</b> When a mutation pushes noticeably more runs off the recorded path than the baseline loses, Behavior reports INCONCLUSIVE instead of scoring only the survivors. A forbidden <code>never_calls</code> tool now counts in every run.</li>
+<li><b>Fixed: response pairing.</b> A server request that reuses a pending agent request id no longer replaces that call's recorded result.</li>
+<li><b>Security: redaction.</b> Values under secret key names such as <code>password</code> or <code>api_key</code>, and AWS, GitHub, Slack and Google key formats, are redacted in recordings and raw frames.</li>
+<li><b>Security: classification.</b> A tool whose name says destructive is treated as destructive even if its annotation claims read-only; <code>doctor</code> warns about the conflict.</li>
+</ul>
+</div>
+</article>
+<article style="display:flex;flex-wrap:wrap;gap:24px">
 <div style="flex:0 0 180px;display:flex;flex-direction:column;gap:8px"><h3 class="mono" style="margin:0;font-size:22px">v1.0.0</h3><time class="muted" datetime="2026-11-29" style="font-size:14px">Nov 29, 2026</time></div>
 <div class="panel" style="flex:1 1 520px;min-width:0;padding:28px;display:flex;flex-direction:column;gap:16px">
 <ul class="list">

@@ -1,6 +1,6 @@
 [project]
 name = "mcp-drifter"
-version = "1.0.0"
+version = "1.0.1"
 description = "Records MCP tool-use trajectories; experimental structural mutation and offline replay of tool interfaces."
 readme = "README.md"
 license = "MIT"
