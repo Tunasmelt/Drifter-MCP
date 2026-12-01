@@ -6,6 +6,16 @@ not just a diff.
 
 ---
 
+## Fix: a keyring that never answers no longer hangs `auth status`, `logout` or `doctor`
+
+Closes the item the 0.3.0 audit recorded as found and not fixed. `TokenStore.summary()` and `.delete()` read the
+OS keyring on the calling thread, so an unlock prompt nobody answers hung those three commands with no deadline (the
+CLAUDE.md shutdown-hang pattern; the async token paths were already bounded). `summary_async` / `delete_async` run
+in the existing daemon-thread helper. `auth status` and `auth logout` wait `KEYRING_WAIT_S` (30 s, a user-facing
+deadline like the login timeout) and then report "the OS keyring did not answer" with exit 4; logout says nothing was
+removed. `doctor`'s login check uses doctor's own timeout and becomes a failed check. Red tests first, in real
+processes against a keyring that blocks forever, and timed; removing either deadline makes all three fail again.
+
 ## v1.5 P1 (part 1): F-55 `--fail-on-unknown`; F-54 pre-registration proposed
 
 - **F-55 built** (ships in 1.1.0). `drifter run --fail-on-unknown`: a run that would exit `0`
