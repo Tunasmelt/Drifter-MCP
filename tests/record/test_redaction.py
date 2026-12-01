@@ -94,7 +94,7 @@ def test_key_named_secrets_and_token_formats_never_reach_the_jsonl_or_the_frames
         "AKIAIOSFODNN7EXAMPLE": {"note": "AKIAIOSFODNN7EXAMPLE"},
         "ghp_a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8": {"note": "ghp_a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8"},
         "xoxb-123-456-abc": {"note": "xoxb-123-456-abc"},
-        "0123456789abcdef0123456789abcdef01234567": {"note": "0123456789abcdef0123456789abcdef01234567"},
+        "0123456789abcdef0123456789abcdef01234567": {"session_token": "0123456789abcdef0123456789abcdef01234567"},
     }
     recorder = SessionRecorder(session_dir=tmp_path / "runs", raw_dir=tmp_path / "raw", server_name="fake")
     for i, arguments in enumerate(secrets.values(), start=1):

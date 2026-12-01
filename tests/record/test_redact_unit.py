@@ -251,7 +251,7 @@ def test_values_under_secret_key_names_are_redacted_whatever_they_look_like():
 
 
 def test_known_token_formats_are_redacted_inside_text():
-    for secret in ("AKIAIOSFODNN7EXAMPLE", GITHUB_CLASSIC, GITHUB_FINE, "xoxb-123-456-abc", GOOGLE, HEX40):
+    for secret in ("AKIAIOSFODNN7EXAMPLE", GITHUB_CLASSIC, GITHUB_FINE, "xoxb-123-456-abc", GOOGLE):
         assert redact_string(f"key {secret} end") == f"key {_redaction_marker(secret)} end", secret
 
 
@@ -262,6 +262,14 @@ def test_look_alikes_are_left_alone():
     assert redact_string(uuid) == uuid
     assert redact_string("the token expired") == "the token expired"
     assert redact_secrets({"token_count": 3}) == {"token_count": 3}  # not a string: left alone
+
+
+def test_a_bare_hex_run_is_left_alone_but_a_hex_secret_under_a_secret_key_is_not():
+    """1.0.1 decision (docs/CHANGELOG.md): no bare-hex rule. A 40-hex string is a git commit id as often as a
+    token, and a marker in a recorded argument makes `fixture capture` refuse the call. Under a secret key name it
+    is redacted like any other value."""
+    assert redact_string(f"commit {HEX40}") == f"commit {HEX40}"
+    assert redact_secrets({"api_key": HEX40}) == {"api_key": _redaction_marker(HEX40)}
 
 
 def test_a_value_that_is_already_a_marker_is_not_redacted_twice():

@@ -82,10 +82,10 @@ _AWS_ACCESS_KEY_RE = re.compile(r"\b(?:AKIA|ASIA)[A-Z0-9]{16}\b")
 _GITHUB_TOKEN_RE = re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,})")
 _SLACK_TOKEN_RE = re.compile(r"\bxox[abprs]-[A-Za-z0-9-]+")
 _GOOGLE_API_KEY_RE = re.compile(r"\bAIza[0-9A-Za-z_-]{35}")
-# 32+ hex characters: API keys, session secrets and signing keys in hex. Also catches content hashes and git
-# commit ids, which is the accepted cost: they are redacted consistently (same marker every time), so replay
-# matching and data-flow references keep working.
-_HEX_TOKEN_RE = re.compile(r"(?<![0-9A-Fa-f])[0-9A-Fa-f]{32,}(?![0-9A-Fa-f])")
+# Deliberately NO bare-hex rule (a 1.0.1 decision, docs/CHANGELOG.md): a run of 32+ hex characters is as often an
+# identifier as a secret (git commit ids, sha256 digests, 32-hex resource and session ids), and a marker in a
+# recorded argument makes `fixture capture` refuse that call. A hex secret is still redacted under a secret key
+# name (below) or when it carries a vendor prefix (above).
 
 _KNOWN_SECRET_PATTERNS = (
     _AWS_ACCESS_KEY_RE,
@@ -95,7 +95,6 @@ _KNOWN_SECRET_PATTERNS = (
     _JWT_RE,
     _OPENAI_KEY_RE,
     _BEARER_RE,
-    _HEX_TOKEN_RE,
 )
 
 # F-53 (1.0.1): a value stored under one of these key names is a secret whatever it looks like (`"password":
