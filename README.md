@@ -427,7 +427,9 @@ connectivity error, and `2` assertion failure — reachable since F-24, but only
 when a task declares assertions. With none declared, TASK reports `UNKNOWN` and
 never `PASS`, so `2` cannot fire by accident. An UNKNOWN verdict exits `0` throughout
 1.x, so a broken `agent.command` that produces no usable runs does not fail CI on its
-own: check the report, or the TASK and BEHAVIOR lines, for UNKNOWN.
+own: check the report, or the TASK and BEHAVIOR lines, for UNKNOWN. From 1.1.0, `drifter run
+--fail-on-unknown` makes that case exit `6` instead (opt-in; a task with no assertions is
+always UNKNOWN on Task).
 
 ### Check your corpus before you spend agent runs
 

@@ -138,9 +138,14 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     run_parser.add_argument(
         "--no-adaptive", dest="adaptive", action="store_false",
-        help="Always run the full --repeats count on the mutated arm instead of stopping "
-             "once the verdict is provably settled (F-27). Verdicts are identical either way; "
-             "this only spends more real agent runs.",
+        help="Always run the mutated arm, even when the baseline has too few valid runs for "
+             "any Behavior verdict (F-27). Verdicts are identical either way; this only spends "
+             "more real agent runs.",
+    )
+    run_parser.add_argument(
+        "--fail-on-unknown", dest="fail_on_unknown", action="store_true",
+        help="Exit 6 instead of 0 when Behavior or the mutated arm's Task is UNKNOWN "
+             "(F-55). A task with no assertions is always UNKNOWN on Task.",
     )
     run_parser.add_argument(
         "--dry-run", dest="dry_run", action="store_true",
@@ -341,7 +346,9 @@ def main() -> None:
             raise SystemExit(4) from None
         # `result` is None for --dry-run or a declined confirmation — no
         # comparison ran, so there's no verdict to report; exit clean (0).
-        raise SystemExit(compute_exit_code(result) if result is not None else 0)  # docs/SPEC.md §12: 0/1/3/5
+        raise SystemExit(  # docs/SPEC.md §12: 0/1/2/3/5, and 6 with --fail-on-unknown
+            compute_exit_code(result, fail_on_unknown=args.fail_on_unknown) if result is not None else 0
+        )
     elif args.command == "replay-serve":
         from mcp_drifter.cli.replay_serve import run_replay_serve
 

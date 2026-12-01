@@ -688,7 +688,7 @@ release first. Every command and command group supports `-h` and `--help`.
 | `score` | `--config`, `--runs-dir` |
 | `coverage` | `--config`, `--runs-dir`, `--server`, `--curve`, `--samples-per-size`, `--seed` |
 | `report` | `--config`, `--runs-dir`, `--task-id`, `--experiment` |
-| `run` | `--config`, `--fixture`, `--server`, `--task-id`, `--prompt`, `--operator`, `--runs-dir`, `--seed`, `--replay-discovered-values`, `--response-fixture`, `--force` (deprecated), `--repeats`, `--timeout`, `--yes` / `-y`, `--no-adaptive`, `--dry-run`, `--budget`, `--max-wall-time`; `--fail-on-unknown` **[v1.5 P1, F-55, not built]** |
+| `run` | `--config`, `--fixture`, `--server`, `--task-id`, `--prompt`, `--operator`, `--runs-dir`, `--seed`, `--replay-discovered-values`, `--response-fixture`, `--force` (deprecated), `--repeats`, `--timeout`, `--yes` / `-y`, `--no-adaptive`, `--dry-run`, `--budget`, `--max-wall-time`, `--fail-on-unknown` (v1.5 P1, F-55; first released in 1.1.0) |
 | `fixture capture` | `--config`, `--server`, `--fixture`, `--allow-tool`, `--timeout`, `--output`, `--force` |
 | `fixture check` | `--config`, `--server`, `--fixture`, `--allow-tool`, `--timeout`, `--responses` |
 | `auth login` | `server`, `--config`, `--no-browser`, `--dynamic-registration`, `--timeout` |
@@ -706,10 +706,12 @@ retain their overwrite behavior.
 assertion failure, `3` Safety violation, `4` config or connectivity error,
 and `5` budget exceeded. An UNKNOWN verdict exits `0` in every 1.x release (DEC-036).
 
-*Planned, not built (v1.5 P1, F-55):* `run --fail-on-unknown`, which makes an UNKNOWN
-verdict exit `6`. Opt-in only: the default UNKNOWN exit is public API under the contract
-above and stays `0` until 2.0. The flag and exit `6` are additions, so they need no
-deprecation period; they are not part of the contract until they ship. `run` reads the budget tracker and `report` reconstructs
+`run --fail-on-unknown` (v1.5 P1, F-55; built, first released in 1.1.0): a run that would
+exit `0` exits `6` when Behavior or the mutated arm's Task is UNKNOWN. Every other code
+keeps precedence over it. Opt-in only: the default UNKNOWN exit is public API under the
+contract above and stays `0` until 2.0. A task with no assertions is always UNKNOWN on
+Task, so with the flag it exits `6`. The flag and exit `6` are additions and need no
+deprecation period. `run` reads the budget tracker and `report` reconstructs
 that status from the recorded exclusions.
 
 Argument parsing errors exit `2`. `fixture capture` and `fixture check` apply

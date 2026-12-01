@@ -1929,7 +1929,7 @@ F-62, which are P4: run those cells on scripted sessions now, or after P4?
 - [ ] Planted-regression study: scripted agents with known regressions (calls the wrong
       tool after a rename, keeps calling a removed tool, skips a newly required
       parameter). Report detection rate and false-alarm rate per operator, with intervals.
-- [ ] `--fail-on-unknown`, exit `6`, opt-in (DEC-036).
+- [x] `--fail-on-unknown`, exit `6`, opt-in (DEC-036). Built test-first; help snapshot updated.
 - Exit test: the study's results are committed with the rule's commit preceding them.
 - Kill: if detection is below 50% on any operator with at least 20 runs per arm, that
   operator's Behavior verdict is labelled experimental in the report.
