@@ -52,6 +52,7 @@ from mcp_drifter.cli.config import (
 )
 from mcp_drifter.cli.report_format import (
     BEHAVIOR_PATH_FILE,
+    BEHAVIOR_RULE_FILE,
     RunResult,
     budget_exceeded_from_excluded_runs,
     render_run_result,
@@ -60,7 +61,7 @@ from mcp_drifter.cli.experiment import assertions_from_settings, load_experiment
 from mcp_drifter.cli.stats import resolve_runs_dir
 from mcp_drifter.evaluate.assertions import TaskAssertions, evaluate_task
 from mcp_drifter.evaluate.baseline import aggregate_baseline_runs
-from mcp_drifter.evaluate.effect_size import compute_behavior_effect_size
+from mcp_drifter.evaluate.effect_size import BehaviorRule, compute_behavior_effect_size
 from mcp_drifter.mutate.audit import read_mutation_audit
 from mcp_drifter.mutate.description_update import MutationLogEntry
 from mcp_drifter.policy.safety import evaluate_safety_across_arms
@@ -141,9 +142,26 @@ def build_report_result(
     if behavior_path.exists():
         stored = json.loads(behavior_path.read_text(encoding="utf-8"))
         path_of_interest, path_source = tuple(stored["path"]), stored.get("source")
+    # F-54: rebuild with the rule the experiment was scored with; one made before F-54 has no record and was
+    # scored with "r4" (R4 plus the F-51 guard), so it rebuilds byte for byte.
+    rule_path = session_dir / BEHAVIOR_RULE_FILE
+    # Only a MISSING record means legacy: a record that is there but unreadable must not quietly rescore with "r4".
+    recorded: object = "r4"
+    if rule_path.exists():
+        try:
+            stored = json.loads(rule_path.read_text(encoding="utf-8"))
+        except (ValueError, OSError) as exc:
+            raise ConfigError(f"{rule_path} is not a readable Behavior rule record ({type(exc).__name__})") from None
+        recorded = stored.get("rule") if isinstance(stored, dict) else None
+    if recorded == "r4":
+        rule: BehaviorRule = "r4"
+    elif recorded == "f54":
+        rule = "f54"
+    else:
+        raise ConfigError(f"{rule_path} names Behavior rule {recorded!r}, which this version of drifter does not know")
     effect = compute_behavior_effect_size(
         baseline_result, mutated_result, calibration=calibration,
-        path_of_interest=path_of_interest, path_source=path_source,
+        path_of_interest=path_of_interest, path_source=path_source, rule=rule,
     )
     safety = evaluate_safety_across_arms(
         session_dir, policy.destructive, policy.confirmation_required, policy.max_risk

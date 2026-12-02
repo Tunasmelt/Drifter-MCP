@@ -1880,8 +1880,9 @@ stays "v1.5". The previous v1.5 items moved, unchanged, to v1.6+ below.
 
 **P1 — verdicts you can trust (F-54, F-55)**
 
-**F-54 pre-registration, proposed 2026-12-01, APPROVED by the user 2026-12-02 as written.
-Nothing below is implemented, simulated or measured yet.** Like R4's, it needs the user's approval before code,
+**F-54 pre-registration, proposed 2026-12-01, APPROVED by the user 2026-12-02 as written,
+before any of it was implemented, simulated or measured (results are recorded in the ticked items
+below, not in this block).** Like R4's, it needs the user's approval before code,
 and its acceptance bars are committed as a test before the validation study runs. It changes
 one thing in R4's approved rule: what a run excluded for low replay fidelity counts as.
 
@@ -1935,6 +1936,16 @@ not Drifter.
 
 - [x] F-54 pre-registration approved by the user (2026-12-02, as written above).
 - [x] Write the F-54 rule into SPEC §8 and commit it BEFORE the validation study runs.
+- [x] F-54 implemented (`evaluate/effect_size.py` rule "f54"; `behavior_rule.json` written by
+      `drifter run`, read by `drifter report`). **Acceptance bars, first run against the
+      implemented code (seeded, 4,000 trials per cell,
+      `tests/evaluate/test_f54_verdict_rule_simulation.py`):** bar (1) MET in all 15 cells; bar (3)
+      MET (12-of-20 reads REGRESSION, shares 1.0 → 0.4). Bar (2) MET at p in {1.0, 0.95, 0.9} for
+      both e; **MISSED at p=0.8 (0.897 at e=0, 0.896 at e=0.1, against 0.90)**, recorded as strict
+      xfails, not tuned. Cause at 20,000 trials: the 10-session corpus picks path B as P about 2%
+      of the time and those trials detect nothing; given a path-A pick, detection is 0.910 / 0.916.
+      The same cause as R4's p=0.7 miss: P chosen from a small corpus, not the counting rule. For
+      comparison, the legacy rule (R4 plus F-51) detects the same 0.6 rise in 0–5% of trials.
 - [ ] Planted-regression study: scripted agents with known regressions (calls the wrong
       tool after a rename, keeps calling a removed tool, skips a newly required
       parameter). Report detection rate and false-alarm rate per operator, with intervals.

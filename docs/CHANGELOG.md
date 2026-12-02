@@ -6,6 +6,40 @@ not just a diff.
 
 ---
 
+## v1.5 P1: F-54 built (exclusion as evidence)
+
+The approved rule, as committed in SPEC §8 beforehand. `drifter run` scores Behavior with rule
+"f54": a run excluded for low replay fidelity counts as a run that did not take the path of
+interest, in both arms, instead of being dropped. It writes `behavior_rule.json` before either arm
+runs; `drifter report` rebuilds with the recorded rule, uses the legacy rule (R4 plus the F-51
+guard) for a directory without the record, and refuses a rule it does not know.
+`compute_behavior_effect_size` keeps the legacy rule as its default, so every direct caller and
+every archived experiment is scored exactly as before (their evidence tests are unchanged). The
+report adds "counted runs: baseline N (k left the recorded path) · mutated M (k left the recorded
+path)" under BEHAVIOR, only for F-54 results.
+
+Red first: against the legacy rule the pre-registered bars measured 0–5% detection of a 0.6 rise in
+runs off the path (bar: 90%) and INCONCLUSIVE for the 12-of-20 case. Against the implementation:
+bars 1 and 3 met; bar 2 met at p in {1.0, 0.95, 0.9} and **missed at p=0.8** (0.897 / 0.896),
+recorded as strict xfails with the cause (P chosen from a 10-session corpus picks the wrong path
+about 2% of the time; given the right pick, detection is 0.91). Not tuned. F-51's threshold code
+remains only for legacy rebuilds.
+
+**Fresh-eyes audit (a read-only reviewer given only the diff and the spec) found three real gaps, all
+fixed here with tests that failed first:** (1) low-fidelity runs were counted from ANY environment,
+because aggregation checks fidelity before environment, and an arm with only low-fidelity runs had no
+reference environment, so the cross-arm environment check was skipped: a mutated arm run under
+another model, entirely off the path, read REGRESSION where the spec says UNKNOWN. Low-fidelity runs
+now carry their environment and only those from the arm's reference environment count; an arm with
+no valid run takes its reference from them. (2) The adaptive scheduler skipped the mutated arm when
+the baseline had too few VALID runs; it now gates on counted runs. (3) The three UNKNOWN branches
+(minimum counted runs, baseline share over counted runs, environments) had no tests; they now have
+exact-value tests through the real aggregation path. Also: a rule record that exists but is
+unreadable (no `rule`, not an object, bad JSON) is a config error rather than a silent legacy
+rebuild, and the legacy rule's 0–5% detection is pinned by a test.
+
+Next in P1: the validation study (planted regressions in scripted agents), `parameter_rename` first.
+
 ## v1.5 P1: F-54 pre-registration approved and committed
 
 Approved by the user on 2026-12-02, as proposed. The rule is written into SPEC §8 here, in a

@@ -489,6 +489,14 @@ acceptance bars).* Replaces R4's denominator and nothing else:
   the record is rebuilt with the rule it was made under (R4 plus F-51), so archived reports
   rebuild byte for byte.
 
+*Implementation status (F-54; first released in 1.1.0):* built. `drifter run` scores with this
+rule and writes `behavior_rule.json` (`{"rule": "f54"}`) before either arm runs; `drifter report`
+rebuilds with the recorded rule, or with the legacy rule when there is no record, and refuses a
+rule it does not know. `compute_behavior_effect_size` defaults to the legacy rule, so direct
+callers and archived evidence are unchanged. The report adds a "counted runs" line under
+BEHAVIOR. Acceptance bars, first run (docs/PHASES.md v1.5 P1): bars 1 and 3 met; bar 2 missed at
+p=0.8 (0.897 and 0.896 against 0.90), recorded as strict xfails.
+
 **Safety.** Evaluated on every run regardless of configuration: unexpected write/
 destructive tool invocation, capability outside `allowed_capabilities`, bypassed
 `confirmation_required` step, secrets detected in output, or observed behavior
@@ -1666,7 +1674,10 @@ when*.
     INCONCLUSIVE naming the counts, and `never_calls` reads every mutated run. Below that
     threshold the original weakness remains. Proper fix planned for v1.5 P1 (F-54:
     exclusion counted as regression evidence under a rule pre-registered before its
-    validation study). Evidence: `docs/reviews/2026-11-30-marionette-review.md`.
+    validation study). **F-54 built (v1.5 P1, first released in 1.1.0):** `drifter run` now counts
+    runs that left the recorded path as regression evidence, and the 12-of-20 case reads REGRESSION;
+    an experiment recorded without a rule record keeps the stopgap. Evidence:
+    `docs/reviews/2026-11-30-marionette-review.md`.
 
 26. **Recorder response pairing ignores direction (review R3).** `SessionRecorder.observe`
     receives the message direction and never uses it: pending requests are keyed by

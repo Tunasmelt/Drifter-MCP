@@ -288,6 +288,11 @@ def test_report_reconstructs_the_same_verdict_a_real_drifter_run_produced(tmp_pa
     reconstructed = build_report_result("reconstruct_task", tmp_path / "runs")
 
     assert reconstructed.effect.verdict == live_result.effect.verdict
+    # F-54: the run scores with the F-54 rule, records it, and the rebuilt report uses the same rule.
+    rule_record = tmp_path / "runs" / "run" / "reconstruct_task" / "behavior_rule.json"
+    assert json.loads(rule_record.read_text(encoding="utf-8")) == {"rule": "f54"}
+    assert live_result.effect.rule == reconstructed.effect.rule == "f54"
+    assert reconstructed.effect == live_result.effect
     assert reconstructed.baseline.dominant_path == live_result.baseline.dominant_path
     assert reconstructed.mutated.dominant_path == live_result.mutated.dominant_path
     assert reconstructed.safety.verdict == live_result.safety.verdict
@@ -296,3 +301,74 @@ def test_report_reconstructs_the_same_verdict_a_real_drifter_run_produced(tmp_pa
 @pytest.fixture
 def anyio_backend():
     return "asyncio"
+
+
+# --- F-54 (v1.5 P1): the rule record, and what each rule makes of runs that left the recorded path ---------------
+
+
+def _write_off_path_session(dir_path: Path, session_id: str) -> Path:
+    """A run that left the recorded path: the first call hits, the next two miss (fidelity 1/3, below the floor)."""
+    path = _write_session(dir_path, session_id, ["get_a", "get_b"])
+    lines = path.read_text(encoding="utf-8").splitlines()[:2]  # SessionStart + ToolsList
+    for i, (tool, missed) in enumerate([("get_a", False), ("lookup_x", True), ("lookup_y", True)], start=2):
+        lines.append(
+            ToolCall(
+                session_id=session_id, seq=i, timestamp="2026-08-25T00:00:01Z", server="fake", tool_name=tool,
+                arguments={}, result_shape=None if missed else {"type": "object", "keys": []},
+                is_error=None if missed else False, duration_ms=1.0, fault=missed, raw_frame_offset=i * 100,
+            ).model_dump_json()
+        )
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
+def _twelve_of_twenty(tmp_path: Path) -> Path:
+    session_dir = tmp_path / "run" / "t"
+    for i in range(20):
+        _write_session(session_dir / "baseline", f"b{i:02d}", ["get_a", "get_b"])
+    for i in range(12):
+        _write_off_path_session(session_dir / "mutated", f"m{i:02d}")
+    for i in range(12, 20):
+        _write_session(session_dir / "mutated", f"m{i:02d}", ["get_a", "get_b"])
+    (session_dir / "behavior_path.json").write_text(
+        json.dumps({"path": ["get_a", "get_b"], "source": "corpus", "corpus_sessions": 20}), encoding="utf-8"
+    )
+    return session_dir
+
+
+def test_a_run_directory_without_a_rule_record_rebuilds_with_the_rule_it_was_made_under(tmp_path):
+    """Pre-F-54 directories (every archived experiment) have no record: R4 plus the F-51 guard, byte for byte."""
+    _twelve_of_twenty(tmp_path)
+    result = build_report_result("t", tmp_path)
+    assert result.effect.verdict == "INCONCLUSIVE"
+    assert result.effect.rule is None and result.effect.counted_runs is None
+    assert "mutated arm left the recorded path in 12 of 20 runs (baseline 0 of 20)" in result.effect.reason
+    assert "counted runs:" not in render_run_result(result)
+
+
+def test_a_run_scored_with_f54_counts_the_runs_that_left_the_recorded_path(tmp_path):
+    session_dir = _twelve_of_twenty(tmp_path)
+    (session_dir / "behavior_rule.json").write_text('{"rule": "f54"}\n', encoding="utf-8")
+    result = build_report_result("t", tmp_path)
+    assert result.effect.verdict == "REGRESSION"
+    assert (result.effect.baseline_share, result.effect.mutated_share) == (1.0, 0.4)
+    assert (result.effect.counted_runs, result.effect.off_corpus_runs) == ((20, 20), (0, 12))
+    output = render_run_result(result)
+    assert "on-path share: baseline 100% → mutated 40% (drop 0.60" in output
+    assert "counted runs: baseline 20 (0 left the recorded path) · mutated 20 (12 left the recorded path)" in output
+
+
+@pytest.mark.parametrize(
+    "content, message",
+    [
+        ('{"rule": "f99"}', "names Behavior rule 'f99'"),
+        ("{}", "names Behavior rule None"),
+        ('["f54"]', "names Behavior rule None"),
+        ("{not json", "is not a readable Behavior rule record"),
+    ],
+)
+def test_a_rule_record_that_is_there_but_unusable_is_a_config_error_not_a_silent_fallback(tmp_path, content, message):
+    session_dir = _twelve_of_twenty(tmp_path)
+    (session_dir / "behavior_rule.json").write_text(content + "\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match=message.replace("(", "\\(").replace("[", "\\[")):
+        build_report_result("t", tmp_path)
