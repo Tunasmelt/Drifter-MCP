@@ -6,6 +6,27 @@ not just a diff.
 
 ---
 
+## v1.5 P1: F-54 validation study, `parameter_rename` cell: result
+
+Run once, on the protocol's merge commit (0595a6a), exactly as pre-registered (K = 20, N = 20, q = 0.7
+vs 0.0, seeds as fixed). Results committed as measured (`tests/fixtures/experiments/f54_validation/
+results.json`) and recomputed by `tests/evaluate/test_f54_validation_evidence.py`.
+
+| Subject | Behavior REGRESSION | Exit 1 or 2 | Mutated TASK FAIL |
+|---|---|---|---|
+| planted regression (q = 0.7) | 0/20 (0.00–0.16) | 20/20 (0.84–1.00) | 20/20 |
+| control (q = 0.0) | 0/20 (0.00–0.16) | 0/20 | 0/20 |
+
+**The prediction held, mechanism included:** every run of every experiment stayed valid, nothing left
+the corpus, on-path shares were 1.0 in both arms. A rename-ignoring agent is rejected by the served
+schema but walks the same path. **The kill criterion fired** (0% < 50% at N = 20): the next slice
+labels `parameter_rename`'s Behavior verdict experimental. SPEC §15 gains limitation 28.
+
+Disclosed harness error, found after the run: the runner's per-experiment `old_contract_runs` field
+records the run counter (always 40), not the number of rename-ignoring runs. The protocol forbids a
+re-run, so the evidence test derives that count from the seeds instead (273 of 400 mutated runs, 68%
+against q = 0.7) and checks every planted-regression experiment contained at least one.
+
 ## v1.5 P1: F-54 validation study, `parameter_rename` cell pre-registered
 
 Protocol, subject and runner committed before any run of the study

@@ -1954,6 +1954,15 @@ not Drifter.
       subject, N = 20 runs per arm; planted regression q = 0.7 vs an always-adapting control;
       predicted LOW Behavior detection, with the mechanism stated). The removed-tool and
       required-parameter cells wait for F-60 / F-62.
+      **`parameter_rename` result (run on the protocol's merge, 0595a6a; evidence
+      `tests/fixtures/experiments/f54_validation/results.json`, recomputed by
+      `tests/evaluate/test_f54_validation_evidence.py`): prediction confirmed.** Behavior detection
+      **0/20** (Wilson 95% 0.00–0.16); false alarms 0/20 (0.00–0.16). The task oracle caught 20/20
+      planted regressions (exit 2; 0.84–1.00) and raised 0/20 on the control. Every run of every
+      experiment stayed valid on the corpus path (shares 1.0 → 1.0, nothing excluded): an agent that
+      ignores a rename is rejected by the served schema but walks the same tool path, which no
+      Behavior rule sees. **Kill criterion fired** (detection < 50% at N = 20): `parameter_rename`'s
+      Behavior verdict is to be labelled experimental in the report (next slice).
 - [x] `--fail-on-unknown`, exit `6`, opt-in (DEC-036). Built test-first; help snapshot updated.
 - Exit test: the study's results are committed with the rule's commit preceding them.
 - Kill: if detection is below 50% on any operator with at least 20 runs per arm, that

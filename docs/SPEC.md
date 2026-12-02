@@ -1697,3 +1697,13 @@ when*.
     bare hex or other unprefixed secret that is not under a secret key name and does not
     trip the entropy rule (a bare-hex rule was tried and dropped, docs/CHANGELOG.md).
     Recordings made by 1.0.0 or earlier are not rewritten.
+
+28. **Behavior cannot see a `parameter_rename` regression; the task oracle has to (F-54 validation
+    study).** Pre-registered and run in v1.5 P1: a scripted agent that ignored the rename in 70% of
+    mutated runs was detected by Behavior in 0 of 20 experiments (20 runs per arm), under F-54 as under
+    R4. Its calls are rejected by the served schema, but it walks the same tool path, and since c44ed82
+    an agent's own schema-rejected call is not a replay miss, so every run stays valid and on the path.
+    The task oracle caught all 20 (exit 2). So for `parameter_rename`, a NO_REGRESSION from Behavior says
+    nothing about whether the agent coped: configure task assertions. Status: the kill criterion
+    labels this operator's Behavior verdict experimental in the report (v1.5 P1 follow-up). Evidence:
+    `tests/fixtures/experiments/f54_validation/`.
