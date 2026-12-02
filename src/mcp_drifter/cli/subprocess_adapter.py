@@ -103,6 +103,7 @@ from anyio.abc import Process
 from anyio.streams.text import TextReceiveStream
 from mcp.shared.message import SessionMessage
 
+from mcp_drifter.cli.agent_adapters import PROXY_URL_TOKEN
 from mcp_drifter.cli.http_proxy import serve_replay_over_http
 from mcp_drifter.record.calibration import Calibration
 from mcp_drifter.record.schema import ToolDescriptor
@@ -464,7 +465,10 @@ async def run_agent_subprocess_http(
         # this fix. `os.environ` is the real inherited base; `env` and
         # `env_var` are overlaid on top of it, never a replacement for it.
         process_env = {**os.environ, **(env or {}), env_var: url}
-        process = await anyio.open_process(list(command), env=process_env, cwd=cwd)
+        # F-57: an agent that takes its server URL as an argument (a built-in adapter's `--mcp-config`) gets it here,
+        # the only point where the URL exists before the agent starts.
+        argv = [token.replace(PROXY_URL_TOKEN, url) for token in command]
+        process = await anyio.open_process(argv, env=process_env, cwd=cwd)
         run_outcome, exit_code = "interrupted", None
         try:
             async with anyio.create_task_group() as tg:

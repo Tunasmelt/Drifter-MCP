@@ -1,5 +1,7 @@
 """Unit tests for cli/config.py's minimal drifter.yaml loader (F-09)."""
 
+import re
+
 import pytest
 from mcp.client.stdio import StdioServerParameters
 
@@ -420,3 +422,39 @@ def test_effective_policy_always_persists_allow_sorted_and_de_duplicated(tmp_pat
     from mcp_drifter.cli.config import PolicyConfig, effective_policy
 
     assert effective_policy(PolicyConfig(allow=["b", "a", "b"]), None).allow == ["a", "b"]
+
+
+# --- F-57 (v1.5 P3): built-in agent adapters -----------------------------------------------------------------------
+
+
+def _agent_config(tmp_path, agent_yaml: str):
+    path = tmp_path / "drifter.yaml"
+    path.write_text("version: 1\nservers:\n  - name: s\n    command: ['echo']\n" + agent_yaml, encoding="utf-8")
+    return load_config(path)
+
+
+def test_agent_claude_code_shorthand_selects_the_adapter_in_http_mode(tmp_path):
+    agent = _agent_config(tmp_path, "agent: claude-code\n").agent
+    assert agent is not None
+    assert (agent.adapter, agent.mode, agent.command, agent.executable) == ("claude-code", "http", [], None)
+
+
+def test_agent_adapter_mapping_form_takes_an_executable(tmp_path):
+    agent = _agent_config(tmp_path, "agent:\n  adapter: claude-code\n  executable: [npx, '@anthropic-ai/claude-code']\n").agent
+    assert agent is not None
+    assert (agent.adapter, agent.mode, agent.executable) == ("claude-code", "http", ["npx", "@anthropic-ai/claude-code"])
+
+
+@pytest.mark.parametrize(
+    ("agent_yaml", "message"),
+    [
+        ("agent: codex\n", "'codex' is not a built-in agent adapter; built in: claude-code"),
+        ("agent:\n  adapter: claude-code\n  command: [python, a.py]\n", "either `command` or `adapter`, not both"),
+        ("agent:\n  adapter: claude-code\n  mode: subprocess\n", "claude-code connects over HTTP"),
+        ("agent:\n  command: [python, a.py]\n  executable: [claude]\n", "`executable` only applies to an `adapter`"),
+        ("agent: {}\n", "agent needs `command` or `adapter`"),
+    ],
+)
+def test_agent_adapter_misconfigurations_are_named(tmp_path, agent_yaml, message):
+    with pytest.raises(ConfigError, match=re.escape(message)):
+        _agent_config(tmp_path, agent_yaml)

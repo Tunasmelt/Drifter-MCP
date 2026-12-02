@@ -46,6 +46,7 @@ from mcp.client.stdio import StdioServerParameters
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, ValidationError, field_validator, model_validator
 
 from mcp_drifter.auth.config import AuthConfig, is_loopback_host
+from mcp_drifter.cli.agent_adapters import BUILT_IN_ADAPTERS
 from mcp_drifter.evaluate.assertions import TaskAssertions
 from mcp_drifter.mine.candidates import CandidateFileError, approved_entries, read_candidates
 from mcp_drifter.record.calibration import Calibration, load_calibration
@@ -169,16 +170,43 @@ class RecordConfig(BaseModel):
 class AgentConfig(BaseModel):
     model_config = ConfigDict(extra="allow")
 
-    command: list[str]
+    # Exactly one of `command` (your own agent invocation) or `adapter` (F-57, v1.5 P3: a built-in one, e.g.
+    # `agent: claude-code`, which is shorthand for `agent: {adapter: claude-code}`). `executable` replaces only the
+    # adapter's program (for example `[npx, '@anthropic-ai/claude-code']`); the adapter's flags stay pinned.
+    command: list[str] = []
+    adapter: str | None = None
+    executable: list[str] | None = None
     mode: Literal["subprocess", "http"] = "subprocess"
     env_var: str = "DRIFTER_PROXY_URL"
 
-    @field_validator("command")
+    @model_validator(mode="before")
     @classmethod
-    def _command_not_empty(cls, v: list[str]) -> list[str]:
-        if not v:
+    def _adapter_shorthand(cls, data: object) -> object:
+        if isinstance(data, str):
+            data = {"adapter": data}
+        if isinstance(data, dict) and data.get("adapter") is not None and "mode" in data and data["mode"] != "http":
+            raise ValueError(f"agent: {data['adapter']} connects over HTTP; drop `mode:` (it is always http)")
+        if isinstance(data, dict) and data.get("adapter") is not None:
+            return {**data, "mode": "http"}
+        return data
+
+    @model_validator(mode="after")
+    def _command_or_adapter(self) -> AgentConfig:
+        if self.adapter is not None and self.command:
+            raise ValueError("agent takes either `command` or `adapter`, not both")
+        if "command" in self.model_fields_set and not self.command:
             raise ValueError("agent.command must have at least one element (the executable)")
-        return v
+        if self.adapter is None and self.executable is not None:
+            raise ValueError("agent: `executable` only applies to an `adapter`")
+        if self.adapter is None and not self.command:
+            raise ValueError("agent needs `command` or `adapter` (for example `agent: claude-code`)")
+        if self.adapter is not None and self.adapter not in BUILT_IN_ADAPTERS:
+            raise ValueError(
+                f"{self.adapter!r} is not a built-in agent adapter; built in: {', '.join(BUILT_IN_ADAPTERS)}"
+            )
+        if self.executable is not None and not self.executable:
+            raise ValueError("agent.executable must have at least one element (the program)")
+        return self
 
 
 class PolicyConfig(BaseModel):
