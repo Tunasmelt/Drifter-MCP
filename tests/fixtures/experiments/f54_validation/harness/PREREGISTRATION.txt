@@ -1,0 +1,32 @@
+F-54 validation study, parameter_rename cell (docs/PHASES.md v1.5 P1). Written and committed before any run of
+this study. 2026-12-02. The F-54 rule itself was pre-registered in docs/SPEC.md §8 (#27) and implemented in #28.
+
+Question: does the Behavior verdict, under the F-54 rule, detect a planted regression under parameter_rename, and
+does it raise false alarms on a client that adapts?
+
+Server: tests/fixtures/orders_server.py. Corpus: one live `drifter observe` session (find_order -> get_order),
+recorded by the release-gate E1 helper. Authored response fixture: the E1 one.
+Operator: parameter_rename, default seed: renames get_order.order_id -> orderId only.
+Subject: harness/study_client.py. Per run, with probability q (seeded per experiment and run), it sends the old
+`order_id` and never reads the served schema; otherwise it reads the served schema and uses the parameter it names.
+  - planted_regression: q = 0.7
+  - control: q = 0.0 (always adapts)
+Design: K = 20 independent experiments per subject; each is one `drifter run` with --repeats 20 --no-adaptive
+(N = 20 runs per arm), rule f54 (what `drifter run` uses). Seeds "<subject>:<k>", k = 0..19.
+Oracle: calls [find_order, get_order]; answer_matches \btotal: 1240 dollars\b.
+
+Primary measure: per subject, the share of experiments whose Behavior verdict is REGRESSION, with a Wilson 95%
+interval. Planted_regression's share is the DETECTION rate; control's share is the FALSE-ALARM rate.
+Secondary: the share with exit code 1 or 2 (Behavior regression or task failure); the share with mutated TASK FAIL
+and baseline TASK not FAIL.
+
+Prediction, stated before running, with its mechanism: Behavior detection will be LOW for the planted regression.
+Since c44ed82 an agent's own schema-rejected call (-31003) does not count as a replay miss, so an old-contract run
+stays valid at coverage 1.0 and its tool path (find_order -> get_order) is unchanged: neither R4 nor F-54 sees a
+path change. The task oracle should catch it (no answer is printed), so the secondary measure should be high.
+Control: Behavior NO_REGRESSION and TASK PASS expected in every experiment.
+
+Kill criterion (docs/PHASES.md v1.5 P1): if Behavior detection is below 50% with >= 20 runs per arm, the
+parameter_rename Behavior verdict is labelled experimental in the report. That label is a follow-up slice.
+Results are reported as measured. No re-runs, no change of K, N, q or seeds after the first run.
+Not part of this cell: tool_removal and param_now_required (they wait for F-60/F-62, P4).

@@ -6,6 +6,20 @@ not just a diff.
 
 ---
 
+## v1.5 P1: F-54 validation study, `parameter_rename` cell pre-registered
+
+Protocol, subject and runner committed before any run of the study
+(`tests/fixtures/experiments/f54_validation/harness/`), merged on their own so master shows the
+order. K = 20 experiments per subject, each one `drifter run` with 20 runs per arm under rule f54; a
+seeded planted regression (ignores the rename in 70% of runs) against an always-adapting control.
+Primary measure: share of experiments reading Behavior REGRESSION, Wilson 95% intervals.
+**Predicted in advance: low Behavior detection** for this operator, because an agent's own
+schema-rejected call has not counted as a replay miss since c44ed82, so an old-contract run stays
+valid on an unchanged path; the task oracle should catch it instead. If detection is below 50%, the
+kill criterion labels `parameter_rename`'s Behavior verdict experimental (a follow-up slice). A
+plumbing smoke test (1 experiment per subject, 3 runs per arm, seeds outside the protocol's) checked
+the harness only; its numbers are not study data.
+
 ## v1.5 P1: F-54 built (exclusion as evidence)
 
 The approved rule, as committed in SPEC §8 beforehand. `drifter run` scores Behavior with rule

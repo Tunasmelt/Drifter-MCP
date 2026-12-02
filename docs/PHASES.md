@@ -1949,6 +1949,11 @@ not Drifter.
 - [ ] Planted-regression study: scripted agents with known regressions (calls the wrong
       tool after a rename, keeps calling a removed tool, skips a newly required
       parameter). Report detection rate and false-alarm rate per operator, with intervals.
+      *`parameter_rename` cell pre-registered 2026-12-02, before any run:*
+      `tests/fixtures/experiments/f54_validation/harness/PREREGISTRATION.txt` (K = 20 experiments per
+      subject, N = 20 runs per arm; planted regression q = 0.7 vs an always-adapting control;
+      predicted LOW Behavior detection, with the mechanism stated). The removed-tool and
+      required-parameter cells wait for F-60 / F-62.
 - [x] `--fail-on-unknown`, exit `6`, opt-in (DEC-036). Built test-first; help snapshot updated.
 - Exit test: the study's results are committed with the rule's commit preceding them.
 - Kill: if detection is below 50% on any operator with at least 20 runs per arm, that
