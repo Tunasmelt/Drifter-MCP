@@ -1509,7 +1509,8 @@ alphabetically.
 **Done when:** `--param` renames the named property; the default output is byte-identical
 to 1.0.0. **Met** (`tests/mutate/test_parameter_rename.py`, `tests/cli/test_run.py`): only the
 named tool is mutated and logged; with no `--param` the operator's output is the default's,
-compared object for object. `drifter run` only; `replay-serve --mutate` keeps the default.
+compared object for object. "Never used" is checked against this server's corpus before the
+run; `experiment.json` records `param`. `drifter run` only; `replay-serve --mutate` keeps the default.
 
 ### F-60 `tool_removal` operator (v1.5 P4)
 

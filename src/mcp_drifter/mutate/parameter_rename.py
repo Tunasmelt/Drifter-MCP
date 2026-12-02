@@ -151,12 +151,16 @@ def _rename_named_property(tool: ToolDescriptor, param: str) -> tuple[ToolDescri
         raise ParameterRenameError(f"tool {tool.name!r} has no parameter {param!r}")
     new_name = _snake_to_camel(param)
     if new_name is None:
-        raise ParameterRenameError(f"{tool.name + '.' + param!r} has no underscore, so there is nothing to rename")
+        reason = "has no snake_case boundary (an underscore before a lowercase letter or digit)" if "_" in param else "has no underscore"
+        raise ParameterRenameError(f"{tool.name + '.' + param!r} {reason}, so there is nothing to rename")
     if new_name in properties:
         raise ParameterRenameError(
             f"renaming {tool.name + '.' + param!r} to {new_name!r} would collide with its existing {new_name!r}"
         )
-    new_properties = {(new_name if k == param else k): v for k, v in properties.items()}
+    # Same order as the default rename (the renamed property moves to the end), so the served schema does not
+    # depend on whether --param chose it.
+    new_properties = dict(properties)
+    new_properties[new_name] = new_properties.pop(param)
     new_schema = {**schema, "properties": new_properties}
     required = schema.get("required")
     if isinstance(required, list) and param in required:

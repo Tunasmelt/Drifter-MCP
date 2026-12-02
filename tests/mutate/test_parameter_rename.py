@@ -191,3 +191,18 @@ def test_without_a_named_property_the_output_is_exactly_the_default():
     assert rename_tool_parameters(tools, seed=7, target=None) == rename_tool_parameters(tools, seed=7)
     _, log = rename_tool_parameters(tools, seed=7)
     assert [(e.tool_name, e.before, e.after) for e in log] == [("a", "b_c", "bC"), ("b", None, "(no eligible parameter)")]
+
+
+@pytest.mark.parametrize("param", ["order_ID", "order_"])
+def test_an_underscore_without_a_snake_case_boundary_is_refused_with_the_true_reason(param):
+    """Found by audit: these have an underscore, so "has no underscore" was a false reason."""
+    with pytest.raises(ParameterRenameError, match=re.escape(f"'t.{param}' has no snake_case boundary")):
+        rename_tool_parameters([_tool("t", {param: {}})], seed=1, target=("t", param))
+
+
+def test_a_targeted_rename_orders_properties_exactly_as_the_default_does():
+    """Found by audit: the served schema's key order must not depend on whether --param chose the property."""
+    tools = [_tool("t", {"a_b": {}, "z": {}})]
+    targeted, _ = rename_tool_parameters(tools, seed=1, target=("t", "a_b"))
+    default, _ = rename_tool_parameters(tools, seed=1)
+    assert list(targeted[0].input_schema["properties"]) == list(default[0].input_schema["properties"]) == ["z", "aB"]

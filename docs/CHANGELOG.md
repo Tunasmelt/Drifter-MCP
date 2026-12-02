@@ -14,9 +14,15 @@ is often not the one a task depends on (review R8). `drifter run --operator para
 `required` kept in step) and mutates and logs only that tool. Split on the last dot, since a
 tool name may contain one. Refused before the preview (exit 4), naming why, when the tool or
 parameter does not exist, the name has no underscore, or the camelCase form collides; also
-refused with any other operator. If the parameter is optional and no recorded call to its tool
-ever sent it, the run prints that the rename is a no-op before anything is spent (FEATURES
-F-59's "reported as a no-op warning"). Without `--param` the operator's output is the default's,
+refused with any other operator. If the parameter is optional and no call to its tool in this
+server's corpus ever sent it, the run prints that the rename is a no-op before anything is spent
+(FEATURES F-59's "reported as a no-op warning"; the corpus stands in for "the task" before any
+run exists). `experiment.json` gains `"param"` when `--param` is given (absent otherwise, so other
+and archived settings files keep their keys). Fixed before merge after a fresh-eyes audit, each
+with a red test: the no-op check read every server's recordings, so another server's same-named
+tool could hide a no-op; the refusal said "has no underscore" for names like `order_ID`; the
+targeted rename kept the property's position where the default moves it to the end;
+`experiment.json` did not record `--param`. Without `--param` the operator's output is the default's,
 object for object, so every existing run and archived report is unchanged. Additive flag
 (SPEC §12 table). Red tests first; each wiring point (flag, run plumbing, the targeted rename,
 `required` in step, both no-op conditions) was mutated and the mutant killed.

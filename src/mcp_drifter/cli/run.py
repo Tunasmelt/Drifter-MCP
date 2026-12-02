@@ -107,7 +107,9 @@ OPERATORS = ("description_update", "tool_addition", "parameter_rename")
 DEFAULT_TIMEOUT_S = 60.0
 
 
-def _unused_optional_param_warning(tool: ToolDescriptor, param: str, session_paths: Sequence[Path]) -> str | None:
+def _unused_optional_param_warning(
+    tool: ToolDescriptor, param: str, session_paths: Sequence[Path], server_name: str
+) -> str | None:
     """F-59: renaming a parameter that is optional and that no recorded call to its tool ever sent cannot change
     what the agent sends, so the experiment would test nothing. Said before the run, not discovered after it."""
     schema = tool.input_schema if isinstance(tool.input_schema, dict) else {}
@@ -116,7 +118,12 @@ def _unused_optional_param_warning(tool: ToolDescriptor, param: str, session_pat
         return None
     for path in session_paths:
         for record in read_session(path):
-            if isinstance(record, ToolCall) and record.tool_name == tool.name and param in record.arguments:
+            if (
+                isinstance(record, ToolCall)
+                and record.server == server_name  # another server's same-named tool says nothing about this one
+                and record.tool_name == tool.name
+                and param in record.arguments
+            ):
                 return None
     return (
         f"warning: {tool.name}.{param} is optional and no recorded call to {tool.name} used it, so renaming it "
@@ -267,6 +274,7 @@ def run_mutation_comparison(
         response_fixture=response_fixture,
         assertions=assertions or TaskAssertions(),
         policy=policy or PolicyConfig(),
+        param=f"{rename_param[0]}.{rename_param[1]}" if rename_param is not None else None,
         calibration=calibration,
         adaptive=adaptive,
         budget=budget,
@@ -574,7 +582,7 @@ def run_run(
             target_tool = check_rename_target(original_tools, rename_target)
         except ParameterRenameError as exc:
             raise ConfigError(f"--param {param}: {exc}") from None
-        warning = _unused_optional_param_warning(target_tool, rename_target[1], corpus.session_paths)
+        warning = _unused_optional_param_warning(target_tool, rename_target[1], corpus.session_paths, server_name)
         if warning:
             output_stream.write(warning)
     # Blast radius estimates the cost of ONE agent run, so it samples a

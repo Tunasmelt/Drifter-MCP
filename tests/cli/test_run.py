@@ -967,3 +967,37 @@ def test_the_named_parameter_reaches_the_mutation(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match="stop after the mutation"):
         _param_run(tmp_path, param="get_order.order_id", assume_yes=True)
     assert seen == [("get_order", "order_id")]
+
+
+def test_the_no_op_check_reads_only_the_named_servers_recordings(tmp_path):
+    """Found by audit: another server's same-named tool sending the parameter hid the no-op."""
+    sys.path.insert(0, str(Path(__file__).parent.parent / "mine"))
+    from mine_corpus import write_session
+
+    corpus = _orders_corpus(tmp_path, {"order_id": "s"})
+    write_session(corpus, "other", [[("get_order", {"audit_note": "s"})]], server="other", schemas=_ORDERS_SCHEMAS)
+    config_path = _write_config(tmp_path, VALID_YAML_NO_AGENT + '\nagent:\n  command: ["echo", "hi"]\n')
+    out = io.StringIO()
+    run_run(
+        config_path=config_path, fixture=corpus, server_name="orders", task_id="t", prompt="p",
+        operator="parameter_rename", param="get_order.audit_note", runs_dir=tmp_path / "runs",
+        output_stream=out, dry_run=True,
+    )
+    assert "get_order.audit_note is optional and no recorded call to get_order used it" in out.getvalue()
+
+
+@pytest.mark.parametrize(("param", "recorded"), [("get_order.order_id", "get_order.order_id"), (None, "absent")])
+def test_the_named_parameter_is_recorded_with_the_experiment_settings(tmp_path, monkeypatch, param, recorded):
+    """Found by audit: experiment.json binds an experiment's inputs; it must say which property was renamed. Added
+    only when --param was given, so every other experiment.json is unchanged."""
+    import mcp_drifter.cli.run as run_module
+
+    def stop(**kwargs):
+        raise RuntimeError("stop before any agent runs")
+
+    monkeypatch.setattr(run_module, "make_run_once", stop)
+    with pytest.raises(RuntimeError, match="stop before any agent runs"):
+        _param_run(tmp_path, param=param, assume_yes=True)
+    (settings_path,) = (tmp_path / "runs").rglob("experiment.json")
+    settings = json.loads(settings_path.read_text(encoding="utf-8"))
+    assert settings.get("param", "absent") == recorded
