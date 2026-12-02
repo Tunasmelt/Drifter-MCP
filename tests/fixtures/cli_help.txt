@@ -107,10 +107,11 @@ $ drifter run --help
 usage: drifter run [-h] [--config CONFIG] --fixture FIXTURE [FIXTURE ...] --server
                    SERVER [--task-id TASK_ID] [--prompt PROMPT]
                    [--operator {description_update,tool_addition,parameter_rename}]
-                   [--runs-dir RUNS_DIR] [--seed SEED] [--replay-discovered-values]
-                   [--response-fixture RESPONSE_FIXTURE] [--force] [--repeats REPEATS]
-                   [--timeout TIMEOUT] [--yes] [--no-adaptive] [--fail-on-unknown]
-                   [--dry-run] [--budget BUDGET] [--max-wall-time MAX_WALL_TIME_S]
+                   [--param TOOL.PARAM] [--runs-dir RUNS_DIR] [--seed SEED]
+                   [--replay-discovered-values] [--response-fixture RESPONSE_FIXTURE]
+                   [--force] [--repeats REPEATS] [--timeout TIMEOUT] [--yes]
+                   [--no-adaptive] [--fail-on-unknown] [--dry-run] [--budget BUDGET]
+                   [--max-wall-time MAX_WALL_TIME_S]
 
 options:
   -h, --help            show this help message and exit
@@ -124,6 +125,9 @@ options:
                         see cli/run.py)
   --prompt PROMPT       Substituted into agent.command's {task.prompt} token
   --operator {description_update,tool_addition,parameter_rename}
+  --param TOOL.PARAM    With --operator parameter_rename: the one property to rename
+                        (default: each tool's alphabetically first snake_case
+                        property)
   --runs-dir RUNS_DIR   Where to write new session JSONL, bypassing drifter.yaml
   --seed SEED           Mutation seed (reproducible)
   --replay-discovered-values
