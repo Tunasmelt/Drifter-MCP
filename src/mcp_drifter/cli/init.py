@@ -67,6 +67,7 @@ from mcp_drifter.cli.config import (
     _env_reference,
     load_config,
     load_project_calibration,
+    server_target,
 )
 
 
@@ -108,13 +109,21 @@ class _Source:
     select: Any  # Callable[[Any], Any]: the parsed JSON -> its `mcpServers` map (or anything else, meaning none)
 
 
+def _normalized_path(path: str) -> str:
+    return os.path.normcase(os.path.normpath(path))
+
+
 def _known_sources(search_root: Path) -> list[_Source]:
     claude_json = Path.home() / ".claude.json"
-    project_key = str(search_root.resolve())
+    project_key = _normalized_path(str(search_root.resolve()))
 
     def local_scope(raw: Any) -> Any:
         projects = raw.get("projects") if isinstance(raw, dict) else None
-        entry = projects.get(project_key) if isinstance(projects, dict) else None
+        if not isinstance(projects, dict):
+            return None
+        # Matched normalized (separators, a trailing separator, case on case-insensitive filesystems), since the key
+        # is however Claude Code spelled the project path; the first matching key wins, in the file's own order.
+        entry = next((v for k, v in projects.items() if isinstance(k, str) and _normalized_path(k) == project_key), None)
         return entry.get("mcpServers") if isinstance(entry, dict) else None
 
     def top_level(raw: Any) -> Any:
@@ -141,14 +150,14 @@ def _env_references(env: Any) -> tuple[dict[str, str], list[str]] | str:
     name to export. Returns (env, names to export), or a skip reason. Values are never returned or printed."""
     if env is None:
         return {}, []
-    if not isinstance(env, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in env.items()):
-        return "'env' is not an object of strings"
+    if not isinstance(env, dict):
+        return "'env' is not an object"
     kept: dict[str, str] = {}
     to_export: list[str] = []
-    for key in sorted(env):
-        if not _ENV_NAME.fullmatch(key):
-            return f"env key {key!r} is not an environment variable name"
-        if _env_reference(env[key]) is not None:
+    for index, key in enumerate(sorted(env, key=str), start=1):
+        if not isinstance(key, str) or not _ENV_NAME.fullmatch(key):
+            return f"env entry {index} is not an environment variable name"  # the key may hold a value: never shown
+        if isinstance(env[key], str) and _env_reference(env[key]) is not None:
             kept[key] = env[key]
         else:
             kept[key] = f"${{{key}}}"
@@ -157,7 +166,7 @@ def _env_references(env: Any) -> tuple[dict[str, str], list[str]] | str:
 
 
 def _extract_stdio_servers(
-    raw: Any, source: Path, exports: list[tuple[str, str, Path]] | None = None
+    raw: Any, source: Path, exports: list[tuple[str, str]] | None = None
 ) -> tuple[list[ServerConfig], list[SkippedServer]]:
     servers: list[ServerConfig] = []
     skipped: list[SkippedServer] = []
@@ -205,7 +214,7 @@ def _extract_stdio_servers(
         kept, to_export = env
         servers.append(ServerConfig(name=name, command=[command, *args], env=kept))
         if exports is not None:
-            exports.extend((name, key, source) for key in to_export)
+            exports.extend((name, key) for key in to_export)
 
     return servers, skipped
 
@@ -228,10 +237,11 @@ def scan_mcp_configs(
     all_skipped: list[SkippedServer] = []
     found_files: list[Path] = []
     parsed: dict[Path, Any] = {}
-    origin: dict[str, Path] = {}
-    replaced: list[tuple[str, str, Path]] = []
+    origin: dict[str, int] = {}  # server name -> index of the source that supplied the kept definition
+    replaced: list[tuple[str, str, int]] = []
+    sources = _known_sources(search_root)
 
-    for source in _known_sources(search_root):
+    for source_index, source in enumerate(sources):
         location = source.path
         if not location.exists():
             continue
@@ -249,19 +259,25 @@ def scan_mcp_configs(
         if parsed[location] is None:
             continue
 
+        source_exports: list[tuple[str, str]] = []
         found_servers, skipped = _extract_stdio_servers(
-            {"mcpServers": source.select(parsed[location])}, location, replaced
+            {"mcpServers": source.select(parsed[location])}, location, source_exports
         )
+        replaced.extend((name, key, source_index) for name, key in source_exports)
         all_skipped.extend(skipped)
         for server in found_servers:
             if server.name not in servers_by_name:
                 servers_by_name[server.name] = server
-                origin[server.name] = location
+                origin[server.name] = source_index
 
+    # Two sources can be one file (Claude Code's local and user scopes are both ~/.claude.json), so the kept
+    # definition is matched by source, not by path: only its own variables are named for export.
     if exports is not None:
-        exports.extend(entry for entry in replaced if origin.get(entry[0]) == entry[2])
+        exports.extend(
+            (name, key, sources[index].path) for name, key, index in replaced if origin.get(name) == index
+        )
     if origins is not None:
-        origins.update(origin)
+        origins.update({name: sources[index].path for name, index in origin.items()})
     return list(servers_by_name.values()), all_skipped, found_files
 
 
@@ -319,6 +335,11 @@ async def _report_initial_classifications(config_path: Path, output: TextIO) -> 
     config = load_config(config_path, merge_tasks=False)
     timeout = load_project_calibration(config_path).doctor.connectivity_timeout_seconds
     for server in config.servers:
+        try:
+            server_target(server)  # F-58: an unset env reference is named, not reported as a generic fetch failure
+        except ConfigError as exc:
+            print(f"[WARN] {server.name}: {exc}", file=output)
+            continue
         tools = await fetch_tool_manifest(server, timeout)
         if tools is None:
             print(f"[WARN] {server.name}: could not fetch tool manifest for classification", file=output)

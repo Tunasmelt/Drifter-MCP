@@ -40,6 +40,7 @@ from mcp_drifter.cli.config import (
     ConfigError,
     DrifterConfig,
     ServerConfig,
+    ignored_env_warnings,
     load_config,
     load_project_calibration,
     server_target,
@@ -160,6 +161,8 @@ def run_observe(
     server = select_server(config, server_name)
     # F-58: resolved first, so a server `env` reference that is not set fails before anything is recorded.
     target = server_target(server)
+    for line in ignored_env_warnings(server):
+        status_stream.write(f"drifter: warning: {line}\n")
 
     # DRIFTER_RUNS_DIR / DRIFTER_RAW_DIR take precedence over drifter.yaml
     # when set — same env vars, same precedence, as record/__main__.py.

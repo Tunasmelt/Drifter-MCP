@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -412,3 +413,41 @@ def test_only_the_kept_definition_of_a_duplicated_server_asks_for_exports(tmp_pa
     run_init(output_path=tmp_path / "drifter.yaml", search_root=tmp_path, status_stream=status)
     assert "export" not in status.getvalue()  # the ~/.claude.json definition lost to .mcp.json, so nothing to export
     assert SECRET not in (tmp_path / "drifter.yaml").read_text(encoding="utf-8")
+
+
+
+def test_exports_name_the_kept_scopes_variables_when_local_and_user_scope_share_a_file(tmp_path, _hermetic_home):
+    """Found by audit: both scopes live in ~/.claude.json, so matching on the file reported the losing scope's key."""
+    _write_json(_hermetic_home / ".claude.json", {
+        "mcpServers": {"x": {"command": "user-x", "env": {"B": SECRET}}},
+        "projects": {str(tmp_path.resolve()): {"mcpServers": {"x": {"command": "local-x", "env": {"A": "plain"}}}}},
+    })
+    status = io.StringIO()
+    run_init(output_path=tmp_path / "drifter.yaml", search_root=tmp_path, status_stream=status)
+    exported = [line for line in status.getvalue().splitlines() if "export" in line and line.startswith("  - ")]
+    assert exported == [f"  - x: export A (its value was in {_hermetic_home / '.claude.json'})"]
+
+
+def test_a_non_string_env_value_becomes_a_reference_instead_of_dropping_the_server(tmp_path):
+    _write_json(tmp_path / ".mcp.json", {"mcpServers": {"a": {"command": "x", "env": {"PORT": 8080, "DEBUG": None}}}})
+    output_path = tmp_path / "drifter.yaml"
+    run_init(output_path=output_path, search_root=tmp_path, status_stream=io.StringIO())
+    assert yaml.safe_load(output_path.read_text(encoding="utf-8"))["servers"][0]["env"] == {
+        "DEBUG": "${DEBUG}", "PORT": "${PORT}",
+    }
+
+
+def test_the_local_scope_matches_a_differently_spelled_project_path(tmp_path, _hermetic_home):
+    """Found by audit: an exact key lookup missed a trailing separator (and, on Windows, `/` and drive-letter case)."""
+    spelled = str(tmp_path.resolve()) + os.sep
+    _write_json(_hermetic_home / ".claude.json", {"projects": {spelled: {"mcpServers": {"m": {"command": "local"}}}}})
+    servers, _, _ = scan_mcp_configs(tmp_path)
+    assert [s.name for s in servers] == ["m"]
+
+
+def test_init_classify_names_an_unset_env_variable_instead_of_a_generic_fetch_failure(tmp_path, monkeypatch):
+    monkeypatch.delenv("DRIFTER_INIT_UNSET", raising=False)
+    _write_json(tmp_path / ".mcp.json", {"mcpServers": {"a": {"command": "x", "env": {"K": "${DRIFTER_INIT_UNSET}"}}}})
+    status = io.StringIO()
+    run_init(output_path=tmp_path / "drifter.yaml", search_root=tmp_path, status_stream=status, classify=True)
+    assert "[WARN] a: server 'a' needs $DRIFTER_INIT_UNSET (for K), which is not set" in status.getvalue()

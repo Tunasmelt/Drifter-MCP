@@ -1493,7 +1493,8 @@ with a `${VAR}` reference and no secret bytes. **Met** (`tests/cli/test_init.py`
 bytes in drifter.yaml or the terminal). Found while building it: `servers[].env` had never
 existed; `extra="allow"` accepted and ignored it, and the MCP SDK passes a spawned server only
 a small safe default environment, so a server needing a key could not start under Drifter at
-all. `env` is now a real field, references only, resolved at spawn.
+all. `env` is now a real field, references only, resolved at spawn; anything else is not passed
+(as before) and is reported by key name.
 
 ### F-59 `parameter_rename --param` (v1.5 P4)
 

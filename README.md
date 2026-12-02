@@ -195,7 +195,7 @@ version: 1
 servers:
   - name: my-server
     command: ["npx", "-y", "@my/mcp-server"]
-    env: {MY_API_KEY: "${MY_API_KEY}"}   # optional; references only, never a literal value
+    env: {MY_API_KEY: "${MY_API_KEY}"}   # optional; `${VAR}` references only (a literal is not passed)
 ```
 
 Point your agent's MCP client config at `drifter observe` instead of your server

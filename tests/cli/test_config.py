@@ -478,11 +478,15 @@ def test_server_env_takes_var_references_and_bare_names(tmp_path, monkeypatch):
     assert server_target(server).env == {"API_KEY": "resolved-value"}
 
 
-def test_a_literal_server_env_value_is_refused_without_echoing_it(tmp_path):
-    with pytest.raises(ConfigError) as exc:
-        _server_config(tmp_path, "  - name: s\n    command: [x]\n    env: {API_KEY: sk-live-secret-value}\n")
-    assert "env.API_KEY must be a ${VAR} reference" in str(exc.value)
-    assert "sk-live-secret-value" not in str(exc.value)
+def test_a_literal_server_env_value_is_ignored_as_before_and_never_kept(tmp_path):
+    """1.x contract (found by audit): before F-58 an `env:` block loaded and was ignored, so a literal still loads and
+    is still not passed; only its key is remembered, for doctor's and observe's warning. The value is never kept."""
+    server = _server_config(
+        tmp_path, "  - name: s\n    command: [x]\n    env: {API_KEY: sk-live-secret-value, REGION: '${REGION}'}\n"
+    )
+    assert server.env == {"REGION": "${REGION}"}
+    assert server.env_ignored == ["API_KEY"]
+    assert "sk-live-secret-value" not in server.model_dump_json()
 
 
 def test_an_unset_referenced_variable_is_named_when_the_server_is_started(tmp_path, monkeypatch):
@@ -492,17 +496,26 @@ def test_an_unset_referenced_variable_is_named_when_the_server_is_started(tmp_pa
         server_target(server)
 
 
-def test_env_on_a_url_server_is_refused(tmp_path):
-    with pytest.raises(ConfigError, match="`env` applies to `command` servers"):
-        _server_config(tmp_path, "  - name: s\n    url: https://example.com/mcp\n    env: [API_KEY]\n")
+@pytest.mark.parametrize(
+    ("server_yaml", "ignored"),
+    [
+        ("    url: https://example.com/mcp\n    env: [API_KEY]\n", ["API_KEY"]),  # env only applies to command servers
+        ("    command: [x]\n    env:\n", []),  # an empty `env:` is no env
+        ("    command: [x]\n    env: {PORT: 8080, DEBUG: null}\n", ["DEBUG", "PORT"]),  # non-strings are literals too
+        ("    command: [x]\n    env: ['API_KEY=sk-live-in-a-list', OK_NAME]\n", ["entry 1"]),  # compose-style entry
+        ("    command: [x]\n    env: {'API_KEY=sk-live-as-key': x}\n", ["entry 1"]),
+    ],
+)
+def test_env_that_cannot_be_honoured_still_loads_and_is_ignored_without_keeping_values(tmp_path, server_yaml, ignored):
+    server = _server_config(tmp_path, "  - name: s\n" + server_yaml)
+    assert server.env_ignored == ignored
+    assert "sk-live" not in server.model_dump_json()
 
 
 def test_a_server_without_env_spawns_with_none_exactly_as_before(tmp_path):
     assert server_target(_server_config(tmp_path, "  - name: s\n    command: [x, y]\n")).env is None
 
 
-def test_a_non_string_env_value_is_refused_without_echoing_it_either(tmp_path):
-    with pytest.raises(ConfigError) as exc:
-        _server_config(tmp_path, "  - name: s\n    command: [x]\n    env: {PIN: 98765432}\n")
-    assert "servers.0.env.PIN" in str(exc.value)
-    assert "98765432" not in str(exc.value)
+def test_env_ignored_cannot_be_set_from_drifter_yaml(tmp_path):
+    server = _server_config(tmp_path, "  - name: s\n    command: [x]\n    env_ignored: [FAKE]\n")
+    assert server.env_ignored == []

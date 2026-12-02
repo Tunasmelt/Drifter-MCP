@@ -599,3 +599,23 @@ def test_a_servers_env_reference_reaches_the_spawned_server(tmp_path, monkeypatc
 
     config_path.write_text(body, encoding="utf-8")  # the same server without the env reference cannot start
     assert run_doctor(config_path=config_path, output_stream=io.StringIO()) is False
+
+
+
+def test_doctor_names_ignored_env_entries_by_key_only(tmp_path):
+    config_path = tmp_path / "drifter.yaml"
+    config_path.write_text(
+        "version: 1\n"
+        f"servers:\n  - name: classifiable\n    command: ['{sys.executable}', '{CLASSIFIABLE_SERVER}']\n"
+        "    env: {API_KEY: sk-live-doctor-secret, 'X=sk-live-in-key': y}\n",
+        encoding="utf-8",
+    )
+    out = io.StringIO()
+    run_doctor(config_path=config_path, output_stream=out)
+    text = out.getvalue()
+    assert "sk-live" not in text
+    assert (
+        "[WARN] server 'classifiable': env API_KEY is not a ${VAR} reference, so it is not passed to the server; "
+        "export the value and write `API_KEY: \"${API_KEY}\"`\n"
+    ) in text
+    assert "[WARN] server 'classifiable': env entry 2 is not a variable name, so it is not passed to the server\n" in text

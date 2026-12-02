@@ -14,11 +14,15 @@ and the MCP SDK hands a spawned server only a small safe default environment, so
 needs a key could not start under `observe`, `doctor` or `run`. Now:
 
 - `servers[].env` is a real field for `command` servers: `{NAME: "${VAR}"}` or a list of names.
-  A literal value is refused (drifter.yaml holds no secrets, F-41's rule), and the error never
-  repeats the value. References resolve from Drifter's environment at spawn, over the SDK's
-  default environment; an unset one is a config error naming the variable, raised before
-  `observe` records anything. A server without `env` spawns exactly as before (`env=None`).
-  Never documented before, so no documented config changes meaning.
+  References resolve from Drifter's environment at spawn, over the SDK's default environment; an
+  unset one is a config error naming the variable, raised before `observe` records anything. A
+  server without `env` spawns exactly as before (`env=None`). Anything that is not a whole
+  `${VAR}` (a literal value, a number, a `NAME=value` list entry, any `env` on a `url` server) is
+  not passed, exactly as every `env:` block was ignored before, so every config that loaded still
+  loads (1.x); it is never kept on the model, and `doctor` and `observe` warn naming the key (or
+  `entry N`, when the key itself could hold a value), never the value. drifter.yaml holds no
+  secrets as far as Drifter is concerned: init never writes one, and one written by hand is not
+  used.
 - `init` also reads `~/.claude.json`: the local scope for this project (`projects` -> absolute
   path -> `mcpServers`, as Claude Code's MCP docs show, checked 2026-12-02) and the top-level
   `mcpServers` (user scope; the docs say only that it is in `~/.claude.json`, so this location is
@@ -29,6 +33,14 @@ needs a key could not start under `observe`, `doctor` or `run`. Now:
   never the values.
 - Servers found in Claude Code's configs get `agent: claude-code` (F-57); otherwise the one-line
   form is shown commented.
+
+Fixed before merge after a fresh-eyes audit, each with a red test: refusing a literal `env`
+would have made previously-loading configs exit 4 (now ignored with a warning, as above); the
+export list matched the kept definition by file, and local and user scope are the same file, so
+it named the losing scope's variable; a number or null `env` value dropped the whole server
+(now `${KEY}` plus an export line); a `NAME=value` list entry was echoed in an error; the local
+scope missed a differently spelled project path (now matched normalized); `init --classify`
+reported an unset variable as a generic fetch failure.
 
 Tests: FEATURES F-58's done-criterion (a `~/.claude.json` with a literal secret yields `${VAR}`
 and no secret bytes in drifter.yaml or the terminal); an end-to-end doctor run where the server
