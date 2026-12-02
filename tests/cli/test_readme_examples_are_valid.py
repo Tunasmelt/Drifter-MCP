@@ -63,7 +63,11 @@ def test_each_documented_agent_block_validates_against_the_real_schema(block):
 
     assert isinstance(agent.command, list)
     assert all(isinstance(part, str) for part in agent.command)
-    assert agent.command, "a documented command must have at least an executable"
+    # F-57: a built-in adapter (`agent: claude-code`) is the one documented form with no `command`.
+    if agent.adapter is None:
+        assert agent.command, "a documented command must have at least an executable"
+    else:
+        assert agent.command == [] and agent.mode == "http"
 
 
 def test_the_http_example_still_documents_a_command():

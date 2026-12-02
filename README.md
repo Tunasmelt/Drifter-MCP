@@ -210,7 +210,22 @@ drifter score                          # re-analyze already-recorded sessions, f
 
 `drifter run` additionally needs an `agent:` block in `drifter.yaml` — it doesn't know
 how to spawn or reach the agent under test otherwise (full schema:
-[`docs/SPEC.md` §11](https://github.com/Tunasmelt/Drifter-MCP/blob/master/docs/SPEC.md)):
+[`docs/SPEC.md` §11](https://github.com/Tunasmelt/Drifter-MCP/blob/master/docs/SPEC.md)).
+For Claude Code, one line is enough:
+
+```yaml
+agent: claude-code
+```
+
+Drifter then runs `claude -p` itself against the replay proxy, with only the server under
+test's tools available (built-in tools off, your own MCP servers ignored, nothing saved to
+your session history), in a fresh temp directory so your project's `CLAUDE.md` doesn't leak
+into the task. `claude` must be on PATH, or set
+`agent: {adapter: claude-code, executable: [npx, '@anthropic-ai/claude-code']}`. The server's
+name in `drifter.yaml` must be letters, digits, `_` and `-`, and the task prompt must not start
+with `-`. `drifter doctor` checks both. Your user-level `~/.claude` settings and memory still
+apply. For any other agent, write the
+command yourself:
 
 ```yaml
 # drifter.yaml, in addition to `servers:` above

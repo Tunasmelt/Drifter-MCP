@@ -6,6 +6,38 @@ not just a diff.
 
 ---
 
+## v1.5 P3: F-57 `agent: claude-code` (first built-in agent adapter)
+
+No agent worked out of the box (review R7): running Claude Code meant copying the experiments'
+`agent_wrapper.py`. Now `agent: claude-code` (or `{adapter: claude-code, executable: [...]}`)
+runs `claude -p` with a pinned argv, every flag checked on 2026-12-02 against
+https://code.claude.com/docs/en/cli-reference and the permission-rule docs, never from memory:
+`--mcp-config` (a JSON string naming the proxy as an `http` server), `--strict-mcp-config`,
+`--tools ""` (no built-in tools), `--allowedTools mcp__<server>__*`, `--no-session-persistence`.
+The wrapper is promoted as an argv rather than a script: http mode (F-38) fills the proxy URL
+into the adapter's `--mcp-config` argument at spawn time (that one argument only: never a user's
+own `command`, never the prompt's text), so the adapter adds no process or temp file of its own.
+Its stdin is closed rather than left an open pipe, because `claude -p` reads a piped stdin into
+the prompt and waits for it to end; the end-to-end test proves that with a timed run whose
+stand-in reads stdin (93 s of stalled runs before the fix, seconds after). The agent starts in a fresh directory under the system temp dir,
+removed after the run, because Claude Code reads `CLAUDE.md` and auto-memory from its working
+directory and its parents (the experiments learned this the hard way, README). `claude` is
+resolved on PATH before the preview, so a missing install is one config error (exit 4), not a
+failed run per repeat (a `--dry-run` only plans, so it does not need `claude` installed). A server
+name Claude Code's allow rules cannot address, an empty prompt, and a prompt starting with `-`
+(which the CLI would read as an option) are refused up front. `drifter doctor` checks the
+program and every server name. Fixed before merge after a fresh-eyes audit, each with a red test:
+the open stdin, the URL token reaching user commands and prompt text, the prompt checks, doctor,
+dry-run, and the working directory's removal when a run fails.
+
+Additive and opt-in: `agent.command` configs behave exactly as before (`command` is now optional
+only because exactly one of `command` or `adapter` is required). Tests: the argv is pinned flag
+for flag; an end-to-end run drives `tests/fixtures/fake_claude.py`, which refuses any argv but the
+pinned one; red tests first; each wiring point was mutated and the mutant killed. Known limit,
+not verified here: an npm-installed `claude.cmd` on Windows receives the JSON argument through
+cmd.exe quoting; the native installer's `claude.exe` does not. `codex` and `gemini` follow, each
+checked against its own CLI documentation the same way.
+
 ## v1.5 P2: F-56 safety allowlist
 
 An expected write (a `send_` or `post_` tool the task exists to call) failed every run with exit 3.

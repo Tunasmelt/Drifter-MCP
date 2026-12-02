@@ -14,6 +14,8 @@ confirming they compose correctly end to end via cli/run.py itself.
 
 import io
 import json
+import re
+import time
 import sys
 from pathlib import Path
 
@@ -780,3 +782,103 @@ def test_a_tasks_allowed_list_is_persisted_and_the_rebuilt_report_reads_the_same
     assert settings["policy"]["allow"] == [tool]
     rebuilt = build_report_result("via_config", tmp_path / "runs")  # no policy passed: read from the experiment
     assert rebuilt.safety == live.safety
+
+
+# --- F-57 (v1.5 P3): `agent: claude-code`, end to end against a stand-in `claude` ----------------------------------
+
+
+def test_run_run_end_to_end_with_the_built_in_claude_code_adapter(tmp_path, monkeypatch):
+    """FEATURES F-57's done-criterion: the adapter runs a fixture task end to end with no wrapper script. The real
+    `claude` cannot run in CI; tests/fixtures/fake_claude.py stands in, refusing any argv other than the pinned one."""
+    calls = _golden_calls()[:2]
+    fake_claude = Path(__file__).parent.parent / "fixtures" / "fake_claude.py"
+    argv_log = tmp_path / "argv.json"
+    monkeypatch.setenv("FAKE_CLAUDE_SPECS", json.dumps([_spec(c.tool_name, c.arguments) for c in calls]))
+    monkeypatch.setenv("FAKE_CLAUDE_ARGV_LOG", str(argv_log))
+    monkeypatch.setenv("FAKE_CLAUDE_READ_STDIN", "1")  # found by audit: an open stdin pipe stalled every run
+    executable = json.dumps([sys.executable, str(fake_claude)])
+    config_path = _write_config(tmp_path, VALID_YAML_NO_AGENT + f"\nagent:\n  adapter: claude-code\n  executable: {executable}\n")
+
+    out = io.StringIO()
+    started = time.monotonic()
+    run_run(
+        config_path=config_path, fixture=_task_corpus(tmp_path, 2), server_name=GOLDEN_SERVER,
+        task_id="claude_code_task", prompt="List the files {proxy.url}", operator="description_update",
+        runs_dir=tmp_path / "runs", repeats=3, timeout_s=30.0, output_stream=out, assume_yes=True,
+    )
+    # Timed (CLAUDE.md): 6 agent runs that each waited on stdin would take 6 x 30 s; a closed stdin takes seconds.
+    assert time.monotonic() - started < 60
+    output = out.getvalue()
+    assert "BEHAVIOR  INCONCLUSIVE" in output  # 3 runs per arm: the same bar as the hand-written http test above
+    assert "on-path share: baseline 100% → mutated 100% (drop 0.00" in output
+    logged = json.loads(argv_log.read_text(encoding="utf-8"))
+    argv = logged["argv"]
+    assert argv[:2] == ["-p", "List the files {proxy.url}"]  # a prompt's own text is never rewritten
+    # Claude Code reads CLAUDE.md and auto-memory from its working directory and every parent: the agent must not
+    # start inside the user's project, where those describe unrelated work. A fresh temp directory, removed after.
+    agent_cwd = Path(logged["cwd"]).resolve()
+    assert tmp_path.resolve() not in agent_cwd.parents and agent_cwd != tmp_path.resolve()
+    assert Path.cwd().resolve() not in agent_cwd.parents and agent_cwd != Path.cwd().resolve()
+    assert agent_cwd.name.startswith("drifter-agent-")
+    assert not agent_cwd.exists()
+    assert "{proxy.url}" not in argv[3]
+    assert json.loads(argv[3])["mcpServers"]["filesystem"]["url"].startswith("http://127.0.0.1:")
+
+
+def test_claude_code_not_installed_is_a_config_error_before_anything_runs(tmp_path, monkeypatch):
+    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+    config_path = _write_config(tmp_path, VALID_YAML_NO_AGENT + "\nagent: claude-code\n")
+    out = io.StringIO()
+    with pytest.raises(ConfigError, match=r"`claude` was not found on PATH.*agent\.executable"):
+        run_run(
+            config_path=config_path, fixture=_task_corpus(tmp_path, 2), server_name=GOLDEN_SERVER,
+            task_id="t", prompt="p", runs_dir=tmp_path / "runs", output_stream=out, assume_yes=True,
+        )
+    assert "Planned:" not in out.getvalue()  # refused before the preview, so nothing was offered for confirmation
+    assert not (tmp_path / "runs").exists()
+
+
+@pytest.mark.parametrize(("prompt", "message"), [("", "needs a task prompt"), ("-v please", "starts with `-`")])
+def test_a_prompt_claude_code_would_misread_is_refused_up_front(tmp_path, prompt, message):
+    """Found by audit: `claude -p ""` has no task, and a prompt starting with `-` would be parsed as an option."""
+    executable = json.dumps([sys.executable, "unused.py"])
+    config_path = _write_config(tmp_path, VALID_YAML_NO_AGENT + f"\nagent:\n  adapter: claude-code\n  executable: {executable}\n")
+    with pytest.raises(ConfigError, match=re.escape(message)):
+        run_run(
+            config_path=config_path, fixture=_task_corpus(tmp_path, 2), server_name=GOLDEN_SERVER, task_id="t",
+            prompt=prompt, runs_dir=tmp_path / "runs", output_stream=io.StringIO(), assume_yes=True,
+        )
+
+
+def test_a_dry_run_does_not_need_claude_installed(tmp_path, monkeypatch):
+    """Found by audit: planning a run (for example on a CI box) must not depend on the agent being installed."""
+    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+    config_path = _write_config(tmp_path, VALID_YAML_NO_AGENT + "\nagent: claude-code\n")
+    out = io.StringIO()
+    assert run_run(
+        config_path=config_path, fixture=_task_corpus(tmp_path, 2), server_name=GOLDEN_SERVER, task_id="t",
+        prompt="p", runs_dir=tmp_path / "runs", output_stream=out, dry_run=True,
+    ) is None
+    assert "Dry run — no agent runs were started." in out.getvalue()
+
+
+def test_the_agent_working_directory_is_removed_even_when_the_run_fails(tmp_path, monkeypatch):
+    import mcp_drifter.cli.run as run_module
+
+    seen: list[Path] = []
+
+    def failing_comparison(**kwargs):
+        seen.append(kwargs["agent_cwd"])
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(run_module, "run_mutation_comparison", failing_comparison)
+    executable = json.dumps([sys.executable, "unused.py"])
+    config_path = _write_config(tmp_path, VALID_YAML_NO_AGENT + f"\nagent:\n  adapter: claude-code\n  executable: {executable}\n")
+    with pytest.raises(KeyboardInterrupt):
+        run_run(
+            config_path=config_path, fixture=_task_corpus(tmp_path, 2), server_name=GOLDEN_SERVER, task_id="t",
+            prompt="p", runs_dir=tmp_path / "runs", output_stream=io.StringIO(), assume_yes=True,
+        )
+    (agent_cwd,) = seen
+    assert agent_cwd.name.startswith("drifter-agent-")
+    assert not agent_cwd.exists()

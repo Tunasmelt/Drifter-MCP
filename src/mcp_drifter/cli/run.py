@@ -58,11 +58,14 @@ see `replay/corpus.py` and docs/SPEC.md §7's own cross-reference.
 from __future__ import annotations
 
 import json
+import shutil
 import sys
+import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 from typing import TextIO
 
+from mcp_drifter.cli.agent_adapters import PROXY_URL_TOKEN, AdapterError, adapter_command
 from mcp_drifter.cli.config import ConfigError, PolicyConfig, effective_policy, find_task, load_config, load_project_calibration
 from mcp_drifter.cli.report_format import RunResult, render_run_result
 from mcp_drifter.cli.stats import resolve_runs_dir
@@ -135,6 +138,8 @@ def run_mutation_comparison(
     timeout_s: float | None = DEFAULT_TIMEOUT_S,
     agent_mode: str = "subprocess",
     agent_env_var: str = "DRIFTER_PROXY_URL",
+    agent_cwd: Path | None = None,
+    agent_url_arg: int | None = None,
     policy: PolicyConfig | None = None,
     budget: int | None = None,
     max_wall_time_s: float | None = None,
@@ -268,6 +273,8 @@ def run_mutation_comparison(
             timeout_s=timeout_s,
             agent_mode=agent_mode,
             env_var=agent_env_var,
+            cwd=agent_cwd,
+            adapter_url_arg=agent_url_arg,
             corpus_facts=facts,
             authored_responses=authored,
             calibration=calibration,
@@ -318,6 +325,8 @@ def run_mutation_comparison(
             synthetic_tool_names=synthetic_tool_names,
             agent_mode=agent_mode,
             env_var=agent_env_var,
+            cwd=agent_cwd,
+            adapter_url_arg=agent_url_arg,
             inverse_map=inverse_map,
             corpus_facts=facts,
             authored_responses=authored,
@@ -471,6 +480,40 @@ def run_run(
     if task is not None and not prompt:
         prompt = task.prompt
 
+    # F-57: a built-in adapter is resolved to its pinned argv here, before anything is shown or spent, so anything it
+    # cannot run fails once, up front, not once per repeat.
+    agent_url_arg: int | None = None
+    if config.agent.adapter is not None:
+        try:
+            agent_command = adapter_command(config.agent.adapter, server_name, config.agent.executable)
+        except AdapterError as exc:
+            raise ConfigError(str(exc)) from None
+        if not prompt:
+            raise ConfigError(
+                f"agent: {config.agent.adapter} needs a task prompt: pass --prompt, or --task-id of a task in "
+                "drifter.yaml that has one."
+            )
+        if prompt.startswith("-"):
+            raise ConfigError(
+                f"agent: {config.agent.adapter}: the task prompt starts with `-`, which the agent CLI would read as "
+                "an option. Reword it so it starts with something else."
+            )
+        if config.agent.executable is None and not dry_run:
+            # Resolved now (PATHEXT included on Windows) so a missing install fails once, up front. A dry run only
+            # plans, so it does not need the agent installed.
+            program = shutil.which(agent_command[0])
+            if program is None:
+                raise ConfigError(
+                    f"agent: {config.agent.adapter} needs `{agent_command[0]}`, and `{agent_command[0]}` was not found "
+                    "on PATH. Install it, or set `agent.executable` (for example "
+                    "`[npx, '@anthropic-ai/claude-code']`)."
+                )
+            agent_command = [program, *agent_command[1:]]
+        # Located before `{task.prompt}` is filled in, so the URL can only ever land in the adapter's own argument.
+        agent_url_arg = next(i for i, token in enumerate(agent_command) if PROXY_URL_TOKEN in token)
+    else:
+        agent_command = config.agent.command
+
     # DEC-027(b): resolve the corpus once, up front, and SHOW what it holds
     # before anything is spent -- a thin or wrong-server corpus is the single
     # most likely reason a verdict later comes back UNKNOWN, and the user can
@@ -510,29 +553,40 @@ def run_run(
             output_stream.write("Aborted — no agent runs were started.\n")
             return None
 
-    result = run_mutation_comparison(
-        task_id=task_id,
-        prompt=prompt,
-        assertions=assertions,
-        fixture=fixture,
-        server_name=server_name,
-        agent_command=config.agent.command,
-        operator=operator,
-        session_dir=session_dir,
-        raw_dir=raw_dir,
-        seed=seed,
-        repeats=repeats,
-        timeout_s=timeout_s,
-        calibration=calibration,
-        agent_mode=config.agent.mode,
-        agent_env_var=config.agent.env_var,
-        policy=run_policy,
-        budget=budget,
-        max_wall_time_s=max_wall_time_s,
-        adaptive=adaptive,
-        replay_discovered_values=replay_discovered_values,
-        response_fixture=response_fixture,
-    )
+    # F-57: Claude Code reads CLAUDE.md and auto-memory from its working directory and every parent, so a built-in
+    # adapter's agent starts in a fresh empty directory outside the project, removed after. (User-level memory and
+    # settings, ~/.claude, still load: only the project's context is kept out.)
+    # Created only now, after confirmation, so --dry-run stays side-effect free.
+    agent_cwd = Path(tempfile.mkdtemp(prefix="drifter-agent-")) if config.agent.adapter is not None else None
+    try:
+        result = run_mutation_comparison(
+            task_id=task_id,
+            prompt=prompt,
+            assertions=assertions,
+            fixture=fixture,
+            server_name=server_name,
+            agent_command=agent_command,
+            operator=operator,
+            session_dir=session_dir,
+            raw_dir=raw_dir,
+            seed=seed,
+            repeats=repeats,
+            timeout_s=timeout_s,
+            calibration=calibration,
+            agent_mode=config.agent.mode,
+            agent_env_var=config.agent.env_var,
+            agent_cwd=agent_cwd,
+            agent_url_arg=agent_url_arg,
+            policy=run_policy,
+            budget=budget,
+            max_wall_time_s=max_wall_time_s,
+            adaptive=adaptive,
+            replay_discovered_values=replay_discovered_values,
+            response_fixture=response_fixture,
+        )
+    finally:
+        if agent_cwd is not None:
+            shutil.rmtree(agent_cwd, ignore_errors=True)
     output_stream.write(render_run_result(result))
     output_stream.write(f"experiment directory: {session_dir}\n")
     return result

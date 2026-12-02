@@ -38,6 +38,7 @@ overridden for the run.
 from __future__ import annotations
 
 import os
+import shutil
 import socket
 import sys
 from dataclasses import dataclass
@@ -48,6 +49,7 @@ import anyio
 import httpx2
 from mcp import ClientSession
 
+from mcp_drifter.cli.agent_adapters import AdapterError, adapter_command
 from mcp_drifter.cli.config import (
     AgentConfig,
     ConfigError,
@@ -239,6 +241,30 @@ def _check_http_agent_mode(agent: AgentConfig) -> ServerCheck:
     return ServerCheck("agent (mode: http)", True, "loopback binding OK")
 
 
+def _check_agent_adapter(agent: AgentConfig, servers: list[ServerConfig]) -> tuple[ServerCheck, list[str]]:
+    """F-57: what `drifter run` would refuse for a built-in adapter, said before a run. The program must be on PATH
+    (unless `executable` names it), and a server whose name the adapter cannot address is a warning, since the run
+    may use another server."""
+    assert agent.adapter is not None
+    name = f"agent ({agent.adapter})"
+    warnings = []
+    for server in servers:
+        try:
+            adapter_command(agent.adapter, server.name, agent.executable)
+        except AdapterError:
+            warnings.append(
+                f"[WARN] {name}: server {server.name!r} cannot be used with {agent.adapter} (names must be letters, "
+                "digits, `_` and `-`)\n"
+            )
+    if agent.executable is not None:
+        return ServerCheck(name, True, "executable set explicitly; not looked up on PATH"), warnings
+    program = adapter_command(agent.adapter, "probe", None)[0]
+    found = shutil.which(program)
+    if found is None:
+        return ServerCheck(name, False, f"`{program}` was not found on PATH; install it or set agent.executable"), warnings
+    return ServerCheck(name, True, f"`{program}` found at {found}"), warnings
+
+
 def run_doctor(config_path: Path | None = None, output_stream: TextIO = sys.stdout) -> bool:
     """Runs every Gate 1 doctor check, printing PASS/FAIL per check.
 
@@ -326,6 +352,12 @@ def run_doctor(config_path: Path | None = None, output_stream: TextIO = sys.stdo
         marker = "[ OK ]" if agent_check.ok else "[FAIL]"
         output_stream.write(f"{marker} {agent_check.name}: {agent_check.detail}\n")
         all_ok = all_ok and agent_check.ok
+    if config.agent is not None and config.agent.adapter is not None:
+        adapter_check, adapter_warnings = _check_agent_adapter(config.agent, config.servers)
+        marker = "[ OK ]" if adapter_check.ok else "[FAIL]"
+        output_stream.write(f"{marker} {adapter_check.name}: {adapter_check.detail}\n")
+        output_stream.writelines(adapter_warnings)
+        all_ok = all_ok and adapter_check.ok
 
     _report_replay_coverage(config, calibration, output_stream, config_path)
 

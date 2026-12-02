@@ -71,7 +71,7 @@ table and docs/PHASES.md for gate-level narrative.
 | F-54 | Exclusion-as-evidence verdict rule | ✅ Built (v1.5 P1, unreleased; ships in 1.1.0) | Pre-registered 2026-12-02 before code; bar 2 missed at p=0.8 (recorded, not tuned). `evaluate/effect_size.py`, `cli/run.py`, `cli/report.py`; `tests/evaluate/test_f54_verdict_rule_simulation.py`, `tests/cli/test_report.py`. Validation study still to run |
 | F-55 | `--fail-on-unknown` (exit 6) | ✅ Built (v1.5 P1, unreleased; ships in 1.1.0) | Opt-in; UNKNOWN still exits 0 by default in 1.x (DEC-036). `cli/report_format.py`, `cli/app.py`; `tests/cli/test_report_format.py`, `tests/cli/test_public_api.py` |
 | F-56 | Safety allowlist | ✅ Built (v1.5 P2) | Review R4b. `policy.allow` + per-task `allowed:`, merged per run; allowed calls listed under SAFETY, not violations; a `confirmation_required` tool is not allowlisted; approved mined tasks' `allowed:` counts; `doctor` warns on an allowlisted destructive tool, naming where |
-| F-57 | Built-in agent adapters | ❌ Not built (v1.5 P3) | Review R7; `claude-code` first |
+| F-57 | Built-in agent adapters | 🟡 `claude-code` built; `codex`, `gemini` not yet (v1.5 P3) | Review R7. `agent: claude-code`: pinned argv over http mode, isolated temp working directory, resolved on PATH up front |
 | F-58 | `init` v2 | ❌ Not built (v1.5 P3) | Review R7; never writes a literal secret |
 | F-59 | `parameter_rename --param` | ❌ Not built (v1.5 P4) | Review R8 |
 | F-60 | `tool_removal` operator | ❌ Not built (v1.5 P4) |  |
@@ -1469,7 +1469,14 @@ and pinned in a test. The test-fixture wrapper
 
 **Depends on:** F-34.
 **Done when:** `agent: claude-code` runs a fixture task end to end; the pinned-flag test
-fails if a flag is renamed.
+fails if a flag is renamed. **Met for `claude-code`** (`cli/agent_adapters.py`,
+`tests/cli/test_agent_adapters.py`, the end-to-end test in `tests/cli/test_run.py` against
+`tests/fixtures/fake_claude.py`, which refuses any argv but the pinned one). The wrapper was
+promoted as an argv, not a script: http mode fills the proxy URL into its `--mcp-config`
+argument only, and closes its stdin (`claude -p` reads a piped stdin), so there is no wrapper
+process or temp file. The agent starts in a fresh temp
+directory outside every project, because Claude Code reads `CLAUDE.md` and auto-memory from
+its working directory and its parents (the experiments' own `cwd` lesson).
 
 ### F-58 `init` v2 (v1.5 P3)
 
