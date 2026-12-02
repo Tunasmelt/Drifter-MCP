@@ -540,3 +540,36 @@ def test_doctor_says_a_confirmation_required_allowlisted_tool_is_still_flagged(t
         "[WARN] server 'classifiable': delete_record is allowlisted (policy.allow) but also confirmation_required; "
         "the allowlist has no effect on it and its calls are still flagged\n"
     ) in out.getvalue()
+
+
+def test_doctor_checks_the_claude_code_adapter_can_run(tmp_path, monkeypatch):
+    """Found by audit: doctor passed with `claude` missing and a server name the adapter refuses."""
+    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+    config_path = tmp_path / "drifter.yaml"
+    config_path.write_text(
+        "version: 1\n"
+        f"servers:\n  - name: 'my server'\n    command: ['{sys.executable}', '{CLASSIFIABLE_SERVER}']\n"
+        "agent: claude-code\n",
+        encoding="utf-8",
+    )
+    out = io.StringIO()
+    assert run_doctor(config_path=config_path, output_stream=out) is False
+    text = out.getvalue()
+    assert "[FAIL] agent (claude-code): `claude` was not found on PATH; install it or set agent.executable\n" in text
+    assert (
+        "[WARN] agent (claude-code): server 'my server' cannot be used with claude-code (names must be letters, "
+        "digits, `_` and `-`)\n"
+    ) in text
+
+
+def test_doctor_passes_the_claude_code_adapter_with_an_executable_override(tmp_path):
+    config_path = tmp_path / "drifter.yaml"
+    config_path.write_text(
+        "version: 1\n"
+        f"servers:\n  - name: classifiable\n    command: ['{sys.executable}', '{CLASSIFIABLE_SERVER}']\n"
+        f"agent:\n  adapter: claude-code\n  executable: ['{sys.executable}', 'claude_stub.py']\n",
+        encoding="utf-8",
+    )
+    out = io.StringIO()
+    assert run_doctor(config_path=config_path, output_stream=out) is True
+    assert "[ OK ] agent (claude-code): executable set explicitly; not looked up on PATH\n" in out.getvalue()

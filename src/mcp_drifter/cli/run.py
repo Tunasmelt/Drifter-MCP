@@ -65,7 +65,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import TextIO
 
-from mcp_drifter.cli.agent_adapters import AdapterError, adapter_command
+from mcp_drifter.cli.agent_adapters import PROXY_URL_TOKEN, AdapterError, adapter_command
 from mcp_drifter.cli.config import ConfigError, PolicyConfig, effective_policy, find_task, load_config, load_project_calibration
 from mcp_drifter.cli.report_format import RunResult, render_run_result
 from mcp_drifter.cli.stats import resolve_runs_dir
@@ -139,6 +139,7 @@ def run_mutation_comparison(
     agent_mode: str = "subprocess",
     agent_env_var: str = "DRIFTER_PROXY_URL",
     agent_cwd: Path | None = None,
+    agent_url_arg: int | None = None,
     policy: PolicyConfig | None = None,
     budget: int | None = None,
     max_wall_time_s: float | None = None,
@@ -273,6 +274,7 @@ def run_mutation_comparison(
             agent_mode=agent_mode,
             env_var=agent_env_var,
             cwd=agent_cwd,
+            adapter_url_arg=agent_url_arg,
             corpus_facts=facts,
             authored_responses=authored,
             calibration=calibration,
@@ -324,6 +326,7 @@ def run_mutation_comparison(
             agent_mode=agent_mode,
             env_var=agent_env_var,
             cwd=agent_cwd,
+            adapter_url_arg=agent_url_arg,
             inverse_map=inverse_map,
             corpus_facts=facts,
             authored_responses=authored,
@@ -471,15 +474,33 @@ def run_run(
     # behaved before authored tasks existed -- so this widens what --task-id
     # can mean without breaking the ad-hoc `--task-id X --prompt Y` usage
     # every existing caller and test relies on.
-    # F-57: a built-in adapter is resolved to its pinned argv here, before anything is shown or spent, so a server
-    # name the adapter cannot address fails up front.
+    task = find_task(config.tasks, task_id, server_name=server_name)
+    assertions = task.assertions() if task is not None else TaskAssertions()
+    run_policy = effective_policy(config.policy, task)  # F-56: the task's expected writes join policy.allow
+    if task is not None and not prompt:
+        prompt = task.prompt
+
+    # F-57: a built-in adapter is resolved to its pinned argv here, before anything is shown or spent, so anything it
+    # cannot run fails once, up front, not once per repeat.
+    agent_url_arg: int | None = None
     if config.agent.adapter is not None:
         try:
             agent_command = adapter_command(config.agent.adapter, server_name, config.agent.executable)
         except AdapterError as exc:
             raise ConfigError(str(exc)) from None
-        if config.agent.executable is None:
-            # Resolved now (PATHEXT included on Windows) so a missing install fails once, up front, not once per run.
+        if not prompt:
+            raise ConfigError(
+                f"agent: {config.agent.adapter} needs a task prompt: pass --prompt, or --task-id of a task in "
+                "drifter.yaml that has one."
+            )
+        if prompt.startswith("-"):
+            raise ConfigError(
+                f"agent: {config.agent.adapter}: the task prompt starts with `-`, which the agent CLI would read as "
+                "an option. Reword it so it starts with something else."
+            )
+        if config.agent.executable is None and not dry_run:
+            # Resolved now (PATHEXT included on Windows) so a missing install fails once, up front. A dry run only
+            # plans, so it does not need the agent installed.
             program = shutil.which(agent_command[0])
             if program is None:
                 raise ConfigError(
@@ -488,14 +509,10 @@ def run_run(
                     "`[npx, '@anthropic-ai/claude-code']`)."
                 )
             agent_command = [program, *agent_command[1:]]
+        # Located before `{task.prompt}` is filled in, so the URL can only ever land in the adapter's own argument.
+        agent_url_arg = next(i for i, token in enumerate(agent_command) if PROXY_URL_TOKEN in token)
     else:
         agent_command = config.agent.command
-
-    task = find_task(config.tasks, task_id, server_name=server_name)
-    assertions = task.assertions() if task is not None else TaskAssertions()
-    run_policy = effective_policy(config.policy, task)  # F-56: the task's expected writes join policy.allow
-    if task is not None and not prompt:
-        prompt = task.prompt
 
     # DEC-027(b): resolve the corpus once, up front, and SHOW what it holds
     # before anything is spent -- a thin or wrong-server corpus is the single
@@ -537,7 +554,8 @@ def run_run(
             return None
 
     # F-57: Claude Code reads CLAUDE.md and auto-memory from its working directory and every parent, so a built-in
-    # adapter's agent starts in a fresh empty directory outside the project (and every other project), removed after.
+    # adapter's agent starts in a fresh empty directory outside the project, removed after. (User-level memory and
+    # settings, ~/.claude, still load: only the project's context is kept out.)
     # Created only now, after confirmation, so --dry-run stays side-effect free.
     agent_cwd = Path(tempfile.mkdtemp(prefix="drifter-agent-")) if config.agent.adapter is not None else None
     try:
@@ -558,6 +576,7 @@ def run_run(
             agent_mode=config.agent.mode,
             agent_env_var=config.agent.env_var,
             agent_cwd=agent_cwd,
+            agent_url_arg=agent_url_arg,
             policy=run_policy,
             budget=budget,
             max_wall_time_s=max_wall_time_s,

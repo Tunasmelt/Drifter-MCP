@@ -1472,8 +1472,9 @@ and pinned in a test. The test-fixture wrapper
 fails if a flag is renamed. **Met for `claude-code`** (`cli/agent_adapters.py`,
 `tests/cli/test_agent_adapters.py`, the end-to-end test in `tests/cli/test_run.py` against
 `tests/fixtures/fake_claude.py`, which refuses any argv but the pinned one). The wrapper was
-promoted as an argv, not a script: http mode substitutes `{proxy.url}` into it, so there is
-no wrapper process, temp file or extra shutdown path. The agent starts in a fresh temp
+promoted as an argv, not a script: http mode fills the proxy URL into its `--mcp-config`
+argument only, and closes its stdin (`claude -p` reads a piped stdin), so there is no wrapper
+process or temp file. The agent starts in a fresh temp
 directory outside every project, because Claude Code reads `CLAUDE.md` and auto-memory from
 its working directory and its parents (the experiments' own `cwd` lesson).
 

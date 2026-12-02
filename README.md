@@ -222,7 +222,9 @@ test's tools available (built-in tools off, your own MCP servers ignored, nothin
 your session history), in a fresh temp directory so your project's `CLAUDE.md` doesn't leak
 into the task. `claude` must be on PATH, or set
 `agent: {adapter: claude-code, executable: [npx, '@anthropic-ai/claude-code']}`. The server's
-name in `drifter.yaml` must be letters, digits, `_` and `-`. For any other agent, write the
+name in `drifter.yaml` must be letters, digits, `_` and `-`, and the task prompt must not start
+with `-`. `drifter doctor` checks both. Your user-level `~/.claude` settings and memory still
+apply. For any other agent, write the
 command yourself:
 
 ```yaml

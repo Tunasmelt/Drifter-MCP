@@ -94,6 +94,7 @@ Four scope decisions, stated explicitly rather than discovered mid-review:
 from __future__ import annotations
 
 import os
+import subprocess
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
@@ -135,6 +136,7 @@ def make_run_once(
     budget_exceeded: Callable[[], bool] | None = None,
     budget_record: Callable[[], None] | None = None,
     calibration: Calibration | None = None,
+    adapter_url_arg: int | None = None,
 ):
     """Binds `run_agent_subprocess`'s (or, for `agent_mode="http"`,
     `run_agent_subprocess_http`'s — F-38) fixed parameters once and
@@ -220,6 +222,7 @@ def make_run_once(
                 budget_exceeded,
                 budget_record,
                 calibration,
+                adapter_url_arg,
             )
         return anyio.run(
             run_agent_subprocess,
@@ -423,6 +426,7 @@ async def run_agent_subprocess_http(
     budget_exceeded: Callable[[], bool] | None = None,
     budget_record: Callable[[], None] | None = None,
     calibration: Calibration | None = None,
+    adapter_url_arg: int | None = None,
 ) -> Path:
     """The `mode: http` sibling of `run_agent_subprocess` (F-38, docs/SPEC.md
     §5.1): instead of wiring the spawned agent's own stdin/stdout to an
@@ -465,10 +469,16 @@ async def run_agent_subprocess_http(
         # this fix. `os.environ` is the real inherited base; `env` and
         # `env_var` are overlaid on top of it, never a replacement for it.
         process_env = {**os.environ, **(env or {}), env_var: url}
-        # F-57: an agent that takes its server URL as an argument (a built-in adapter's `--mcp-config`) gets it here,
-        # the only point where the URL exists before the agent starts.
-        argv = [token.replace(PROXY_URL_TOKEN, url) for token in command]
-        process = await anyio.open_process(argv, env=process_env, cwd=cwd)
+        # F-57: a built-in adapter takes the URL as an argument (`adapter_url_arg`, the index of its `--mcp-config`
+        # value), filled in here, the only point where the URL exists before the agent starts. Only that one token:
+        # never a user's own `command`, never the task prompt's text. Its stdin is closed, not an open pipe: `claude
+        # -p` reads a piped stdin into the prompt and waits for its end, which stalled every run until the timeout.
+        argv = list(command)
+        stdin = subprocess.PIPE  # anyio's own default, unchanged for every other http-mode agent
+        if adapter_url_arg is not None:
+            argv[adapter_url_arg] = argv[adapter_url_arg].replace(PROXY_URL_TOKEN, url)
+            stdin = subprocess.DEVNULL
+        process = await anyio.open_process(argv, env=process_env, cwd=cwd, stdin=stdin)
         run_outcome, exit_code = "interrupted", None
         try:
             async with anyio.create_task_group() as tg:

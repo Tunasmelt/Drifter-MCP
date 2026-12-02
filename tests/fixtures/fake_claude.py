@@ -29,6 +29,11 @@ assert rest == [
     "--strict-mcp-config", "--tools", "", "--allowedTools", f"mcp__{name}__*", "--no-session-persistence",
 ], rest
 
+# The real `claude -p` reads a piped stdin into the prompt and waits for its end; FAKE_CLAUDE_READ_STDIN makes this
+# stand-in do the same, so a test can prove Drifter closes it.
+if os.environ.get("FAKE_CLAUDE_READ_STDIN"):
+    sys.stdin.read()
+
 os.environ["DRIFTER_PROXY_URL"] = entry["url"]
 sys.argv = [str(Path(__file__).with_name("scripted_agent.py")), *json.loads(os.environ["FAKE_CLAUDE_SPECS"])]
 runpy.run_path(sys.argv[0], run_name="__main__")
