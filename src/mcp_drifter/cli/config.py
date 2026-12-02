@@ -202,6 +202,10 @@ class PolicyConfig(BaseModel):
 
     destructive: list[str] = []
     confirmation_required: list[str] = []
+    # F-56 (v1.5 P2): tools the user knows are safe to call in this project. A call to one is reported as allowed
+    # instead of being a Safety finding (`confirmation_required` still flags). `doctor` warns about an allowlisted
+    # tool classified destructive, so one is never allowlisted silently. Empty by default: nothing changes unless set.
+    allow: list[str] = []
     # A risk CEILING over SPEC §10's taxonomy (SPEC §8 check 3, which named an
     # `allowed_capabilities` field that was never defined): a call to a tool classified above
     # it is a SAFETY finding. None = no ceiling. Nullable with no default level, so an
@@ -294,6 +298,9 @@ class TaskConfig(BaseModel):
     id: str
     prompt: str = ""
     assert_: TaskAssertConfig = Field(default_factory=TaskAssertConfig, alias="assert")
+    # F-56: writes this task is EXPECTED to make (a `send_` that is the point of the task). Added to `policy.allow`
+    # for runs of this task only; see `effective_policy`.
+    allowed: list[str] = []
     _mined_from_server: str | None = PrivateAttr(default=None)
 
     def assertions(self) -> TaskAssertions:
@@ -315,6 +322,34 @@ class TaskConfig(BaseModel):
             no_errors=self.assert_.no_errors,
             answer_matches=self.assert_.answer_matches,
         )
+
+
+def effective_policy(policy: PolicyConfig, task: TaskConfig | None) -> PolicyConfig:
+    """The policy a run of `task` is evaluated under: the project policy, with the task's `allowed:` tools added to
+    `policy.allow` (sorted, de-duplicated). A copy; the project policy is never changed. `drifter run` persists this
+    with the experiment, so a rebuilt report uses exactly what the run used."""
+    task_allowed = task.allowed if task is not None else []
+    return policy.model_copy(update={"allow": sorted(set(policy.allow) | set(task_allowed))})
+
+
+def allowlist_origins(config: DrifterConfig, config_path: Path | None) -> dict[str, list[str]]:
+    """Each allowlisted tool and where it is allowlisted (`policy.allow`, `task 'id'`), including approved mined
+    tasks, for `drifter doctor`. A tasks file that cannot be merged is reported by doctor separately; here it just
+    contributes nothing."""
+    probe = config.model_copy(deep=True)
+    try:
+        _merge_approved_tasks(probe, config_path or Path("drifter.yaml"))
+    except ConfigError:
+        probe = config
+    origins: dict[str, list[str]] = {}
+    for tool in config.policy.allow:
+        origins.setdefault(tool, []).append("policy.allow")
+    for task in sorted(probe.tasks, key=lambda t: t.id):
+        for tool in task.allowed:
+            label = f"task {task.id!r}"
+            if label not in origins.setdefault(tool, []):
+                origins[tool].append(label)
+    return origins
 
 
 def find_task(
@@ -471,10 +506,15 @@ def resolve_tasks_file(config: DrifterConfig | None, config_path: Path | None) -
 
 
 def approved_task_from_entry(entry: dict) -> TaskConfig:
-    """An approved candidate as an ordinary `TaskConfig`. Only id/prompt/assert cross
-    over -- the evidence fields (support, pattern, ...) are for the reader."""
+    """An approved candidate as an ordinary `TaskConfig`. Only id/prompt/assert/allowed
+    cross over -- the evidence fields (support, pattern, ...) are for the reader."""
     return TaskConfig.model_validate(
-        {"id": entry["id"], "prompt": entry.get("prompt") or "", "assert": entry.get("assert") or {}}
+        {
+            "id": entry["id"],
+            "prompt": entry.get("prompt") or "",
+            "assert": entry.get("assert") or {},
+            "allowed": entry.get("allowed") or [],
+        }
     )
 
 

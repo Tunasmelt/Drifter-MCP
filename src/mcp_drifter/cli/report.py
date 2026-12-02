@@ -47,6 +47,8 @@ from mcp_drifter.cli.config import (
     DrifterConfig,
     PolicyConfig,
     assertions_for,
+    effective_policy,
+    find_task,
     load_config,
     load_project_calibration,
 )
@@ -164,7 +166,7 @@ def build_report_result(
         path_of_interest=path_of_interest, path_source=path_source, rule=rule,
     )
     safety = evaluate_safety_across_arms(
-        session_dir, policy.destructive, policy.confirmation_required, policy.max_risk
+        session_dir, policy.destructive, policy.confirmation_required, policy.max_risk, policy.allow
     )
 
     # F-24: unlike `mutation_log`, task assertions ARE reconstructable from
@@ -210,7 +212,9 @@ def run_report(
     if runs_dir is None:
         config = load_config(config_path)
         runs_dir = resolve_runs_dir(config, config_path)
-    policy = config.policy if config is not None else None
+    # F-56: the run's policy is the project policy plus the task's `allowed:`; a directory with persisted settings
+    # uses those instead (`build_report_result`).
+    policy = effective_policy(config.policy, find_task(config.tasks, task_id)) if config is not None else None
     assertions = assertions_for(config.tasks, task_id) if config is not None else TaskAssertions()
 
     result = build_report_result(

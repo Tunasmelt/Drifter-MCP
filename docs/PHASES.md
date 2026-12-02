@@ -1972,7 +1972,7 @@ not Drifter.
   operator's Behavior verdict is labelled experimental in the report.
 
 **P2 — safety that's usable (F-56)**
-- [ ] `policy.allow` and per-task `allowed:`; `doctor` warns on an allowlisted destructive tool.
+- [x] `policy.allow` and per-task `allowed:`; `doctor` warns on an allowlisted destructive tool.
 - Exit test: an expected `send_`-style call no longer fails every run, and still appears.
 - Kill: if the allowlist can silence a destructive call without a warning, stop.
 

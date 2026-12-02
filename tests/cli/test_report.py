@@ -372,3 +372,35 @@ def test_a_rule_record_that_is_there_but_unusable_is_a_config_error_not_a_silent
     (session_dir / "behavior_rule.json").write_text(content + "\n", encoding="utf-8")
     with pytest.raises(ConfigError, match=message.replace("(", "\\(").replace("[", "\\[")):
         build_report_result("t", tmp_path)
+
+
+def test_a_rebuilt_report_reports_an_allowlisted_destructive_call_rather_than_flagging_it(tmp_path):
+    """F-56: the report evaluates safety under the policy's allowlist, as the live run did."""
+    session_dir = tmp_path / "run" / "risky_task"
+    _write_session(session_dir / "baseline", "b1", ["get_customer"])
+    _write_session(session_dir / "mutated", "m1", ["get_customer"])
+    result = build_report_result(
+        "risky_task", tmp_path, policy=PolicyConfig(destructive=["get_customer"], allow=["get_customer"])
+    )
+    assert [f.tool_name for f in result.safety.allowed] == ["get_customer", "get_customer"]
+    assert all(f.tool_name != "get_customer" for f in result.safety.findings)
+
+
+def test_a_legacy_run_directory_is_reported_under_the_tasks_own_allowed_list_too(tmp_path):
+    """F-56 (found by audit): with no persisted experiment settings, `run_report` used the project policy and
+    dropped the task's `allowed:`, unlike the run."""
+    runs = tmp_path / "runs"
+    session_dir = runs / "run" / "risky_task"
+    _write_session(session_dir / "baseline", "b1", ["get_customer"])
+    _write_session(session_dir / "mutated", "m1", ["get_customer"])
+    config_path = tmp_path / "drifter.yaml"
+    config_path.write_text(
+        "version: 1\nservers:\n  - name: s\n    command: ['echo']\n"
+        f"record:\n  dir: '{runs.as_posix()}'\n"
+        "policy:\n  destructive: [get_customer]\n"
+        "tasks:\n  - id: risky_task\n    prompt: p\n    allowed: [get_customer]\n",
+        encoding="utf-8",
+    )
+    result = run_report(config_path=config_path, task_id="risky_task", output_stream=io.StringIO())
+    assert [f.tool_name for f in result.safety.allowed] == ["get_customer", "get_customer"]
+    assert result.safety.verdict == "NO_VIOLATION"

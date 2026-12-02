@@ -532,3 +532,20 @@ def test_lowering_min_length_to_one_proposes_the_single_tool_workflow(tmp_path):
     run_tasks_mine(config_path=config, calibration=Calibration(mine=Mine(min_length=1)), output_stream=out)
     assert "econ_lookup" in _candidates(config).read_text(encoding="utf-8")
     assert "in 6 of 6 trajectories (100%)" in out.getvalue()
+
+
+def test_an_approved_candidates_allowed_tools_carry_over_like_an_inline_tasks(tmp_path):
+    """F-56 (found by audit): `allowed:` on an approved mined task was silently dropped, so its expected write still
+    failed every run."""
+    import re
+
+    config, _ = _workspace(tmp_path)
+    _mine(config)
+    path = _candidates(config)
+    text = path.read_text(encoding="utf-8")
+    text = re.sub(r"^(\s*)prompt: ''", r"\1prompt: Invoice acme\n\1allowed: [create_invoice]", text, count=1, flags=re.M)
+    path.write_text(text, encoding="utf-8")
+    run_tasks_approve("search_get_customer_create_invoice", config_path=config, output_stream=io.StringIO())
+    task = find_task(load_config(config).tasks, "search_get_customer_create_invoice")
+    assert task is not None
+    assert task.allowed == ["create_invoice"]
