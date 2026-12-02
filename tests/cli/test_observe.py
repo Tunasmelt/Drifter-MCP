@@ -387,3 +387,23 @@ observe.run_observe(config)
 
     (recording,) = (tmp_path / ".drifter" / "runs").glob("*.jsonl")
     assert [record.record_type for record in read_session(recording)] == ["session_start", "session_end"]
+
+
+def test_observe_refuses_an_unset_env_reference_before_recording_anything(tmp_path, monkeypatch):
+    """F-58: a server's `${VAR}` env is resolved before the recorder exists, so a missing variable leaves no session
+    behind and names the variable, never a value."""
+    from mcp_drifter.cli.config import ConfigError
+    from mcp_drifter.cli.observe import run_observe
+
+    monkeypatch.delenv("DRIFTER_TEST_UNSET_KEY", raising=False)
+    monkeypatch.delenv("DRIFTER_RUNS_DIR", raising=False)
+    monkeypatch.delenv("DRIFTER_RAW_DIR", raising=False)
+    config_path = tmp_path / "drifter.yaml"
+    config_path.write_text(
+        "version: 1\nservers:\n  - name: s\n    command: [python, server.py]\n"
+        "    env: {API_KEY: '${DRIFTER_TEST_UNSET_KEY}'}\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ConfigError, match=r"needs \$DRIFTER_TEST_UNSET_KEY \(for API_KEY\)"):
+        run_observe(config_path=config_path, status_stream=io.StringIO())
+    assert not (tmp_path / ".drifter").exists()

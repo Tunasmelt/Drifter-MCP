@@ -37,6 +37,8 @@ into what `record/proxy.py` actually consumes.
 
 from __future__ import annotations
 
+import os
+import re
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
@@ -50,6 +52,16 @@ from mcp_drifter.cli.agent_adapters import BUILT_IN_ADAPTERS
 from mcp_drifter.evaluate.assertions import TaskAssertions
 from mcp_drifter.mine.candidates import CandidateFileError, approved_entries, read_candidates
 from mcp_drifter.record.calibration import Calibration, load_calibration
+
+
+_ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+_ENV_REFERENCE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
+
+
+def _env_reference(value: str) -> str | None:
+    """The variable a whole-value `${VAR}` reference names, else None (a literal, a default, or mixed text)."""
+    match = _ENV_REFERENCE.fullmatch(value)
+    return match.group(1) if match else None
 
 
 class ServerConfig(BaseModel):
@@ -70,6 +82,14 @@ class ServerConfig(BaseModel):
     # while this was only `extra="allow"`, an `auth:` block was silently accepted and ignored.
     # None means "no auth block"; `auth: {type: none}` is the explicit spelling of the same.
     auth: AuthConfig | None = None
+    # F-58 (v1.5 P3): environment for a `command` server, as references only: `{NAME: "${VAR}"}`, or a list of
+    # names (`[NAME]`, short for `{NAME: "${NAME}"}`). Resolved from Drifter's own environment when the server is
+    # started (`server_target`), on top of the MCP SDK's safe default environment. Anything else (a literal value,
+    # a non-string, a malformed entry, any `env` on a `url` server) is NOT passed, exactly as every `env:` block was
+    # ignored before F-58 (1.x: a config that loaded still loads), and is never kept on this model: only its key
+    # (or `entry N`, when the key itself may hold a value) goes into `env_ignored`, which doctor and observe report.
+    env: dict[str, str] = {}
+    env_ignored: list[str] = Field(default=[], exclude=True)
     # Where drifter.yaml lives, stamped by `load_config`: the token store must never be inside it (F-42),
     # and the commands that connect upstream would otherwise each have to thread the config path through.
     _project_root: Path | None = PrivateAttr(default=None)
@@ -110,6 +130,33 @@ class ServerConfig(BaseModel):
             )
         return v
 
+    @model_validator(mode="before")
+    @classmethod
+    def _env_keeps_references_only(cls, data: object) -> object:
+        if not isinstance(data, dict):
+            return data
+        raw = data.get("env")
+        entries: list[tuple[object, object]]
+        if raw is None:
+            entries = []
+        elif isinstance(raw, list):
+            entries = [(name, f"${{{name}}}" if isinstance(name, str) else None) for name in raw]
+        elif isinstance(raw, dict):
+            entries = list(raw.items())
+        else:
+            entries = [(None, None)]
+        kept: dict[str, str] = {}
+        ignored: list[str] = []
+        url_server = data.get("command") is None and data.get("url") is not None
+        for index, (key, value) in enumerate(entries, start=1):
+            if not isinstance(key, str) or not _ENV_NAME.fullmatch(key):
+                ignored.append(f"entry {index}")  # the key itself may be `NAME=value`: never repeated
+            elif url_server or not isinstance(value, str) or _env_reference(value) is None:
+                ignored.append(key)
+            else:
+                kept[key] = value
+        return {**data, "env": kept, "env_ignored": sorted(ignored, key=lambda k: (k.startswith("entry "), k))}
+
     @model_validator(mode="after")
     def _exactly_one_of_command_or_url(self) -> "ServerConfig":
         if (self.command is None) == (self.url is None):
@@ -145,6 +192,22 @@ class ServerConfig(BaseModel):
         return self
 
 
+def ignored_env_warnings(server: ServerConfig) -> list[str]:
+    """F-58: one line per `env` entry the server will not receive, naming the key (or `entry N`), never a value."""
+    lines = []
+    for key in server.env_ignored:
+        if key.startswith("entry "):
+            lines.append(f"server {server.name!r}: env {key} is not a variable name, so it is not passed to the server")
+        elif server.command is None:
+            lines.append(f"server {server.name!r}: env {key} is ignored: `env` applies to `command` servers")
+        else:
+            lines.append(
+                f"server {server.name!r}: env {key} is not a ${{VAR}} reference, so it is not passed to the server; "
+                f"export the value and write `{key}: \"${{{key}}}\"`"
+            )
+    return lines
+
+
 def server_target(server: ServerConfig) -> StdioServerParameters | str:
     """The one place `command` vs `url` gets turned into what `record/
     proxy.py`'s `run_passthrough_proxy`/`_connect_to_server` actually
@@ -157,7 +220,23 @@ def server_target(server: ServerConfig) -> StdioServerParameters | str:
     """
     if server.url is not None:
         return server.url
-    return StdioServerParameters(command=server.command[0], args=server.command[1:])
+    if server.command is None:  # unreachable: ServerConfig requires exactly one of command or url
+        raise ConfigError(f"server {server.name!r} has neither `command` nor `url`")
+    if not server.env:
+        return StdioServerParameters(command=server.command[0], args=server.command[1:])
+    resolved: dict[str, str] = {}
+    for key, reference in server.env.items():
+        var = _env_reference(reference)
+        if var is None:  # unreachable: ServerConfig keeps only whole `${VAR}` references
+            raise ConfigError(f"server {server.name!r}: env {key} is not a ${{VAR}} reference")
+        value = os.environ.get(var)
+        if value is None:
+            raise ConfigError(
+                f"server {server.name!r} needs ${var} (for {key}), which is not set in this environment. "
+                f"Export it before starting Drifter."
+            )
+        resolved[key] = value
+    return StdioServerParameters(command=server.command[0], args=server.command[1:], env=resolved)
 
 
 class RecordConfig(BaseModel):

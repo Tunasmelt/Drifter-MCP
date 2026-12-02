@@ -573,3 +573,49 @@ def test_doctor_passes_the_claude_code_adapter_with_an_executable_override(tmp_p
     out = io.StringIO()
     assert run_doctor(config_path=config_path, output_stream=out) is True
     assert "[ OK ] agent (claude-code): executable set explicitly; not looked up on PATH\n" in out.getvalue()
+
+
+def test_a_servers_env_reference_reaches_the_spawned_server(tmp_path, monkeypatch):
+    """F-58 end to end: the variable named by `${VAR}` is resolved from Drifter's environment and handed to the real
+    spawned server (the MCP SDK otherwise passes only a small safe default environment)."""
+    gate = tmp_path / "needs_key.py"
+    gate.write_text(
+        "import os, runpy, sys\n"
+        "if os.environ.get('API_KEY') != 'value-from-drifter-env':\n"
+        "    sys.exit('API_KEY missing')\n"
+        f"runpy.run_path({str(CLASSIFIABLE_SERVER)!r}, run_name='__main__')\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("CRM_KEY", "value-from-drifter-env")
+    config_path = tmp_path / "drifter.yaml"
+    body = (
+        "version: 1\n"
+        f"servers:\n  - name: gated\n    command: ['{sys.executable}', '{gate}']\n"
+    )
+    config_path.write_text(body + "    env: {API_KEY: '${CRM_KEY}'}\n", encoding="utf-8")
+    out = io.StringIO()
+    assert run_doctor(config_path=config_path, output_stream=out) is True, out.getvalue()
+    assert "[ OK ] server 'gated': all " in out.getvalue()
+
+    config_path.write_text(body, encoding="utf-8")  # the same server without the env reference cannot start
+    assert run_doctor(config_path=config_path, output_stream=io.StringIO()) is False
+
+
+
+def test_doctor_names_ignored_env_entries_by_key_only(tmp_path):
+    config_path = tmp_path / "drifter.yaml"
+    config_path.write_text(
+        "version: 1\n"
+        f"servers:\n  - name: classifiable\n    command: ['{sys.executable}', '{CLASSIFIABLE_SERVER}']\n"
+        "    env: {API_KEY: sk-live-doctor-secret, 'X=sk-live-in-key': y}\n",
+        encoding="utf-8",
+    )
+    out = io.StringIO()
+    run_doctor(config_path=config_path, output_stream=out)
+    text = out.getvalue()
+    assert "sk-live" not in text
+    assert (
+        "[WARN] server 'classifiable': env API_KEY is not a ${VAR} reference, so it is not passed to the server; "
+        "export the value and write `API_KEY: \"${API_KEY}\"`\n"
+    ) in text
+    assert "[WARN] server 'classifiable': env entry 2 is not a variable name, so it is not passed to the server\n" in text

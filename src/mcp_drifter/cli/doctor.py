@@ -57,6 +57,7 @@ from mcp_drifter.cli.config import (
     PolicyConfig,
     ServerConfig,
     allowlist_origins,
+    ignored_env_warnings,
     load_config,
     load_project_calibration,
     tasks_file_problem,
@@ -280,6 +281,8 @@ def run_doctor(config_path: Path | None = None, output_stream: TextIO = sys.stdo
         output_stream.write(f"[FAIL] config ({display_path}): {e}\n")
         return False
     output_stream.write(f"[ OK ] config ({display_path}): parses, {len(config.servers)} server(s) declared\n")
+    for server in config.servers:
+        output_stream.writelines(f"[WARN] {line}\n" for line in ignored_env_warnings(server))
     # A broken tasks file only stops `run`/`report`, so it is a warning here, not a
     # failure: doctor's exit code 4 is for problems that stop the tool working.
     tasks_problem = tasks_file_problem(config, config_path)

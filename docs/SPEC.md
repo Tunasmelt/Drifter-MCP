@@ -636,6 +636,10 @@ version: 1
 servers:
   - name: crm
     command: ["npx", "-y", "@mcp/server-crm"]
+    env: {CRM_API_KEY: "${CRM_API_KEY}"}  # v1.5 (F-58) — `command` entries only; `${VAR}` references
+                                          # (or a list of names) resolved from Drifter's environment at
+                                          # spawn; anything else is not passed (as before F-58) and
+                                          # doctor/observe warn by key name, never value
   - name: remote-crm            # v1 (F-39) — a real server reached over HTTP instead
     url: "https://mcp.example.com/mcp"   # of a spawned local subprocess; mutually
                                           # exclusive with `command` on the same entry

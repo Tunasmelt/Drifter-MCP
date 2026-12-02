@@ -40,6 +40,7 @@ from mcp_drifter.cli.config import (
     ConfigError,
     DrifterConfig,
     ServerConfig,
+    ignored_env_warnings,
     load_config,
     load_project_calibration,
     server_target,
@@ -158,6 +159,10 @@ def run_observe(
 ) -> None:
     config = load_config(config_path, merge_tasks=False)
     server = select_server(config, server_name)
+    # F-58: resolved first, so a server `env` reference that is not set fails before anything is recorded.
+    target = server_target(server)
+    for line in ignored_env_warnings(server):
+        status_stream.write(f"drifter: warning: {line}\n")
 
     # DRIFTER_RUNS_DIR / DRIFTER_RAW_DIR take precedence over drifter.yaml
     # when set — same env vars, same precedence, as record/__main__.py.
@@ -197,7 +202,6 @@ def run_observe(
         # Same exit as a rejected credential, for the same reason: unwinding would wait on the agent's stdin.
         exit_on_upstream_rejection(recorder, status, status_stream, error)
 
-    target = server_target(server)
     description = server.url if server.url is not None else " ".join(server.command)
 
     def on_interrupt() -> None:

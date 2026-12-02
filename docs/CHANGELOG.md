@@ -6,6 +6,56 @@ not just a diff.
 
 ---
 
+## v1.5 P3: F-58 `init` v2 (`~/.claude.json`, `env` as references, `agent: claude-code`)
+
+Review R7: `init` read three locations and dropped every server's `env`. Building the fix found a
+deeper gap: `servers[].env` never existed. `extra="allow"` accepted an `env:` block and ignored it,
+and the MCP SDK hands a spawned server only a small safe default environment, so any server that
+needs a key could not start under `observe`, `doctor` or `run`. Now:
+
+- `servers[].env` is a real field for `command` servers: `{NAME: "${VAR}"}` or a list of names.
+  References resolve from Drifter's environment at spawn, over the SDK's default environment; an
+  unset one is a config error naming the variable, raised before `observe` records anything. A
+  server without `env` spawns exactly as before (`env=None`). Anything that is not a whole
+  `${VAR}` (a literal value, a number, a `NAME=value` list entry, any `env` on a `url` server) is
+  not passed, exactly as every `env:` block was ignored before, so every config that loaded still
+  loads (1.x); it is never kept on the model, and `doctor` and `observe` warn naming the key (or
+  `entry N`, when the key itself could hold a value), never the value. drifter.yaml holds no
+  secrets as far as Drifter is concerned: init never writes one, and one written by hand is not
+  used.
+- `init` also reads `~/.claude.json`: the local scope for this project (`projects` -> absolute
+  path -> `mcpServers`, as Claude Code's MCP docs show, checked 2026-12-02) and the top-level
+  `mcpServers` (user scope; the docs say only that it is in `~/.claude.json`, so this location is
+  inferred, read-only, and finds nothing if wrong). Order: `.mcp.json`, local, user, Cursor,
+  Claude Desktop; the first definition of a name wins, as before.
+- `env` is written as references only: a whole `${VAR}` is kept; a literal, a `${VAR:-default}`
+  or mixed text (both can carry a literal) becomes `${KEY}`, and `init` lists the names to export,
+  never the values.
+- Servers found in Claude Code's configs get `agent: claude-code` (F-57); otherwise the one-line
+  form is shown commented.
+
+Fixed before merge after a fresh-eyes audit, each with a red test: refusing a literal `env`
+would have made previously-loading configs exit 4 (now ignored with a warning, as above); the
+export list matched the kept definition by file, and local and user scope are the same file, so
+it named the losing scope's variable; a number or null `env` value dropped the whole server
+(now `${KEY}` plus an export line); a `NAME=value` list entry was echoed in an error; the local
+scope missed a differently spelled project path (now matched normalized); `init --classify`
+reported an unset variable as a generic fetch failure.
+
+Tests: FEATURES F-58's done-criterion (a `~/.claude.json` with a literal secret yields `${VAR}`
+and no secret bytes in drifter.yaml or the terminal); an end-to-end doctor run where the server
+refuses to start without the referenced variable; init tests made hermetic (they no longer read
+the machine's real home directory). Red tests first; each wiring point was mutated and the mutant
+killed.
+
+**Not built: `codex` and `gemini` adapters (F-57's remainder).** Their current documentation
+(fetched 2026-12-02) does not document a way to give one non-interactive run an MCP server
+without writing the user's own config files (Codex: `config.toml` only, the CLI reference page
+404s; Gemini CLI: `settings.json` only), and leaves built-in-tool restriction and MCP-call
+approval unverified or deprecated. Gemini CLI's docs also say it was replaced by Antigravity CLI
+for unpaid users on 2026-06-18. PHASES requires every flag verified against current
+documentation, never from memory, so neither is built; this is a decision for the maintainer.
+
 ## v1.5 P3: F-57 `agent: claude-code` (first built-in agent adapter)
 
 No agent worked out of the box (review R7): running Claude Code meant copying the experiments'
