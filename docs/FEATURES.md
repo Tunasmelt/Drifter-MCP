@@ -73,7 +73,7 @@ table and docs/PHASES.md for gate-level narrative.
 | F-56 | Safety allowlist | ✅ Built (v1.5 P2) | Review R4b. `policy.allow` + per-task `allowed:`, merged per run; allowed calls listed under SAFETY, not violations; a `confirmation_required` tool is not allowlisted; approved mined tasks' `allowed:` counts; `doctor` warns on an allowlisted destructive tool, naming where |
 | F-57 | Built-in agent adapters | 🟡 `claude-code` built; `codex`, `gemini` not yet (v1.5 P3) | Review R7. `agent: claude-code`: pinned argv over http mode, isolated temp working directory, resolved on PATH up front |
 | F-58 | `init` v2 | ✅ Built (v1.5 P3) | Review R7. Reads `~/.claude.json` (local + user scope); server `env` as `${VAR}` references only, literals replaced and reported by name; `agent: claude-code` for Claude Code sources; `servers[].env` now honoured at spawn |
-| F-59 | `parameter_rename --param` | ❌ Not built (v1.5 P4) | Review R8 |
+| F-59 | `parameter_rename --param` | ✅ Built (v1.5 P4) | Review R8. `drifter run --param TOOL.PARAM`; refused up front if it cannot be renamed; optional-and-unused warns as a no-op; default output unchanged |
 | F-60 | `tool_removal` operator | ❌ Not built (v1.5 P4) |  |
 | F-61 | `tool_rename` operator | ❌ Not built (v1.5 P4) |  |
 | F-62 | `param_now_required` operator | ❌ Not built (v1.5 P4) |  |
@@ -1507,7 +1507,10 @@ alphabetically.
 
 **Depends on:** F-40.
 **Done when:** `--param` renames the named property; the default output is byte-identical
-to 1.0.0.
+to 1.0.0. **Met** (`tests/mutate/test_parameter_rename.py`, `tests/cli/test_run.py`): only the
+named tool is mutated and logged; with no `--param` the operator's output is the default's,
+compared object for object. "Never used" is checked against this server's corpus before the
+run; `experiment.json` records `param`. `drifter run` only; `replay-serve --mutate` keeps the default.
 
 ### F-60 `tool_removal` operator (v1.5 P4)
 

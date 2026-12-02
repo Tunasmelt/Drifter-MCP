@@ -85,12 +85,19 @@ from mcp_drifter.replay.authored_responses import AuthoredResponseError, load_au
 from mcp_drifter.mutate.audit import write_mutation_audit
 from mcp_drifter.mutate.audit import manifest_changed
 from mcp_drifter.mutate.description_update import mutate_tool_manifest
-from mcp_drifter.mutate.parameter_rename import inverse_map_from_log, rename_tool_parameters
+from mcp_drifter.mutate.parameter_rename import (
+    ParameterRenameError,
+    check_rename_target,
+    inverse_map_from_log,
+    rename_tool_parameters,
+)
 from mcp_drifter.mutate.tool_addition import add_tool
 from mcp_drifter.policy.blast_radius import compute_blast_radius, render_blast_radius
 from mcp_drifter.policy.budget import BudgetTracker, budget_limited
 from mcp_drifter.policy.safety import evaluate_safety_across_arms
 from mcp_drifter.record.calibration import Calibration, load_calibration
+from mcp_drifter.record.reader import read_session
+from mcp_drifter.record.schema import ToolCall, ToolDescriptor
 from mcp_drifter.replay.corpus import load_corpus, render_corpus_summary
 from mcp_drifter.replay.coverage import estimate_coverage, render_coverage
 from mcp_drifter.replay.replay_store import ReplayStore
@@ -98,6 +105,30 @@ from mcp_drifter.replay.replay_store import ReplayStore
 OPERATORS = ("description_update", "tool_addition", "parameter_rename")
 
 DEFAULT_TIMEOUT_S = 60.0
+
+
+def _unused_optional_param_warning(
+    tool: ToolDescriptor, param: str, session_paths: Sequence[Path], server_name: str
+) -> str | None:
+    """F-59: renaming a parameter that is optional and that no recorded call to its tool ever sent cannot change
+    what the agent sends, so the experiment would test nothing. Said before the run, not discovered after it."""
+    schema = tool.input_schema if isinstance(tool.input_schema, dict) else {}
+    required = schema.get("required")
+    if isinstance(required, list) and param in required:
+        return None
+    for path in session_paths:
+        for record in read_session(path):
+            if (
+                isinstance(record, ToolCall)
+                and record.server == server_name  # another server's same-named tool says nothing about this one
+                and record.tool_name == tool.name
+                and param in record.arguments
+            ):
+                return None
+    return (
+        f"warning: {tool.name}.{param} is optional and no recorded call to {tool.name} used it, so renaming it "
+        "cannot change what the agent sends: this run tests nothing (a no-op)\n"
+    )
 
 
 def _template_command(command: list[str], prompt: str) -> list[str]:
@@ -147,6 +178,7 @@ def run_mutation_comparison(
     adaptive: bool = True,
     replay_discovered_values: bool = False,
     response_fixture: Path | None = None,
+    rename_param: tuple[str, str] | None = None,
 ) -> RunResult:
     """Runs the baseline arm, applies `operator` to the manifest, runs
     the mutated arm against the same task and agent, and scores
@@ -207,7 +239,10 @@ def run_mutation_comparison(
         mutated_tools, mutation_log = mutate_tool_manifest(original_tools, seed=seed)
         synthetic_tool_names: frozenset[str] = frozenset()
     elif operator == "parameter_rename":
-        mutated_tools, mutation_log = rename_tool_parameters(original_tools, seed=seed)
+        try:  # F-59: `rename_param` names the one property to rename; None keeps 1.0.0's default choice
+            mutated_tools, mutation_log = rename_tool_parameters(original_tools, seed=seed, target=rename_param)
+        except ParameterRenameError as exc:
+            raise ConfigError(str(exc)) from None
         synthetic_tool_names = frozenset()
     else:
         new_tool, entry = add_tool(original_tools, seed=seed)
@@ -239,6 +274,7 @@ def run_mutation_comparison(
         response_fixture=response_fixture,
         assertions=assertions or TaskAssertions(),
         policy=policy or PolicyConfig(),
+        param=f"{rename_param[0]}.{rename_param[1]}" if rename_param is not None else None,
         calibration=calibration,
         adaptive=adaptive,
         budget=budget,
@@ -416,6 +452,7 @@ def run_run(
     force: bool = False,
     replay_discovered_values: bool = False,
     response_fixture: Path | None = None,
+    param: str | None = None,
 ) -> RunResult | None:
     """F-31's own "Done when" bar, reframed honestly for what this command
     actually does today (no live MCP server mode exists — see
@@ -454,6 +491,16 @@ def run_run(
         )
     if server_name is None:
         raise ConfigError("drifter run needs --server: the server name the fixture session was recorded against.")
+    # F-59: `--param TOOL.PARAM` names the one property parameter_rename renames. Split on the LAST dot, since a tool
+    # name may contain one and a JSON-Schema property name does not in practice.
+    rename_target: tuple[str, str] | None = None
+    if param is not None:
+        if operator != "parameter_rename":
+            raise ConfigError(f"--param only applies to --operator parameter_rename (got --operator {operator}).")
+        tool_part, dot, param_part = param.rpartition(".")
+        if not dot or not tool_part or not param_part:
+            raise ConfigError(f"--param takes TOOL.PARAM (for example get_order.order_id); got {param!r}.")
+        rename_target = (tool_part, param_part)
 
     if runs_dir is None:
         runs_dir = resolve_runs_dir(config, config_path)
@@ -530,6 +577,14 @@ def run_run(
     output_stream.write(render_coverage(coverage, fidelity_floor=calibration.fidelity_floor) + "\n\n")
 
     original_tools = list(corpus.tools_served)
+    if rename_target is not None:
+        try:
+            target_tool = check_rename_target(original_tools, rename_target)
+        except ParameterRenameError as exc:
+            raise ConfigError(f"--param {param}: {exc}") from None
+        warning = _unused_optional_param_warning(target_tool, rename_target[1], corpus.session_paths, server_name)
+        if warning:
+            output_stream.write(warning)
     # Blast radius estimates the cost of ONE agent run, so it samples a
     # single session rather than the whole corpus -- summing every session's
     # calls would overstate a single run's cost by the corpus size. Of the
@@ -577,6 +632,7 @@ def run_run(
             agent_env_var=config.agent.env_var,
             agent_cwd=agent_cwd,
             agent_url_arg=agent_url_arg,
+            rename_param=rename_target,
             policy=run_policy,
             budget=budget,
             max_wall_time_s=max_wall_time_s,

@@ -33,6 +33,7 @@ def write_session(
     extra_tools: tuple[str, ...] = (),
     unsegmented_tail: list | None = None,
     replayed: bool = False,
+    schemas: dict[str, dict] | None = None,
 ) -> Path:
     """One session file. `trajectories` is a list of tool-name sequences.
 
@@ -40,13 +41,14 @@ def write_session(
     the arguments to differ between otherwise identical trajectories.
 
     `extra_tools` are advertised in the manifest but never called (what makes
-    "tools in no task" observable). `unsegmented_tail` are calls recorded after
+    "tools in no task" observable). `schemas` gives a tool a real input schema
+    (default: empty). `unsegmented_tail` are calls recorded after
     the last trajectory closed, with no `TrajectoryEnd` naming them.
     """
     directory.mkdir(parents=True, exist_ok=True)
     called = [_name(i) for traj in trajectories for i in traj] + [_name(i) for i in (unsegmented_tail or [])]
     served = [
-        ToolDescriptor(name=n, description="d", input_schema={})
+        ToolDescriptor(name=n, description="d", input_schema=(schemas or {}).get(n, {}))
         for n in sorted(set(called) | set(extra_tools))
     ]
     seq = 0

@@ -125,6 +125,13 @@ def _build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument(
         "--operator", choices=["description_update", "tool_addition", "parameter_rename"], default="description_update"
     )
+    run_parser.add_argument(
+        "--param",
+        default=None,
+        metavar="TOOL.PARAM",
+        help="With --operator parameter_rename: the one property to rename (default: each tool's alphabetically "
+        "first snake_case property)",
+    )
     run_parser.add_argument("--runs-dir", type=Path, default=None, help="Where to write new session JSONL, bypassing drifter.yaml")
     run_parser.add_argument("--seed", type=int, default=42, help="Mutation seed (reproducible)")
     run_parser.add_argument("--replay-discovered-values", action="store_true", help="R0/limitation 17: replay hands back the argument values this corpus witnessed being used after each call, so a replayed agent can rebuild the arguments it built live (experimental)")
@@ -340,6 +347,7 @@ def main() -> None:
                 force=args.force,
                 replay_discovered_values=args.replay_discovered_values,
                 response_fixture=args.response_fixture,
+                param=args.param,
             )
         except ConfigError as e:
             print(f"drifter run: {e}", file=sys.stderr)

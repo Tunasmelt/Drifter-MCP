@@ -170,3 +170,12 @@ def test_fail_on_unknown_reaches_the_exit_code(monkeypatch):
     with pytest.raises(SystemExit) as exit_info:
         app_module.main()
     assert exit_info.value.code == 6
+
+
+def test_param_reaches_run_run(monkeypatch):
+    captured = _run_cli(monkeypatch, [*_BASE, "--operator", "parameter_rename", "--param", "get_order.order_id"])
+    assert captured["param"] == "get_order.order_id"
+
+
+def test_param_defaults_off(monkeypatch):
+    assert _run_cli(monkeypatch, _BASE)["param"] is None
