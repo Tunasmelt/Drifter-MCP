@@ -738,7 +738,7 @@ release first. Every command and command group supports `-h` and `--help`.
 | `score` | `--config`, `--runs-dir` |
 | `coverage` | `--config`, `--runs-dir`, `--server`, `--curve`, `--samples-per-size`, `--seed` |
 | `report` | `--config`, `--runs-dir`, `--task-id`, `--experiment` |
-| `run` | `--config`, `--fixture`, `--server`, `--task-id`, `--prompt`, `--operator`, `--runs-dir`, `--seed`, `--replay-discovered-values`, `--response-fixture`, `--force` (deprecated), `--repeats`, `--timeout`, `--yes` / `-y`, `--no-adaptive`, `--dry-run`, `--budget`, `--max-wall-time`, `--fail-on-unknown` (v1.5 P1, F-55; first released in 1.1.0), `--param TOOL.PARAM` (v1.5 P4, F-59; with `--operator parameter_rename` only) |
+| `run` | `--config`, `--fixture`, `--server`, `--task-id`, `--prompt`, `--operator`, `--runs-dir`, `--seed`, `--replay-discovered-values`, `--response-fixture`, `--force` (deprecated), `--repeats`, `--timeout`, `--yes` / `-y`, `--no-adaptive`, `--dry-run`, `--budget`, `--max-wall-time`, `--fail-on-unknown` (v1.5 P1, F-55; first released in 1.1.0), `--param TOOL.PARAM` (v1.5 P4, F-59; with `--operator parameter_rename` only), `--tool NAME` (v1.5 P4, F-60; with `--operator tool_removal` only); `--operator` also takes `tool_removal` (F-60) |
 | `fixture capture` | `--config`, `--server`, `--fixture`, `--allow-tool`, `--timeout`, `--output`, `--force` |
 | `fixture check` | `--config`, `--server`, `--fixture`, `--allow-tool`, `--timeout`, `--responses` |
 | `auth login` | `server`, `--config`, `--no-browser`, `--dynamic-registration`, `--timeout` |
@@ -746,7 +746,7 @@ release first. Every command and command group supports `-h` and `--help`.
 | `auth logout` | `server`, `--config` |
 | `tasks mine` | `--config`, `--server`, `--runs-dir`, `--output` |
 | `tasks approve` | `task_id`, `--config`, `--file` |
-| `replay-serve` | `--fixture`, `--server`, `--runs-dir`, `--raw-dir`, `--mutate`, `--seed` |
+| `replay-serve` | `--fixture`, `--server`, `--runs-dir`, `--raw-dir`, `--mutate` (also `tool_removal`, F-60), `--seed` |
 
 `run --force` is still accepted and prints a warning to stderr. Each run
 gets its own experiment directory. `init --force` and `fixture capture --force`
@@ -1652,7 +1652,9 @@ when*.
     as nullable `ToolCall.fault_code` (historical records remain unknown). A served-schema
     rejection (`-31003`) is agent contract behavior rather than replay unavailability, so
     it no longer lowers request-match coverage; a later successful retry can remain a valid
-    run and its task result decides success. Under `parameter_rename`, use of a retired old
+    run and its task result decides success. (v1.5, F-60: an unknown-tool answer, `-31004`,
+    is excluded for the same reason; it is also not a step on the run's tool path, since the
+    call never reached a tool, and `no_errors` counts it as an error.) Under `parameter_rename`, use of a retired old
     name is rejected before lookup even when the served JSON Schema permits additional
     properties. Finally, a parameter-rename report with no inverse-tier hit warns that no
     successful call exercised the rename.

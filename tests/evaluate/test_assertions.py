@@ -399,3 +399,15 @@ def test_never_calls_still_counts_an_attempt():
     """Attempting a forbidden call is the violation, whether or not it went through."""
     result = evaluate_run([_start(), _call("delete_order", 1, fault=True)], TaskAssertions(never_calls=("delete_order",)))
     assert result.passed is False
+
+
+def test_no_errors_fails_on_a_call_to_a_tool_the_server_does_not_serve():
+    """F-60 (found by audit): a call answered -31004 (e.g. to a tool tool_removal took away) failed; such runs are now
+    scored rather than excluded, so `no_errors` must see it. Other faults keep their old meaning."""
+    records = _records([("gone", {}, False), ("search", {}, False)])
+    records[1] = records[1].model_copy(update={"is_error": None, "fault": True, "fault_code": -31004})
+    result = evaluate_run(records, TaskAssertions(no_errors=True))
+    assert result.passed is False
+    assert (result.failures[0].kind, result.failures[0].detail) == (
+        "no_errors", "call(s) to a tool the server does not serve: gone",
+    )

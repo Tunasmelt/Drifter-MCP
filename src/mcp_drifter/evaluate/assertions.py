@@ -221,6 +221,15 @@ def evaluate_run(records: Sequence[object], assertions: TaskAssertions) -> RunAs
             failures.append(
                 AssertionFailure("no_errors", f"call(s) returned is_error: {', '.join(sorted(set(errored)))}")
             )
+        # F-60: a call answered -31004 asked for a tool the server does not serve (e.g. one tool_removal took away).
+        # It failed as surely as an is_error result; such runs are scored, not excluded, so it must count here.
+        unserved = [c.tool_name for c in calls if c.fault_code == -31004]
+        if unserved:
+            failures.append(
+                AssertionFailure(
+                    "no_errors", f"call(s) to a tool the server does not serve: {', '.join(sorted(set(unserved)))}"
+                )
+            )
 
     return RunAssertionResult(passed=not failures, failures=tuple(failures))
 

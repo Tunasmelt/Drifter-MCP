@@ -85,7 +85,7 @@ def _target_for(entry: MutationLogEntry) -> str:
         if entry.before is None:
             return "parameter:<none eligible>"
         return f"parameter:{entry.before}"
-    if entry.operator == "tool_addition":
+    if entry.operator in ("tool_addition", "tool_removal"):
         return "tool"
     return "description"
 

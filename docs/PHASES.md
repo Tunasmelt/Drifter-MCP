@@ -1979,7 +1979,8 @@ not Drifter.
 **P3 — works out of the box (F-57, F-58)**
 - [ ] `agent: claude-code`, then `codex`, `gemini`. Every flag verified against the agent
       CLI's current documentation, never from memory, and pinned in a test.
-      *`claude-code` built (flags checked 2026-12-02). `codex` and `gemini` blocked: their
+      *`claude-code` built (flags checked 2026-12-02). `codex` and `gemini` postponed by the
+      maintainer (2026-12-02), not dropped; they were blocked because their
       current docs (2026-12-02) document no way to give one run an MCP server without
       writing the user's config, and leave tool restriction/approval for MCP calls
       unverified; not built from memory (docs/CHANGELOG.md).*
@@ -1990,7 +1991,7 @@ not Drifter.
 
 **P4 — mutations that bite (F-59–F-63)**
 - [ ] `parameter_rename --param`; `tool_removal`, `tool_rename`, `param_now_required`,
-      `type_or_enum_change`. *`--param` built (F-59); the four operators not yet.* Closed-set and structural only (principle 7). Output-schema
+      `type_or_enum_change`. *`--param` (F-59) and `tool_removal` (F-60) built; three operators not yet.* Closed-set and structural only (principle 7). Output-schema
       drift waits for P5; pagination is deferred.
 - Exit test: each operator has an exact before/after test and an inverse where one exists.
 - Kill: an operator that needs free text is dropped, not loosened.

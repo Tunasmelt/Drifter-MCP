@@ -163,3 +163,15 @@ def test_replay_serve_refuses_a_mutation_that_changes_nothing(tmp_path):
             status_stream=io.StringIO(),
         )
     assert not (tmp_path / "runs").exists()
+
+
+def test_replay_serve_names_the_removed_tool_in_its_status_line():
+    """F-60 (found by audit): a person driving an agent against replay-serve must learn which tool is gone."""
+    from mcp_drifter.cli.replay_serve import mutation_note
+    from mcp_drifter.mutate.tool_removal import remove_tool
+    from mcp_drifter.replay.replay_proxy import tools_served_from_session
+
+    _, log = remove_tool(tools_served_from_session(GOLDEN_FIXTURE), seed=42)
+    assert mutation_note("tool_removal", 42, log) == "mutated: tool_removal, seed=42, removed create_directory"
+    assert mutation_note("description_update", 42, []) == "mutated: description_update, seed=42"
+    assert mutation_note(None, 42, []) == "baseline, unmutated"

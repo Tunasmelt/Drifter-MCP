@@ -68,13 +68,25 @@ from mcp_drifter.cli.config import ConfigError
 from mcp_drifter.mutate.audit import manifest_changed
 from mcp_drifter.mutate.description_update import mutate_tool_manifest
 from mcp_drifter.mutate.parameter_rename import inverse_map_from_log, rename_tool_parameters
+from mcp_drifter.mutate.tool_removal import ToolRemovalError, remove_tool
 from mcp_drifter.mutate.tool_addition import add_tool
 from mcp_drifter.record.writer import SessionRecorder
 from mcp_drifter.replay.corpus import load_corpus, render_corpus_summary
 from mcp_drifter.replay.replay_proxy import run_replay_proxy
 from mcp_drifter.replay.replay_store import ReplayStore
 
-OPERATORS = ("description_update", "tool_addition", "parameter_rename")
+OPERATORS = ("description_update", "tool_addition", "parameter_rename", "tool_removal")
+
+
+def mutation_note(operator: str | None, seed: int, log: list) -> str:
+    """The status line's description of what is served. F-60: a removal names the removed tool, since replay-serve has
+    no --tool and the person driving the agent must know which tool is gone."""
+    if operator is None:
+        return "baseline, unmutated"
+    note = f"mutated: {operator}, seed={seed}"
+    if operator == "tool_removal" and log:
+        note += f", removed {log[0].tool_name}"
+    return note
 
 
 def run_replay_serve(
@@ -101,11 +113,17 @@ def run_replay_serve(
 
     synthetic_tool_names: frozenset[str] = frozenset()
     inverse_map: dict[str, dict[str, str]] | None = None
+    log: list = []
     if operator == "description_update":
         tools_served, _log = mutate_tool_manifest(original_tools, seed=seed)
     elif operator == "parameter_rename":
         tools_served, log = rename_tool_parameters(original_tools, seed=seed)
         inverse_map = inverse_map_from_log(log) or None
+    elif operator == "tool_removal":
+        try:
+            tools_served, log = remove_tool(original_tools, seed=seed)
+        except ToolRemovalError as exc:
+            raise ConfigError(str(exc)) from None
     elif operator == "tool_addition":
         new_tool, _entry = add_tool(original_tools, seed=seed)
         tools_served = [*original_tools, new_tool]
@@ -122,9 +140,9 @@ def run_replay_serve(
 
     recorder =SessionRecorder(session_dir=session_dir, raw_dir=raw_dir, server_name=server_name)
 
-    mutation_note = f"mutated: {operator}, seed={seed}" if operator else "baseline, unmutated"
+    note = mutation_note(operator, seed, log)
     status_stream.write(render_corpus_summary(corpus, server_name) + "\n")
-    status_stream.write(f"drifter replay-serve — serving {server_name!r} ({mutation_note})\n")
+    status_stream.write(f"drifter replay-serve — serving {server_name!r} ({note})\n")
     status_stream.flush()
 
     try:

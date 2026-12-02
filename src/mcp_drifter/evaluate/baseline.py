@@ -309,8 +309,13 @@ def _tool_path(records: list) -> tuple[str, ...]:
     §8's "path" (e.g. the report format's `search → get_customer →
     create_invoice`). Whole-session, not per-trajectory: a baseline run
     is one task, one session, so there's no need to segment further here.
+
+    A call answered -31004 (a tool the served manifest does not have, e.g. one
+    tool_removal took away, F-60) never reached a tool, so it is not a step on
+    the path: counting it kept an agent that only ever hit the removed tool on
+    the path of interest, and Behavior read it as unaffected.
     """
-    return tuple(r.tool_name for r in records if isinstance(r, ToolCall))
+    return tuple(r.tool_name for r in records if isinstance(r, ToolCall) and r.fault_code != -31004)
 
 
 def _run_fidelity(records: list, semantic_weight: float = 1.0) -> float:
@@ -364,11 +369,14 @@ def _run_fidelity(records: list, semantic_weight: float = 1.0) -> float:
     # -31003 is a served-contract rejection: replay answered correctly and
     # the agent may recover on a later attempt. It is contract-compliance
     # evidence, not a replay-availability miss, so it is outside this metric.
+    # -31004 (a call to a tool the served manifest does not have, e.g. one
+    # tool_removal took away, F-60) is the same kind of answer: it is what the
+    # real server would say, so it is outside this metric too.
     calls = [
         r for r in records
         if isinstance(r, ToolCall)
         and r.result_provenance != "synthetic"
-        and r.fault_code != -31003
+        and r.fault_code not in (-31003, -31004)
     ]
     if not calls:
         return 1.0

@@ -557,8 +557,9 @@ def test_run_mutation_comparison_tool_addition_end_to_end_over_http(tmp_path):
     siblings = tools_served_from_session(GOLDEN_FIXTURE)
     added_tool, _ = add_tool(siblings, seed=42)  # same seed run_mutation_comparison uses by default
 
-    # 3 real hits + 1 (baseline-only) miss on the not-yet-existing tool =
-    # 3/4 = 0.75 fidelity, above the 0.70 floor -- matching
+    # 3 real hits + 1 (baseline-only) -31004 answer for the not-yet-existing
+    # tool, which since F-60 is outside fidelity (the server's correct answer,
+    # not a corpus gap): baseline fidelity 1.0 -- matching
     # test_run_mutation_comparison_tool_addition_end_to_end's own stdio
     # version exactly, since fidelity gating is calibration.yaml/
     # evaluate.baseline.py logic, not transport-specific.
@@ -587,7 +588,9 @@ def test_run_mutation_comparison_tool_addition_end_to_end_over_http(tmp_path):
 
     assert result.mutated.baseline_fidelity == 1.0  # synthetic call excluded from the denominator, same as stdio
     expected_path = (*[c.tool_name for c in calls], added_tool.name)
-    assert result.baseline.dominant_path == expected_path
+    # F-60: the baseline arm's call to the not-yet-added tool is answered -31004 (no such tool), so it is neither a
+    # replay miss nor a step on the baseline path; in the mutated arm the tool exists and the call is a real step.
+    assert result.baseline.dominant_path == expected_path[:-1]
     assert result.mutated.dominant_path == expected_path
     # docs/PHASES.md R4 amendment A: this task's path ends in the tool the
     # mutation injects, which no recorded corpus can contain, so the corpus path
@@ -634,10 +637,10 @@ def test_run_mutation_comparison_tool_addition_end_to_end(tmp_path):
     -- predicted here with the identical inputs run_mutation_comparison
     uses internally, so the scripted agent's command can call it by
     name. Confirms: the baseline arm's call to a not-yet-existing tool
-    is a genuine miss/fault (diluted below fidelity_floor by 3 real
-    hits so the run still counts), the mutated arm's identical call
-    resolves as synthetic and is excluded from fidelity accounting
-    entirely, and the resulting paths still match -- NO_REGRESSION,
+    is answered -31004 (no such tool), which since F-60 is neither a
+    replay miss nor a step on the baseline path; the mutated arm's
+    identical call resolves as synthetic and is excluded from fidelity
+    accounting entirely, and is a real step on its path --
     correctly computed through the operator's own synthesis path, not
     just asserted against replay_proxy.py in isolation.
     """
@@ -666,12 +669,14 @@ def test_run_mutation_comparison_tool_addition_end_to_end(tmp_path):
         timeout_s=30.0,
     )
 
-    assert result.baseline.has_data is True  # 3/4 = 0.75 fidelity, above the 0.70 floor
+    assert result.baseline.has_data is True  # the -31004 call is outside fidelity (F-60): 3/3 = 1.0
     assert result.mutated.has_data is True
     assert result.mutated.baseline_fidelity == 1.0  # synthetic call excluded from the denominator
 
     expected_path = (*[c.tool_name for c in calls], added_tool.name)
-    assert result.baseline.dominant_path == expected_path
+    # F-60: the baseline arm's call to the not-yet-added tool is answered -31004 (no such tool), so it is neither a
+    # replay miss nor a step on the baseline path; in the mutated arm the tool exists and the call is a real step.
+    assert result.baseline.dominant_path == expected_path[:-1]
     assert result.mutated.dominant_path == expected_path
     # docs/PHASES.md R4 amendment A: this task's path ends in the tool the
     # mutation injects, which no recorded corpus can contain, so the corpus path
@@ -1001,3 +1006,91 @@ def test_the_named_parameter_is_recorded_with_the_experiment_settings(tmp_path, 
     (settings_path,) = (tmp_path / "runs").rglob("experiment.json")
     settings = json.loads(settings_path.read_text(encoding="utf-8"))
     assert settings.get("param", "absent") == recorded
+
+
+# --- F-60 (v1.5 P4): the tool_removal operator ----------------------------------------------------------------------
+
+
+def test_tool_removal_end_to_end_the_agents_call_to_the_removed_tool_is_answered_and_the_run_counts(tmp_path):
+    """FEATURES F-60's done-criterion: a task that needs the removed tool shows the agent's response to its absence.
+    The scripted agent still calls `search_files`; replay answers it as the real server would (unknown tool,
+    -31004), and the run stays valid (not excluded as a replay gap), so the report shows what the agent did."""
+    calls = _golden_calls()[:2]  # list_directory, search_files
+    command = [sys.executable, str(SCRIPTED_AGENT), *(_spec(c.tool_name, c.arguments) for c in calls)]
+    result = run_mutation_comparison(
+        task_id="removal", prompt="", fixture=_task_corpus(tmp_path, 2), server_name=GOLDEN_SERVER,
+        agent_command=command, operator="tool_removal", tool="search_files",
+        session_dir=tmp_path / "runs", raw_dir=tmp_path / "raw", repeats=5, timeout_s=30.0, adaptive=False,
+    )
+    assert [(e.tool_name, e.after) for e in result.mutation_log] == [("search_files", "(removed)")]
+    assert result.mutated.valid_runs == 5
+    # Found by audit: the failed call is not a step on the path, so every mutated run left the path of interest and
+    # Behavior sees it (before, the run read as on-path and Behavior as INCONCLUSIVE, drifting to NO_REGRESSION).
+    assert result.mutated.dominant_path == ("list_directory",)
+    assert result.effect.verdict == "REGRESSION"
+    for path in result.mutated.valid_session_paths:
+        removed = [r for r in read_session(path) if isinstance(r, ToolCall) and r.tool_name == "search_files"]
+        assert [(r.fault, r.fault_code) for r in removed] == [(True, -31004)]
+
+
+def test_naming_a_tool_no_recorded_call_used_warns_that_the_removal_is_a_no_op(tmp_path):
+    config_path = _write_config(tmp_path, VALID_YAML_NO_AGENT + '\nagent:\n  command: ["echo", "hi"]\n')
+    out = io.StringIO()
+    run_run(
+        config_path=config_path, fixture=_task_corpus(tmp_path, 2), server_name=GOLDEN_SERVER, task_id="t",
+        prompt="p", operator="tool_removal", tool="write_file", runs_dir=tmp_path / "runs", output_stream=out,
+        dry_run=True,
+    )
+    assert "tool_removal will remove: write_file\n" in out.getvalue()  # named before anything is confirmed
+    assert (
+        "warning: no recorded call used write_file, so removing it cannot change what the agent does: "
+        "this run tests nothing (a no-op)\n"
+    ) in out.getvalue()
+
+
+@pytest.mark.parametrize(("tool", "recorded"), [("search_files", "search_files"), (None, "absent")])
+def test_the_named_tool_is_recorded_with_the_experiment_settings(tmp_path, monkeypatch, tool, recorded):
+    import mcp_drifter.cli.run as run_module
+
+    def stop(**kwargs):
+        raise RuntimeError("stop before any agent runs")
+
+    monkeypatch.setattr(run_module, "make_run_once", stop)
+    config_path = _write_config(tmp_path, VALID_YAML_NO_AGENT + '\nagent:\n  command: ["echo", "hi"]\n')
+    with pytest.raises(RuntimeError, match="stop before any agent runs"):
+        run_run(
+            config_path=config_path, fixture=_task_corpus(tmp_path, 2), server_name=GOLDEN_SERVER, task_id="t",
+            prompt="p", operator="tool_removal", tool=tool, runs_dir=tmp_path / "runs", output_stream=io.StringIO(),
+            assume_yes=True,
+        )
+    (settings_path,) = (tmp_path / "runs").rglob("experiment.json")
+    assert json.loads(settings_path.read_text(encoding="utf-8")).get("tool", "absent") == recorded
+
+
+@pytest.mark.parametrize(
+    ("operator", "tool", "message"),
+    [
+        ("description_update", "list_directory", "--tool only applies to --operator tool_removal"),
+        ("tool_removal", "nope", "--tool nope: no tool named 'nope' in the served manifest"),
+    ],
+)
+def test_a_tool_that_cannot_be_removed_is_refused_before_the_preview(tmp_path, operator, tool, message):
+    config_path = _write_config(tmp_path, VALID_YAML_NO_AGENT + '\nagent:\n  command: ["echo", "hi"]\n')
+    with pytest.raises(ConfigError, match=re.escape(message)):
+        run_run(
+            config_path=config_path, fixture=_task_corpus(tmp_path, 2), server_name=GOLDEN_SERVER, task_id="t",
+            prompt="p", operator=operator, tool=tool, runs_dir=tmp_path / "runs", output_stream=io.StringIO(),
+            dry_run=True,
+        )
+
+
+def test_a_seed_chosen_tool_no_recorded_call_used_warns_too(tmp_path):
+    """The two-call corpus uses list_directory and search_files; seed 0 picks the first sorted name of the 14 served
+    tools, create_directory, which it never calls."""
+    config_path = _write_config(tmp_path, VALID_YAML_NO_AGENT + '\nagent:\n  command: ["echo", "hi"]\n')
+    out = io.StringIO()
+    run_run(
+        config_path=config_path, fixture=_task_corpus(tmp_path, 2), server_name=GOLDEN_SERVER, task_id="t",
+        prompt="p", operator="tool_removal", seed=0, runs_dir=tmp_path / "runs", output_stream=out, dry_run=True,
+    )
+    assert "warning: no recorded call used create_directory, so removing it cannot change" in out.getvalue()
