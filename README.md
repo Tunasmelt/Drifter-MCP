@@ -105,9 +105,12 @@ read Drifter recordings before passing them a new `1.0` file.
 - **Orchestration** (`drifter run`) — baseline + one mutation operator + behavioral
   comparison, with a per-call budget enforced during execution (not just between
   repeats) and a blast-radius preview required before any real agent process spawns.
-- **Setup** (`drifter init`) — scans `.mcp.json`/`.cursor/mcp.json`/Claude Desktop's
-  config for existing stdio MCP servers and writes a starter `drifter.yaml`, so you
-  don't have to hand-write your server list.
+- **Setup** (`drifter init`) — scans `.mcp.json`, `~/.claude.json` (Claude Code's
+  local and user scopes), `.cursor/mcp.json` and Claude Desktop's config for existing
+  stdio MCP servers and writes a starter `drifter.yaml`, so you don't have to hand-write
+  your server list. A server's `env` is written as `${VAR}` references only, never a
+  value (it tells you which variables to export), and servers found in Claude Code's
+  configs get `agent: claude-code`.
 - **Three verdict axes, one of them experimental** — Behavior (a pre-registered
   interval rule vs. a corpus-derived baseline path; **experimental**, see the scope
   note above), Task (opt-in assertions you author, including an `answer_matches`
@@ -192,6 +195,7 @@ version: 1
 servers:
   - name: my-server
     command: ["npx", "-y", "@my/mcp-server"]
+    env: {MY_API_KEY: "${MY_API_KEY}"}   # optional; references only, never a literal value
 ```
 
 Point your agent's MCP client config at `drifter observe` instead of your server

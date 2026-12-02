@@ -1979,8 +1979,11 @@ not Drifter.
 **P3 — works out of the box (F-57, F-58)**
 - [ ] `agent: claude-code`, then `codex`, `gemini`. Every flag verified against the agent
       CLI's current documentation, never from memory, and pinned in a test.
-      *`claude-code` built (flags checked 2026-12-02); `codex` and `gemini` not yet.*
-- [ ] `init` v2: `~/.claude.json` and other common configs; `env` as names or `${VAR}`
+      *`claude-code` built (flags checked 2026-12-02). `codex` and `gemini` blocked: their
+      current docs (2026-12-02) document no way to give one run an MCP server without
+      writing the user's config, and leave tool restriction/approval for MCP calls
+      unverified; not built from memory (docs/CHANGELOG.md).*
+- [x] `init` v2: `~/.claude.json` and other common configs; `env` as names or `${VAR}`
       references only.
 - Exit test: a fresh project runs a task with Claude Code and no hand-written wrapper.
 - Kill: if `init` can write a literal secret from a client config's `env`, stop.

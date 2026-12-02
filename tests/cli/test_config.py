@@ -458,3 +458,51 @@ def test_agent_adapter_mapping_form_takes_an_executable(tmp_path):
 def test_agent_adapter_misconfigurations_are_named(tmp_path, agent_yaml, message):
     with pytest.raises(ConfigError, match=re.escape(message)):
         _agent_config(tmp_path, agent_yaml)
+
+
+# --- F-58 (v1.5 P3): a stdio server's `env`, as references only -----------------------------------------------------
+
+
+def _server_config(tmp_path, server_yaml: str):
+    path = tmp_path / "drifter.yaml"
+    path.write_text("version: 1\nservers:\n" + server_yaml, encoding="utf-8")
+    return load_config(path).servers[0]
+
+
+def test_server_env_takes_var_references_and_bare_names(tmp_path, monkeypatch):
+    server = _server_config(tmp_path, "  - name: s\n    command: [x]\n    env: {API_KEY: '${CRM_KEY}'}\n")
+    assert server.env == {"API_KEY": "${CRM_KEY}"}
+    listed = _server_config(tmp_path, "  - name: s\n    command: [x]\n    env: [API_KEY, REGION]\n")
+    assert listed.env == {"API_KEY": "${API_KEY}", "REGION": "${REGION}"}
+    monkeypatch.setenv("CRM_KEY", "resolved-value")
+    assert server_target(server).env == {"API_KEY": "resolved-value"}
+
+
+def test_a_literal_server_env_value_is_refused_without_echoing_it(tmp_path):
+    with pytest.raises(ConfigError) as exc:
+        _server_config(tmp_path, "  - name: s\n    command: [x]\n    env: {API_KEY: sk-live-secret-value}\n")
+    assert "env.API_KEY must be a ${VAR} reference" in str(exc.value)
+    assert "sk-live-secret-value" not in str(exc.value)
+
+
+def test_an_unset_referenced_variable_is_named_when_the_server_is_started(tmp_path, monkeypatch):
+    monkeypatch.delenv("CRM_KEY", raising=False)
+    server = _server_config(tmp_path, "  - name: s\n    command: [x]\n    env: {API_KEY: '${CRM_KEY}'}\n")
+    with pytest.raises(ConfigError, match=r"server 's' needs \$CRM_KEY \(for API_KEY\), which is not set"):
+        server_target(server)
+
+
+def test_env_on_a_url_server_is_refused(tmp_path):
+    with pytest.raises(ConfigError, match="`env` applies to `command` servers"):
+        _server_config(tmp_path, "  - name: s\n    url: https://example.com/mcp\n    env: [API_KEY]\n")
+
+
+def test_a_server_without_env_spawns_with_none_exactly_as_before(tmp_path):
+    assert server_target(_server_config(tmp_path, "  - name: s\n    command: [x, y]\n")).env is None
+
+
+def test_a_non_string_env_value_is_refused_without_echoing_it_either(tmp_path):
+    with pytest.raises(ConfigError) as exc:
+        _server_config(tmp_path, "  - name: s\n    command: [x]\n    env: {PIN: 98765432}\n")
+    assert "servers.0.env.PIN" in str(exc.value)
+    assert "98765432" not in str(exc.value)

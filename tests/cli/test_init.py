@@ -24,6 +24,15 @@ from mcp_drifter.cli.config import ConfigError, load_config
 from mcp_drifter.cli.init import ServerConfig, run_init, scan_mcp_configs
 
 
+@pytest.fixture(autouse=True)
+def _hermetic_home(tmp_path_factory, monkeypatch):
+    """F-58 made init read `~/.claude.json`: no test may depend on the machine's real home directory."""
+    home = tmp_path_factory.mktemp("home")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    return home
+
+
 def _write_json(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data), encoding="utf-8")
@@ -314,3 +323,92 @@ def test_init_without_classify_does_not_start_discovered_servers(tmp_path, monke
     }})
     run_init(tmp_path / "drifter.yaml", tmp_path)
     assert not marker.exists()
+
+
+
+# --- F-58 (v1.5 P3): ~/.claude.json, `env` as references only, a working `agent:` block --------------------------
+
+
+SECRET = "sk-live-0123456789abcdef"  # a literal secret value that must never reach drifter.yaml or the terminal
+
+
+def test_a_literal_secret_in_claude_json_becomes_a_var_reference_and_no_secret_bytes_are_written(tmp_path, _hermetic_home):
+    """FEATURES F-58's done-criterion. Local scope: `projects -> <this project's absolute path> -> mcpServers`, the
+    location Claude Code's MCP docs give for `claude mcp add` run in a project."""
+    _write_json(
+        _hermetic_home / ".claude.json",
+        {"projects": {str(tmp_path.resolve()): {"mcpServers": {
+            "crm": {"type": "stdio", "command": "crm-server", "args": ["--fast"],
+                    "env": {"CRM_API_KEY": SECRET, "CRM_REGION": "${REGION}"}},
+        }}}},
+    )
+    output_path = tmp_path / "drifter.yaml"
+    status = io.StringIO()
+    run_init(output_path=output_path, search_root=tmp_path, status_stream=status)
+
+    written = output_path.read_text(encoding="utf-8")
+    assert SECRET not in written and SECRET not in status.getvalue()
+    data = yaml.safe_load(written)
+    assert data["servers"] == [{
+        "name": "crm", "command": ["crm-server", "--fast"],
+        "env": {"CRM_API_KEY": "${CRM_API_KEY}", "CRM_REGION": "${REGION}"},
+    }]
+    assert "export CRM_API_KEY (its value was in " in status.getvalue()
+    assert load_config(output_path).servers[0].env == {"CRM_API_KEY": "${CRM_API_KEY}", "CRM_REGION": "${REGION}"}
+
+
+def test_a_default_or_partial_reference_counts_as_a_literal_too(tmp_path):
+    """`${VAR:-default}` and `Bearer ${TOKEN}` can carry literal text; only a whole `${VAR}` is kept as written."""
+    _write_json(tmp_path / ".mcp.json", {"mcpServers": {"a": {"command": "x", "env": {
+        "URL": "${BASE:-https://internal.example}", "AUTH": "Bearer ${TOKEN}",
+    }}}})
+    output_path = tmp_path / "drifter.yaml"
+    run_init(output_path=output_path, search_root=tmp_path, status_stream=io.StringIO())
+    text = output_path.read_text(encoding="utf-8")
+    assert "internal.example" not in text and "Bearer" not in text
+    assert yaml.safe_load(text)["servers"][0]["env"] == {"AUTH": "${AUTH}", "URL": "${URL}"}
+
+
+def test_user_scope_servers_at_the_top_of_claude_json_are_found_after_project_and_local_ones(tmp_path, _hermetic_home):
+    _write_json(tmp_path / ".mcp.json", {"mcpServers": {"shared": {"command": "from-project"}}})
+    _write_json(
+        _hermetic_home / ".claude.json",
+        {
+            "mcpServers": {"shared": {"command": "from-user"}, "notes": {"command": "notes-server"}},
+            "projects": {
+                str(tmp_path.resolve()): {"mcpServers": {"mine": {"command": "local-server"}}},
+                "/some/other/project": {"mcpServers": {"theirs": {"command": "never-read"}}},
+            },
+        },
+    )
+    servers, skipped, found = scan_mcp_configs(tmp_path)
+    assert [(s.name, s.command) for s in servers] == [
+        ("shared", ["from-project"]), ("mine", ["local-server"]), ("notes", ["notes-server"]),
+    ]
+    assert found == [tmp_path / ".mcp.json", _hermetic_home / ".claude.json"]
+
+
+def test_init_writes_agent_claude_code_when_a_claude_code_config_supplied_the_servers(tmp_path):
+    _write_json(tmp_path / ".mcp.json", {"mcpServers": {"a": {"command": "x"}}})
+    output_path = tmp_path / "drifter.yaml"
+    run_init(output_path=output_path, search_root=tmp_path, status_stream=io.StringIO())
+    assert yaml.safe_load(output_path.read_text(encoding="utf-8"))["agent"] == "claude-code"
+    assert load_config(output_path).agent.adapter == "claude-code"
+
+
+def test_init_writes_no_agent_block_when_only_another_client_supplied_the_servers(tmp_path):
+    _write_json(tmp_path / ".cursor" / "mcp.json", {"mcpServers": {"a": {"command": "x"}}})
+    output_path = tmp_path / "drifter.yaml"
+    run_init(output_path=output_path, search_root=tmp_path, status_stream=io.StringIO())
+    text = output_path.read_text(encoding="utf-8")
+    assert "agent" not in yaml.safe_load(text)
+    assert "# agent: claude-code" in text  # the one-line form is still shown, commented
+
+
+def test_only_the_kept_definition_of_a_duplicated_server_asks_for_exports(tmp_path, _hermetic_home):
+    _write_json(tmp_path / ".mcp.json", {"mcpServers": {"crm": {"command": "crm", "env": {"REGION": "${REGION}"}}}})
+    _write_json(_hermetic_home / ".claude.json", {"mcpServers": {"crm": {"command": "crm-old", "env": {"KEY": SECRET}}}})
+    status = io.StringIO()
+    run_init(output_path=tmp_path / "drifter.yaml", search_root=tmp_path, status_stream=status)
+    assert "export" not in status.getvalue()  # the ~/.claude.json definition lost to .mcp.json, so nothing to export
+    assert SECRET not in (tmp_path / "drifter.yaml").read_text(encoding="utf-8")

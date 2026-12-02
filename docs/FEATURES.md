@@ -72,7 +72,7 @@ table and docs/PHASES.md for gate-level narrative.
 | F-55 | `--fail-on-unknown` (exit 6) | ✅ Built (v1.5 P1, unreleased; ships in 1.1.0) | Opt-in; UNKNOWN still exits 0 by default in 1.x (DEC-036). `cli/report_format.py`, `cli/app.py`; `tests/cli/test_report_format.py`, `tests/cli/test_public_api.py` |
 | F-56 | Safety allowlist | ✅ Built (v1.5 P2) | Review R4b. `policy.allow` + per-task `allowed:`, merged per run; allowed calls listed under SAFETY, not violations; a `confirmation_required` tool is not allowlisted; approved mined tasks' `allowed:` counts; `doctor` warns on an allowlisted destructive tool, naming where |
 | F-57 | Built-in agent adapters | 🟡 `claude-code` built; `codex`, `gemini` not yet (v1.5 P3) | Review R7. `agent: claude-code`: pinned argv over http mode, isolated temp working directory, resolved on PATH up front |
-| F-58 | `init` v2 | ❌ Not built (v1.5 P3) | Review R7; never writes a literal secret |
+| F-58 | `init` v2 | ✅ Built (v1.5 P3) | Review R7. Reads `~/.claude.json` (local + user scope); server `env` as `${VAR}` references only, literals replaced and reported by name; `agent: claude-code` for Claude Code sources; `servers[].env` now honoured at spawn |
 | F-59 | `parameter_rename --param` | ❌ Not built (v1.5 P4) | Review R8 |
 | F-60 | `tool_removal` operator | ❌ Not built (v1.5 P4) |  |
 | F-61 | `tool_rename` operator | ❌ Not built (v1.5 P4) |  |
@@ -1489,7 +1489,11 @@ your secrets into `drifter.yaml`.
 
 **Depends on:** F-33, F-41, F-57.
 **Done when:** a `~/.claude.json` fixture with a literal secret in `env` produces a config
-with a `${VAR}` reference and no secret bytes.
+with a `${VAR}` reference and no secret bytes. **Met** (`tests/cli/test_init.py`: no secret
+bytes in drifter.yaml or the terminal). Found while building it: `servers[].env` had never
+existed; `extra="allow"` accepted and ignored it, and the MCP SDK passes a spawned server only
+a small safe default environment, so a server needing a key could not start under Drifter at
+all. `env` is now a real field, references only, resolved at spawn.
 
 ### F-59 `parameter_rename --param` (v1.5 P4)
 

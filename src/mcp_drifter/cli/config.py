@@ -37,6 +37,8 @@ into what `record/proxy.py` actually consumes.
 
 from __future__ import annotations
 
+import os
+import re
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
@@ -50,6 +52,16 @@ from mcp_drifter.cli.agent_adapters import BUILT_IN_ADAPTERS
 from mcp_drifter.evaluate.assertions import TaskAssertions
 from mcp_drifter.mine.candidates import CandidateFileError, approved_entries, read_candidates
 from mcp_drifter.record.calibration import Calibration, load_calibration
+
+
+_ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+_ENV_REFERENCE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
+
+
+def _env_reference(value: str) -> str | None:
+    """The variable a whole-value `${VAR}` reference names, else None (a literal, a default, or mixed text)."""
+    match = _ENV_REFERENCE.fullmatch(value)
+    return match.group(1) if match else None
 
 
 class ServerConfig(BaseModel):
@@ -70,6 +82,11 @@ class ServerConfig(BaseModel):
     # while this was only `extra="allow"`, an `auth:` block was silently accepted and ignored.
     # None means "no auth block"; `auth: {type: none}` is the explicit spelling of the same.
     auth: AuthConfig | None = None
+    # F-58 (v1.5 P3): environment for a `command` server, as references only: `{NAME: "${VAR}"}`, or a list of
+    # names (`[NAME]`, short for `{NAME: "${NAME}"}`). Never a literal value: drifter.yaml must not hold secrets
+    # (F-41's rule), so a literal is refused, and the error never repeats it. Resolved from Drifter's own
+    # environment when the server is started (`server_target`), on top of the MCP SDK's safe default environment.
+    env: dict[str, str] = {}
     # Where drifter.yaml lives, stamped by `load_config`: the token store must never be inside it (F-42),
     # and the commands that connect upstream would otherwise each have to thread the config path through.
     _project_root: Path | None = PrivateAttr(default=None)
@@ -109,6 +126,29 @@ class ServerConfig(BaseModel):
                 "network-reachable Streamable HTTP endpoint (docs/SPEC.md §5.1/§11)"
             )
         return v
+
+    @field_validator("env", mode="before")
+    @classmethod
+    def _env_names_are_references(cls, v: object) -> object:
+        if isinstance(v, list):
+            return {name: f"${{{name}}}" for name in v}
+        return v
+
+    @model_validator(mode="after")
+    def _env_is_references_only(self) -> "ServerConfig":
+        if self.env and self.command is None:
+            raise ValueError(f"server {self.name!r}: `env` applies to `command` servers; a `url` server uses `auth:`")
+        for key, value in self.env.items():
+            if not _ENV_NAME.fullmatch(key):
+                raise ValueError(f"server {self.name!r}: env key {key!r} is not an environment variable name")
+            if _env_reference(value) is None:
+                # Never echo `value`: it is exactly what must not be printed.
+                raise ValueError(
+                    f"server {self.name!r}: env.{key} must be a ${{VAR}} reference (or list the name under `env:`), "
+                    "never a literal value: drifter.yaml must not hold secrets. Export the value in your shell "
+                    f"and write `{key}: \"${{{key}}}\"`."
+                )
+        return self
 
     @model_validator(mode="after")
     def _exactly_one_of_command_or_url(self) -> "ServerConfig":
@@ -157,7 +197,21 @@ def server_target(server: ServerConfig) -> StdioServerParameters | str:
     """
     if server.url is not None:
         return server.url
-    return StdioServerParameters(command=server.command[0], args=server.command[1:])
+    assert server.command is not None
+    if not server.env:
+        return StdioServerParameters(command=server.command[0], args=server.command[1:])
+    resolved: dict[str, str] = {}
+    for key, reference in server.env.items():
+        var = _env_reference(reference)
+        assert var is not None  # guaranteed by ServerConfig's own validator
+        value = os.environ.get(var)
+        if value is None:
+            raise ConfigError(
+                f"server {server.name!r} needs ${var} (for {key}), which is not set in this environment. "
+                f"Export it before starting Drifter."
+            )
+        resolved[key] = value
+    return StdioServerParameters(command=server.command[0], args=server.command[1:], env=resolved)
 
 
 class RecordConfig(BaseModel):
