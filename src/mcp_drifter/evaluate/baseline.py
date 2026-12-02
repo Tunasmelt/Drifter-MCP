@@ -192,6 +192,9 @@ class ExcludedRun:
     # left the recorded path. The exclusion-asymmetry guard counts these and nothing else: a null hash, an
     # unattempted task or a crash says nothing about what the mutation did to the agent.
     low_fidelity: bool = False
+    # F-54: the environment a low-fidelity run was recorded in (manifest hash corrected from SessionEnd as for valid
+    # runs), so the rule counts only those from the arm's reference environment. None for every other exclusion.
+    environment: Environment | None = None
 
 
 @dataclass(frozen=True)
@@ -544,18 +547,6 @@ def aggregate_baseline_runs(
             )
             continue
 
-        fidelity = _run_fidelity(records, semantic_weight=calibration.semantic_weight)
-        if fidelity < calibration.fidelity_floor:
-            excluded_runs.append(
-                ExcludedRun(
-                    session_id=session_start.session_id,
-                    path=session_path,
-                    reason=_fidelity_excluded_reason(fidelity, calibration.fidelity_floor),
-                    low_fidelity=True,
-                )
-            )
-            continue
-
         environment = session_start.environment
         if environment.tool_manifest_hash != manifest_hash:
             # SessionStart is append-only. Recompute the comparison identity
@@ -567,6 +558,19 @@ def aggregate_baseline_runs(
             environment = environment.model_copy(update={
                 "tool_manifest_hash": manifest_hash, "fingerprint": fingerprint,
             })
+
+        fidelity = _run_fidelity(records, semantic_weight=calibration.semantic_weight)
+        if fidelity < calibration.fidelity_floor:
+            excluded_runs.append(
+                ExcludedRun(
+                    session_id=session_start.session_id,
+                    path=session_path,
+                    reason=_fidelity_excluded_reason(fidelity, calibration.fidelity_floor),
+                    low_fidelity=True,
+                    environment=environment,
+                )
+            )
+            continue
         candidates.append((session_path, session_start.session_id, environment, records, fidelity))
 
     # docs/PHASES.md R2 (limitation 18, open finding): fingerprints were

@@ -85,6 +85,7 @@ from mcp_drifter.evaluate.baseline import (
     _run_once_failed_reason,
     aggregate_baseline_runs,
 )
+from mcp_drifter.evaluate.effect_size import f54_counted_runs
 from mcp_drifter.record.calibration import Calibration, load_calibration
 
 
@@ -113,11 +114,14 @@ def _baseline_settles_nothing(baseline: BaselineResult, calibration: Calibration
             f"baseline produced no valid runs ({baseline.valid_runs}/{baseline.total_runs}), so the "
             f"verdict is UNKNOWN regardless of the mutated arm — skipping it entirely"
         )
-    if baseline.valid_runs < calibration.min_valid_runs:
+    # F-54 (`drifter run` scores with it): runs that left the recorded path are counted, so the minimum is over
+    # counted runs. A baseline with no valid run is still hopeless (its share on the path is 0, below the floor).
+    counted, _, _ = f54_counted_runs(baseline)
+    if counted < calibration.min_valid_runs:
         return (
-            f"baseline has only {baseline.valid_runs}/{baseline.total_runs} valid runs, below the "
-            f"{calibration.min_valid_runs} calibration.min_valid_runs requires — the verdict is "
-            f"UNKNOWN regardless of the mutated arm, so no mutated run can change it"
+            f"baseline has only {counted}/{baseline.total_runs} counted runs (valid plus runs that left the "
+            f"recorded path), below the {calibration.min_valid_runs} calibration.min_valid_runs requires — the "
+            f"verdict is UNKNOWN regardless of the mutated arm, so no mutated run can change it"
         )
     return None
 

@@ -76,7 +76,7 @@ from mcp_drifter.evaluate.effect_size import (
     path_of_interest_from_sessions,
 )
 from mcp_drifter.cli.experiment import new_experiment_id, write_experiment_settings
-from mcp_drifter.cli.report_format import BEHAVIOR_PATH_FILE
+from mcp_drifter.cli.report_format import BEHAVIOR_PATH_FILE, BEHAVIOR_RULE_FILE
 from mcp_drifter.replay.corpus_facts import build_corpus_facts
 from mcp_drifter.replay.authored_responses import AuthoredResponseError, load_authored_responses
 from mcp_drifter.mutate.audit import write_mutation_audit
@@ -246,6 +246,9 @@ def run_mutation_comparison(
     # the same choice. Choosing it from the baseline arm would score that arm on
     # the path it was selected to favour.
     path_of_interest = path_of_interest_from_sessions(corpus.session_paths, server_name)
+    # F-54: recorded before either arm runs, like the path of interest, so a rebuilt report scores with this rule.
+    session_dir.mkdir(parents=True, exist_ok=True)
+    (session_dir / BEHAVIOR_RULE_FILE).write_text(json.dumps({"rule": "f54"}) + "\n", encoding="utf-8")
     if path_of_interest is not None:
         session_dir.mkdir(parents=True, exist_ok=True)
         (session_dir / BEHAVIOR_PATH_FILE).write_text(
@@ -348,6 +351,7 @@ def run_mutation_comparison(
     effect = compute_behavior_effect_size(
         baseline_result, mutated_result, calibration=calibration,
         path_of_interest=path_of_interest, path_source=PATH_SOURCE_CORPUS if path_of_interest else None,
+        rule="f54",
     )
     effective_policy = policy or PolicyConfig()
     safety = evaluate_safety_across_arms(

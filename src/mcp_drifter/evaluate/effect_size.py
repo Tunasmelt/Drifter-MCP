@@ -39,13 +39,19 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from mcp_drifter.evaluate.baseline import BaselineResult
+from mcp_drifter.evaluate.baseline import BaselineResult, _environment_signature
+from mcp_drifter.record.schema import Environment
 from mcp_drifter.record.calibration import Calibration, load_calibration
 from mcp_drifter.record.fingerprint import diff_environments
 from mcp_drifter.record.reader import read_session
 from mcp_drifter.record.schema import ToolCall
 
 Verdict = Literal["NO_REGRESSION", "INCONCLUSIVE", "REGRESSION", "UNKNOWN"]
+# Which Behavior rule scored a comparison. "f54" (v1.5 P1, docs/SPEC.md §8): runs excluded for low replay fidelity
+# count as runs that did not take the path of interest. "r4": the rule through 1.0.1 (R4, plus the F-51 guard), which
+# drops them; it is the default here so every direct caller, and every archived experiment, scores exactly as before.
+# `drifter run` scores with "f54" and records it; `drifter report` rebuilds with the recorded rule.
+BehaviorRule = Literal["r4", "f54"]
 
 PATH_SOURCE_CORPUS = "corpus"
 PATH_SOURCE_BASELINE = "baseline arm (biased)"
@@ -68,6 +74,11 @@ class EffectSizeResult:
     path_of_interest: tuple[str, ...] | None = None
     path_source: str | None = None
     z: float | None = None
+    # F-54 only (None under "r4", so a legacy report renders byte for byte as before): the rule that scored this,
+    # each arm's counted runs (valid + excluded for low fidelity) and how many of those were fidelity exclusions.
+    rule: BehaviorRule | None = None
+    counted_runs: tuple[int, int] | None = None
+    off_corpus_runs: tuple[int, int] | None = None
 
 
 def wilson_interval(successes: int, n: int, z: float) -> tuple[float, float]:
@@ -154,14 +165,109 @@ def _exclusion_asymmetry(baseline: BaselineResult, mutated: BaselineResult, delt
     )
 
 
+def f54_counted_runs(arm: BaselineResult) -> tuple[int, int, Environment | None]:
+    """`(counted, off_corpus, reference environment)` for one arm under F-54 (docs/SPEC.md §8).
+
+    Counted = valid runs + runs excluded for low fidelity that were recorded in the arm's reference environment. The
+    reference is the valid runs' reference; an arm with no valid run takes the most common environment among its
+    low-fidelity runs (ties by first appearance), so it can still be compared across arms rather than skipping the
+    environment check. A low-fidelity run with no recorded environment (one built by hand, not by aggregation) is
+    counted: there is nothing to compare.
+    """
+    lows = [r for r in arm.excluded_runs if r.low_fidelity]
+    reference = arm.reference_environment
+    if reference is None:
+        signatures = [_environment_signature(r.environment) for r in lows if r.environment is not None]
+        if signatures:
+            best = max(signatures.count(s) for s in signatures)
+            index = next(i for i, s in enumerate(signatures) if signatures.count(s) == best)
+            reference = [r.environment for r in lows if r.environment is not None][index]
+    wanted = None if reference is None else _environment_signature(reference)
+    off = sum(1 for r in lows if r.environment is None or _environment_signature(r.environment) == wanted)
+    return arm.valid_runs + off, off, reference
+
+
+def _f54(
+    baseline: BaselineResult,
+    mutated: BaselineResult,
+    calibration: Calibration,
+    path_of_interest: tuple[str, ...] | None,
+    path_source: str | None,
+) -> EffectSizeResult:
+    """F-54 (docs/SPEC.md §8, pre-registered and approved 2026-12-02): R4's rule with one change of denominator.
+
+    A run excluded for low replay fidelity is COUNTED, as a run that did not take the path of interest: it is
+    usually a run the mutation pushed off the recorded path, i.e. regression evidence, which R4 discarded. Both arms
+    are treated alike, so a baseline that loses runs to replay gaps makes REGRESSION harder, never easier. Other
+    exclusions (crashed, null hash, task not attempted, different environment) are still not counted: they say
+    nothing about the mutation. Supersedes F-51's threshold.
+    """
+    counted_b, off_b, reference_b = f54_counted_runs(baseline)
+    counted_m, off_m, reference_m = f54_counted_runs(mutated)
+    counts = dict(rule="f54", counted_runs=(counted_b, counted_m), off_corpus_runs=(off_b, off_m))
+
+    def unknown(reason: str, **extra) -> EffectSizeResult:
+        return EffectSizeResult(deviation_rate=None, effect_size=None, verdict="UNKNOWN", reason=reason, **counts, **extra)
+
+    minimum = calibration.min_valid_runs
+    if counted_b < minimum or counted_m < minimum:
+        return unknown(
+            f"too few counted runs to compare behavior: baseline {counted_b}/{baseline.total_runs}, mutated "
+            f"{counted_m}/{mutated.total_runs} (valid plus runs that left the recorded path), below the {minimum} "
+            f"per arm calibration.min_valid_runs requires. Check the exclusion reasons below."
+        )
+    if reference_b is not None and reference_m is not None:
+        environment_diffs = diff_environments(reference_m, reference_b, compare_manifest=False)
+        if environment_diffs:
+            return unknown(
+                "the arms ran in different environments, so a behavior difference cannot be attributed "
+                "to the mutation (mutated vs baseline): " + "; ".join(environment_diffs)
+            )
+    if path_of_interest is None:
+        if baseline.dominant_path is None:
+            return unknown("no baseline run stayed on the recorded path, so there is no path of interest to compare")
+        path_of_interest, path_source = baseline.dominant_path, PATH_SOURCE_BASELINE
+    source = path_source or PATH_SOURCE_CORPUS
+
+    margin, z = calibration.behavior.margin, calibration.behavior.z
+    x_b = baseline.variant_frequencies.get(path_of_interest, 0)
+    x_m = mutated.variant_frequencies.get(path_of_interest, 0)
+    minimum_share = calibration.behavior.min_baseline_share
+    if x_b / counted_b < minimum_share:
+        return unknown(
+            f"the path of interest ({' → '.join(path_of_interest) or '(no calls)'}, from {source}) was taken by only "
+            f"{x_b}/{counted_b} counted baseline runs, below the {minimum_share:.0%} "
+            f"calibration.behavior.min_baseline_share requires — it is not this task's usual path, so a drop on it "
+            f"says nothing. Record a corpus of this task.",
+            baseline_share=x_b / counted_b, path_of_interest=path_of_interest, path_source=source,
+        )
+    verdict, d, lower, upper = verdict_for_counts(x_b, counted_b, x_m, counted_m, margin, z)
+    return EffectSizeResult(
+        deviation_rate=1.0 - x_m / counted_m,
+        effect_size=d,
+        verdict=verdict,
+        interval=(lower, upper),
+        margin=margin,
+        baseline_share=x_b / counted_b,
+        mutated_share=x_m / counted_m,
+        path_of_interest=path_of_interest,
+        path_source=source,
+        z=z,
+        **counts,
+    )
+
+
 def compute_behavior_effect_size(
     baseline: BaselineResult,
     mutated: BaselineResult,
     calibration: Calibration | None = None,
     path_of_interest: tuple[str, ...] | None = None,
     path_source: str | None = None,
+    rule: BehaviorRule = "r4",
 ) -> EffectSizeResult:
     calibration = calibration or load_calibration()
+    if rule == "f54":
+        return _f54(baseline, mutated, calibration, path_of_interest, path_source)
 
     if not baseline.has_data or not mutated.has_data:
         return EffectSizeResult(

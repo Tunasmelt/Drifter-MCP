@@ -33,6 +33,9 @@ from mcp_drifter.policy.safety import SafetyResult
 # docs/PHASES.md R4: where `drifter run` persists the Behavior verdict's path of
 # interest inside a run directory, so `drifter report` rebuilds the same verdict.
 BEHAVIOR_PATH_FILE = "behavior_path.json"
+# F-54: the Behavior rule an experiment was scored with. Written by `drifter run`; a directory without it was made
+# before F-54 and is rebuilt with the rule it was made under ("r4": R4 plus the F-51 guard).
+BEHAVIOR_RULE_FILE = "behavior_rule.json"
 
 
 @dataclass(frozen=True)
@@ -243,6 +246,13 @@ def render_run_result(result: RunResult) -> str:
         )
     elif effect.deviation_rate is not None:
         lines.append(f"          deviation from baseline: {effect.deviation_rate * 100:.0f}%")
+    if effect.counted_runs is not None and effect.off_corpus_runs is not None:
+        # F-54: shares are over counted runs, and runs that left the recorded path count as off it.
+        (counted_b, counted_m), (off_b, off_m) = effect.counted_runs, effect.off_corpus_runs
+        lines.append(
+            f"          counted runs: baseline {counted_b} ({off_b} left the recorded path) · "
+            f"mutated {counted_m} ({off_m} left the recorded path)"
+        )
 
     lines.append("")
     lines.extend(_task_lines(result))
