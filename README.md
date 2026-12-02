@@ -72,7 +72,11 @@ agent ──MCP──▶ drifter (replayed, mutated)        (drifter replay-serv
    name or schema), `tool_addition` (a small, fixed pool of generic tool
    archetypes), and `parameter_rename` (renames one input parameter, snake_case to
    camelCase — Drifter still recognizes the resulting call via inverse-mutation key
-   resolution, so replay keeps working even though the schema changed).
+   resolution, so replay keeps working even though the schema changed). Under
+   `parameter_rename`, use task assertions: a pre-registered study found the
+   Behavior verdict blind to an agent that ignores the rename (0 of 20 planted
+   regressions caught; the task oracle caught 20 of 20), so from 1.1.0 the report
+   labels that verdict experimental.
 4. **Evaluate** — runs your agent against the same task through the unmutated and
    mutated manifests, and compares the resulting behavior. A verdict defaults to
    `UNKNOWN`, never a false pass, when there isn't enough data to say more.

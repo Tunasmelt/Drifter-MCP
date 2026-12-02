@@ -1963,6 +1963,9 @@ not Drifter.
       ignores a rename is rejected by the served schema but walks the same tool path, which no
       Behavior rule sees. **Kill criterion fired** (detection < 50% at N = 20): `parameter_rename`'s
       Behavior verdict is to be labelled experimental in the report (next slice).
+- [x] Kill criterion applied: a report scored under F-54 for `parameter_rename` prints, under
+      BEHAVIOR, that the verdict is experimental and why (SPEC §15 limitation 28). Archived reports
+      (no rule record) rebuild byte for byte.
 - [x] `--fail-on-unknown`, exit `6`, opt-in (DEC-036). Built test-first; help snapshot updated.
 - Exit test: the study's results are committed with the rule's commit preceding them.
 - Kill: if detection is below 50% on any operator with at least 20 runs per arm, that
