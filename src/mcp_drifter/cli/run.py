@@ -431,7 +431,7 @@ def run_mutation_comparison(
     run_safety_policy = policy or PolicyConfig()
     safety = evaluate_safety_across_arms(
         session_dir, run_safety_policy.destructive, run_safety_policy.confirmation_required, run_safety_policy.max_risk,
-        run_safety_policy.allow,
+        run_safety_policy.allow, tool_aliases=tool_aliases,
     )
 
     # F-24: evaluated over each arm's VALID sessions only -- a run excluded

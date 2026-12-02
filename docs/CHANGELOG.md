@@ -31,6 +31,20 @@ original names, through the same `{new: old}` map, in the fixed loop, adaptive s
 arm is unaffected; it serves the original names. `parameter_rename.inverse_map_from_log` ignores
 tool renames.
 
+Fixed before merge after a fresh-eyes audit, each with a red test. The headline case was broken
+through Safety: `readTextFile` matches no name heuristic, so a correct adaptation was classified
+`unknown` and read as a VIOLATION (exit 3), and every policy list (`allow`, `destructive`,
+`confirmation_required`), written in the original names, silently stopped applying to the renamed
+tool. Safety now classifies and policy-matches the mutated arm in the original names too (run and
+report). The first end-to-end test could not have caught it: its agent called the new name in both
+arms, so its baseline was broken and Behavior was UNKNOWN for an unrelated reason. A new test uses
+an agent that picks the tool by description (old name in the baseline, new name when mutated),
+over both transports, and asserts every axis exactly: Behavior not REGRESSION, Task PASS in both
+arms, Safety NO_VIOLATION, exit 0. Also: the REQUEST MATCH lines were parameter_rename's ("renamed
+arguments", and a false "this verdict does not test the rename" when the agent kept the old name);
+tool_rename has its own wording. The semantic tier is also tried under the recorded name. The
+preview, no-op, refusal and replay-serve paths are now tested.
+
 Tests: FEATURES F-61's done-criterion end to end (an adapting agent's call is an `inverse` match,
 its path equals the corpus path, its task passes; an agent that keeps the old name reads
 REGRESSION and fails its task; the report rebuild matches; adaptive scheduling too); the store's

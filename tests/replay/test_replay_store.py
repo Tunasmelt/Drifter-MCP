@@ -673,3 +673,13 @@ def test_an_exact_recording_under_the_new_name_still_wins_over_the_inverse():
     )
     hit = store.lookup("srv", "newName", {"a": 1}, inverse_tool_name="old_name")
     assert (hit.match_tier, hit.result_shape) == ("exact", {"type": "object", "keys": ["new"]})
+
+
+def test_the_semantic_tier_also_resolves_a_renamed_tool_under_its_old_name():
+    """Found by audit: the semantic fallback was keyed on the new name only, so it missed asymmetrically."""
+    store = ReplayStore()
+    store._semantic_index[semantic_key("srv", "old_name", {"a": 1})] = RecordedResponse(
+        result_shape={"type": "object", "keys": []}, is_error=False, fault=False, match_tier="semantic"
+    )
+    hit = store.lookup("srv", "newName", {"b": 1}, inverse_tool_name="old_name")
+    assert hit is not None and hit.match_tier == "semantic"

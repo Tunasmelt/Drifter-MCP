@@ -338,7 +338,10 @@ mutation's recorded inverse to resolve against, and neither `description_update`
 nor `tool_addition` has one) — built once `parameter_rename` (F-40) gave it a real
 one: `ReplayStore.lookup`'s `inverse_param_map` parameter translates a live call's
 renamed argument names back to their recorded originals before the exact-key
-retry. Fidelity gating (`evaluate/baseline.py`, `< FLOOR` row) still exists only for
+retry. (v1.5, F-61: `inverse_tool_name` does the same for a tool `tool_rename` renamed,
+retrying the call exactly, then semantically, under the name it was recorded with; the
+mutated arm's paths, task assertions and Safety are read in the original names.)
+Fidelity gating (`evaluate/baseline.py`, `< FLOOR` row) still exists only for
 the baseline arm, but is no longer tier-blind: `record/schema.py`'s `ToolCall`
 carries a `match_tier` field (set by `replay/replay_proxy.py` on every real HIT),
 and `_run_fidelity` weights an inverse hit the same full 1.0 as exact (recovering

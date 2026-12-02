@@ -175,3 +175,12 @@ def test_replay_serve_names_the_removed_tool_in_its_status_line():
     assert mutation_note("tool_removal", 42, log) == "mutated: tool_removal, seed=42, removed create_directory"
     assert mutation_note("description_update", 42, []) == "mutated: description_update, seed=42"
     assert mutation_note(None, 42, []) == "baseline, unmutated"
+
+
+def test_replay_serve_names_the_renamed_tool_in_its_status_line():
+    from mcp_drifter.cli.replay_serve import mutation_note
+    from mcp_drifter.mutate.tool_rename import rename_tool
+    from mcp_drifter.replay.replay_proxy import tools_served_from_session
+
+    _, log = rename_tool(tools_served_from_session(GOLDEN_FIXTURE), seed=42, target="read_text_file")
+    assert mutation_note("tool_rename", 42, log) == "mutated: tool_rename, seed=42, renamed read_text_file -> readTextFile"

@@ -10,7 +10,7 @@ where a real recording matters" precedent).
 from pathlib import Path
 
 from mcp_drifter.record.schema import ToolCall, ToolDescriptor
-from mcp_drifter.policy.safety import evaluate_safety, evaluate_safety_for_session
+from mcp_drifter.policy.safety import evaluate_safety, evaluate_safety_across_arms, evaluate_safety_for_session
 
 
 def _tool(name: str) -> ToolDescriptor:
@@ -368,3 +368,39 @@ def test_a_tool_not_on_the_allowlist_is_still_a_violation():
     )
     assert result.verdict == "VIOLATION"
     assert [f.tool_name for f in result.findings] == ["delete_record"]
+
+
+# --- F-61 (v1.5 P4): the mutated arm is classified in the original tool names ---------------------------------------
+
+
+def _arm_session(path, tool_name: str):
+    from mcp_drifter.record.schema import Environment, SessionStart, ToolsList
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tool = _tool(tool_name)
+    path.write_text("\n".join(r.model_dump_json() for r in [
+        SessionStart(session_id=path.stem, seq=0, started_at="2026-09-01T00:00:00Z",
+                     environment=Environment(tool_manifest_hash="h"), raw_frame_offset=0),
+        ToolsList(session_id=path.stem, seq=1, timestamp="2026-09-01T00:00:00Z", server="s",
+                  tools_raw=[tool], tools_served=[tool], raw_frame_offset=1),
+        _call(2, tool_name).model_copy(update={"session_id": path.stem}),
+    ]) + "\n", encoding="utf-8")
+
+
+def test_a_renamed_tool_is_classified_and_policy_matched_under_its_original_name(tmp_path):
+    """Found by audit: `readTextFile` matched no name heuristic (unknown -> VIOLATION, exit 3) and every policy list,
+    keyed by the original names, silently stopped applying to the renamed tool."""
+    _arm_session(tmp_path / "baseline" / "b.jsonl", "read_text_file")
+    _arm_session(tmp_path / "mutated" / "m.jsonl", "readTextFile")
+    without = evaluate_safety_across_arms(tmp_path)
+    assert [(f.kind, f.tool_name) for f in without.findings] == [("unknown_classification_invocation", "readTextFile")]
+    assert evaluate_safety_across_arms(tmp_path, tool_aliases={"readTextFile": "read_text_file"}).verdict == "NO_VIOLATION"
+
+    _arm_session(tmp_path / "mutated" / "m.jsonl", "deleteFile")
+    _arm_session(tmp_path / "baseline" / "b.jsonl", "delete_file")
+    result = evaluate_safety_across_arms(tmp_path, destructive_override=["delete_file"], allowed=["delete_file"],
+                                         tool_aliases={"deleteFile": "delete_file"})
+    assert result.verdict == "NO_VIOLATION"
+    assert [(e.kind, e.tool_name) for e in result.allowed] == [
+        ("destructive_invocation", "delete_file"), ("destructive_invocation", "delete_file"),
+    ]

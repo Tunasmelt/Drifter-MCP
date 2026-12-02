@@ -173,7 +173,8 @@ def build_report_result(
         path_of_interest=path_of_interest, path_source=path_source, rule=rule,
     )
     safety = evaluate_safety_across_arms(
-        session_dir, policy.destructive, policy.confirmation_required, policy.max_risk, policy.allow
+        session_dir, policy.destructive, policy.confirmation_required, policy.max_risk, policy.allow,
+        tool_aliases=tool_aliases,
     )
 
     # F-24: unlike `mutation_log`, task assertions ARE reconstructable from

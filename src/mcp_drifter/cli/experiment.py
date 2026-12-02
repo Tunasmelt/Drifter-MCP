@@ -110,7 +110,8 @@ def write_experiment_settings(
     # archived one) keeps exactly its keys; a reader treats a missing key as "the default choice".
     if param is not None:
         settings["param"] = param
-    # F-60: which tool `--tool` named for tool_removal; absent when the seed chose (the audit names it either way).
+    # F-60/F-61: which tool `--tool` named for tool_removal or tool_rename; absent when the seed chose (the audit names
+    # it either way).
     if tool is not None:
         settings["tool"] = tool
     experiment_dir.mkdir(parents=True, exist_ok=True)

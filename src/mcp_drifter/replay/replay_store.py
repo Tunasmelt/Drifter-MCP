@@ -248,4 +248,8 @@ class ReplayStore:
             renamed_hit = self._index.get(replay_key(server, inverse_tool_name, arguments))
             if renamed_hit is not None:
                 return replace(renamed_hit, match_tier="inverse")
-        return self._semantic_index.get(semantic_key(server, tool_name, arguments))
+        semantic_hit = self._semantic_index.get(semantic_key(server, tool_name, arguments))
+        if semantic_hit is None and inverse_tool_name is not None:
+            # The semantic tier too, under the recorded name, so a renamed tool is not missed where the baseline hit.
+            semantic_hit = self._semantic_index.get(semantic_key(server, inverse_tool_name, arguments))
+        return semantic_hit

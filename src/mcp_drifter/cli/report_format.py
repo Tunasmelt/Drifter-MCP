@@ -306,7 +306,22 @@ def render_run_result(result: RunResult) -> str:
     )
     mutated_tiers = result.mutated.match_tier_breakdown or {}
     mutated_hits = sum(mutated_tiers.values())
-    if mutated_tiers.get("inverse"):
+    if result.operator == "tool_rename":
+        # F-61: the inverse tier here is the renamed TOOL, not renamed arguments. No inverse hit is not "the rename
+        # was untested": an agent that kept the old name got unknown-tool answers, which is the rename tested.
+        if mutated_tiers.get("inverse"):
+            lines.append(
+                f"            {mutated_tiers['inverse']} of {mutated_hits} mutated call(s) used the renamed tool's "
+                f"new name (inverse tier)"
+            )
+            if mutated_hits - mutated_tiers["inverse"]:
+                lines.append(
+                    f"            the other {mutated_hits - mutated_tiers['inverse']} were to tools the mutation "
+                    f"did not rename"
+                )
+        else:
+            lines.append("            no mutated call used the renamed tool's new name")
+    elif mutated_tiers.get("inverse"):
         lines.append(
             f"            {mutated_tiers['inverse']} of {mutated_hits} mutated call(s) used the mutation's "
             f"renamed arguments (inverse tier)"

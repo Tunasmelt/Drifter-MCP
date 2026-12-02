@@ -46,7 +46,7 @@ def _new_name(name: str, served: set[str]) -> str:
         reason = "has no snake_case boundary (an underscore before a lowercase letter or digit)" if "_" in name else "has no underscore"
         raise ToolRenameError(f"{name!r} {reason}, so there is nothing to rename")
     if new in served:
-        raise ToolRenameError(f"renaming {name!r} to {new!r} would collide with its existing {new!r}")
+        raise ToolRenameError(f"renaming {name!r} to {new!r} would collide with the served tool {new!r}")
     return new
 
 
