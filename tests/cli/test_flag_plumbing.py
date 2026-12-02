@@ -188,3 +188,8 @@ def test_tool_reaches_run_run(monkeypatch):
 
 def test_tool_defaults_off(monkeypatch):
     assert _run_cli(monkeypatch, _BASE)["tool"] is None
+
+
+def test_tool_reaches_run_run_for_tool_rename(monkeypatch):
+    captured = _run_cli(monkeypatch, [*_BASE, "--operator", "tool_rename", "--tool", "read_file"])
+    assert (captured["operator"], captured["tool"]) == ("tool_rename", "read_file")

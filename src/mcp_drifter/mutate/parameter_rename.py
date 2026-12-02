@@ -235,4 +235,5 @@ def inverse_map_from_log(log_entries: list[MutationLogEntry]) -> dict[str, dict[
     active, rather than hardcoding "only parameter_rename has an inverse"
     into the orchestration layer.
     """
-    return {entry.tool_name: entry.inverse for entry in log_entries if entry.inverse}
+    # F-61: a tool_rename's inverse is {new_tool: old_tool}, not a parameter map; `mutate.tool_rename` reads it.
+    return {entry.tool_name: entry.inverse for entry in log_entries if entry.inverse and entry.operator != "tool_rename"}

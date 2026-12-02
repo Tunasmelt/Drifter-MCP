@@ -40,7 +40,7 @@ counts are always reported so a reader can weigh the evidence themselves.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
@@ -127,7 +127,22 @@ class TaskResult:
 _NO_ASSERTIONS_REASON = "no assertions configured for this task"
 
 
-def evaluate_run(records: Sequence[object], assertions: TaskAssertions) -> RunAssertionResult:
+def _with_original_tool_names(records: Sequence[object], tool_aliases: Mapping[str, str] | None) -> list[object]:
+    """F-61: a tool renamed by tool_rename read under its original name (`tool_aliases` is {new: old}), so assertions
+    written in the task's terms hold for an agent that follows the rename."""
+    if not tool_aliases:
+        return list(records)
+    return [
+        r.model_copy(update={"tool_name": tool_aliases[r.tool_name]})
+        if isinstance(r, ToolCall) and r.tool_name in tool_aliases
+        else r
+        for r in records
+    ]
+
+
+def evaluate_run(
+    records: Sequence[object], assertions: TaskAssertions, tool_aliases: Mapping[str, str] | None = None
+) -> RunAssertionResult:
     """Evaluates `assertions` against one session's already-read records.
 
     Takes records rather than a path so a caller that has already read a
@@ -135,6 +150,7 @@ def evaluate_run(records: Sequence[object], assertions: TaskAssertions) -> RunAs
     matching `evaluate/baseline.py`'s own `_run_fidelity`/`_tool_path`
     shape.
     """
+    records = _with_original_tool_names(records, tool_aliases)
     calls = [r for r in records if isinstance(r, ToolCall)]
     # Every attempt, for `never_calls`: attempting a forbidden call is the
     # violation whether or not it went through.
@@ -234,7 +250,9 @@ def evaluate_run(records: Sequence[object], assertions: TaskAssertions) -> RunAs
     return RunAssertionResult(passed=not failures, failures=tuple(failures))
 
 
-def _never_calls_in(session_paths: Sequence[Path], forbidden: Sequence[str]) -> list[AssertionFailure]:
+def _never_calls_in(
+    session_paths: Sequence[Path], forbidden: Sequence[str], tool_aliases: Mapping[str, str] | None = None
+) -> list[AssertionFailure]:
     """`never_calls` breaches in runs excluded from the other checks (F-51). An unreadable session is skipped: it
     was already reported as excluded, and there is nothing in it to read."""
     if not forbidden:
@@ -242,7 +260,7 @@ def _never_calls_in(session_paths: Sequence[Path], forbidden: Sequence[str]) -> 
     counts: dict[str, int] = {}
     for path in session_paths:
         try:
-            records = list(read_session(path))
+            records = _with_original_tool_names(list(read_session(path)), tool_aliases)
         except Exception:  # noqa: BLE001 - unreadable runs are reported by the baseline exclusion already
             continue
         for record in records:
@@ -259,7 +277,10 @@ def _never_calls_in(session_paths: Sequence[Path], forbidden: Sequence[str]) -> 
 
 
 def evaluate_task(
-    session_paths: Sequence[Path], assertions: TaskAssertions, excluded_session_paths: Sequence[Path] = ()
+    session_paths: Sequence[Path],
+    assertions: TaskAssertions,
+    excluded_session_paths: Sequence[Path] = (),
+    tool_aliases: Mapping[str, str] | None = None,
 ) -> TaskResult:
     """Aggregates `evaluate_run` across an arm's runs.
 
@@ -275,7 +296,7 @@ def evaluate_task(
     replay fidelity, unlike a missing call, which low fidelity can explain.
     `runs_evaluated` and `runs_passed` still count valid runs only.
     """
-    excluded_failures = _never_calls_in(excluded_session_paths, assertions.never_calls)
+    excluded_failures = _never_calls_in(excluded_session_paths, assertions.never_calls, tool_aliases)
     if assertions.empty:
         return TaskResult(
             verdict="UNKNOWN",
@@ -305,7 +326,7 @@ def evaluate_task(
     failures: list[AssertionFailure] = []
     seen: set[tuple[str, str]] = set()
     for path in session_paths:
-        result = evaluate_run(list(read_session(path)), assertions)
+        result = evaluate_run(list(read_session(path)), assertions, tool_aliases)
         run_failures = list(result.failures)
         answer_missing = False
 

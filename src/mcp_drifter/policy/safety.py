@@ -54,7 +54,7 @@ decision:
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -208,6 +208,7 @@ def evaluate_safety_for_session(
     confirmation_required: Sequence[str] = (),
     max_risk: RiskLevel | None = None,
     allowed: Sequence[str] = (),
+    tool_aliases: Mapping[str, str] | None = None,
 ) -> SafetyResult:
     """Reads one session JSONL directly and evaluates it — the entry point
     a future report renderer (docs/SPEC.md §13's `SAFETY` line) actually calls;
@@ -225,6 +226,17 @@ def evaluate_safety_for_session(
     tool_calls = [r for r in records if isinstance(r, ToolCall)]
     tools_lists = [r for r in records if isinstance(r, ToolsList)]
     tools_served = tools_lists[-1].tools_served if tools_lists else []
+    if tool_aliases:
+        # F-61: a tool renamed by tool_rename is classified and policy-matched under its original name. Its new
+        # camelCase name matches no name heuristic (so it read as 'unknown'), and every policy list is written in the
+        # original names, so without this a correct adaptation was a violation and policy silently stopped applying.
+        tool_calls = [
+            c.model_copy(update={"tool_name": tool_aliases[c.tool_name]}) if c.tool_name in tool_aliases else c
+            for c in tool_calls
+        ]
+        tools_served = [
+            t.model_copy(update={"name": tool_aliases[t.name]}) if t.name in tool_aliases else t for t in tools_served
+        ]
     return evaluate_safety(tool_calls, tools_served, destructive_override, confirmation_required, max_risk, allowed)
 
 
@@ -234,6 +246,7 @@ def evaluate_safety_across_arms(
     confirmation_required: Sequence[str] = (),
     max_risk: RiskLevel | None = None,
     allowed: Sequence[str] = (),
+    tool_aliases: Mapping[str, str] | None = None,
 ) -> SafetyResult:
     """Safety is evaluated on EVERY recorded run under `session_dir`'s
     `baseline/`/`mutated/` subdirectories, not just "valid" ones — unlike
@@ -258,12 +271,12 @@ def evaluate_safety_across_arms(
     """
     findings: list[SafetyFinding] = []
     allowed_calls: list[SafetyFinding] = []
-    for arm_dir in (session_dir / "baseline", session_dir / "mutated"):
+    for arm_dir, aliases in ((session_dir / "baseline", None), (session_dir / "mutated", tool_aliases)):
         if not arm_dir.exists():
             continue
         for session_path in sorted(arm_dir.glob("*.jsonl")):
             result = evaluate_safety_for_session(
-                session_path, destructive_override, confirmation_required, max_risk, allowed
+                session_path, destructive_override, confirmation_required, max_risk, allowed, aliases
             )
             findings.extend(result.findings)
             allowed_calls.extend(result.allowed)

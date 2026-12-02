@@ -75,7 +75,7 @@ table and docs/PHASES.md for gate-level narrative.
 | F-58 | `init` v2 | ✅ Built (v1.5 P3) | Review R7. Reads `~/.claude.json` (local + user scope); server `env` as `${VAR}` references only, literals replaced and reported by name; `agent: claude-code` for Claude Code sources; `servers[].env` now honoured at spawn |
 | F-59 | `parameter_rename --param` | ✅ Built (v1.5 P4) | Review R8. `drifter run --param TOOL.PARAM`; refused up front if it cannot be renamed; optional-and-unused warns as a no-op; default output unchanged |
 | F-60 | `tool_removal` operator | ✅ Built (v1.5 P4) | `--operator tool_removal [--tool NAME]`; seed picks from sorted names by default; no inverse; a call to the removed tool (-31004) no longer lowers replay fidelity |
-| F-61 | `tool_rename` operator | ❌ Not built (v1.5 P4) |  |
+| F-61 | `tool_rename` operator | ✅ Built (v1.5 P4) | `--operator tool_rename [--tool NAME]`: snake_case -> camelCase tool name; inverse tier resolves the new name; mutated paths and assertions read in original names |
 | F-62 | `param_now_required` operator | ❌ Not built (v1.5 P4) |  |
 | F-63 | `type_or_enum_change` operator | ❌ Not built (v1.5 P4) |  |
 | F-64 | Content-aware replay (opt-in) | ❌ Not built (v1.5 P5) | Review R5; gated on F-53 (DEC-035) |
@@ -1535,7 +1535,14 @@ those runs; it is now outside the metric like `-31003` (limitation 23's finding 
 **Simple:** tests whether the agent follows a tool to its new name.
 
 **Depends on:** F-12.
-**Done when:** a renamed call resolves through the inverse tier in replay.
+**Done when:** a renamed call resolves through the inverse tier in replay. **Met**
+(`tests/replay/test_replay_store.py`, end to end in `tests/cli/test_run.py`: an agent that calls
+`readTextFile` replays `read_text_file`'s recording as an `inverse` match, its path read in the
+original names equals the corpus path, and its task assertions pass; an agent that keeps the old
+name gets `-31004` and reads REGRESSION). Found while building it: Behavior and task assertions
+compare tool names, so without reading the mutated arm in the original names every agent that
+followed the rename would have read as a regression; the run, adaptive scheduling and `drifter
+report` all apply the same `{new: old}` map, the report from the audit.
 
 ### F-62 `param_now_required` operator (v1.5 P4)
 

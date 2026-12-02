@@ -6,6 +6,51 @@ not just a diff.
 
 ---
 
+## v1.5 P4: F-61 `tool_rename` operator
+
+`--operator tool_rename [--tool NAME]` (also `replay-serve --mutate tool_rename`) renames one
+tool, snake_case to camelCase (`read_text_file` -> `readTextFile`), by the same rule as
+`parameter_rename`; its description and schema, every other tool and the served order are
+unchanged. By default the seed picks from the eligible names, sorted (a snake_case boundary, and
+no collision with a served tool). Refused before the preview, naming why (exit 4): no such tool,
+no snake_case boundary, a collision, no eligible tool. The preview names the rename; a tool no
+recorded call used prints a no-op warning. The audit target is `tool`; the inverse is
+`{new: old}`.
+
+Replay: `ReplayStore.lookup` takes the tool's old name and, after the exact and parameter-inverse
+tiers miss, looks the call up again exactly under the name it was recorded with, an `inverse`
+match at full fidelity weight (F-12's tier, now for tool names). Authored responses and corpus
+facts are read under the old name too. A call to the old name is answered `-31004` (unknown
+tool), which since F-60 is outside fidelity and not a path step.
+
+Scoring: Behavior and task assertions compare tool names, so an agent that correctly follows the
+rename would have read as a regression (path `readTextFile` vs corpus `read_text_file`, and
+`calls: [read_text_file]` failing). The mutated arm's tool path and assertions are read in the
+original names, through the same `{new: old}` map, in the fixed loop, adaptive scheduling, and
+`drifter report` (which takes the map from the audit, so a rebuild matches the run). The baseline
+arm is unaffected; it serves the original names. `parameter_rename.inverse_map_from_log` ignores
+tool renames.
+
+Fixed before merge after a fresh-eyes audit, each with a red test. The headline case was broken
+through Safety: `readTextFile` matches no name heuristic, so a correct adaptation was classified
+`unknown` and read as a VIOLATION (exit 3), and every policy list (`allow`, `destructive`,
+`confirmation_required`), written in the original names, silently stopped applying to the renamed
+tool. Safety now classifies and policy-matches the mutated arm in the original names too (run and
+report). The first end-to-end test could not have caught it: its agent called the new name in both
+arms, so its baseline was broken and Behavior was UNKNOWN for an unrelated reason. A new test uses
+an agent that picks the tool by description (old name in the baseline, new name when mutated),
+over both transports, and asserts every axis exactly: Behavior not REGRESSION, Task PASS in both
+arms, Safety NO_VIOLATION, exit 0. Also: the REQUEST MATCH lines were parameter_rename's ("renamed
+arguments", and a false "this verdict does not test the rename" when the agent kept the old name);
+tool_rename has its own wording. The semantic tier is also tried under the recorded name. The
+preview, no-op, refusal and replay-serve paths are now tested.
+
+Tests: FEATURES F-61's done-criterion end to end (an adapting agent's call is an `inverse` match,
+its path equals the corpus path, its task passes; an agent that keeps the old name reads
+REGRESSION and fails its task; the report rebuild matches; adaptive scheduling too); the store's
+tier order; exact seeded and named renames; refusals; flag plumbing; the help snapshot. Red tests
+first; each wiring point was mutated and the mutant killed.
+
 ## v1.5 P4: F-60 `tool_removal` operator; `codex`/`gemini` adapters postponed
 
 `--operator tool_removal` (also `replay-serve --mutate tool_removal`) serves the manifest with

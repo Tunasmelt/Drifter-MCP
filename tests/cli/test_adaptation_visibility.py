@@ -131,3 +131,33 @@ def test_a_semantic_tier_hit_is_flagged_as_exploratory():
 def test_no_semantic_warning_when_no_semantic_hit_occurred():
     output = _render({"exact": 4, "inverse": 0, "semantic": 0}, {"exact": 4, "inverse": 0, "semantic": 0})
     assert "exploratory" not in output.lower()
+
+
+# --- F-61 (v1.5 P4): tool_rename's request-match lines name the tool, not arguments ---------------------------------
+
+
+def _render_tool_rename(mutated_tiers: dict[str, int]) -> str:
+    return render_run_result(RunResult(
+        task_id="t", operator="tool_rename",
+        baseline=_arm({"exact": 4, "inverse": 0, "semantic": 0}), mutated=_arm(mutated_tiers),
+        effect=EffectSizeResult(deviation_rate=0.0, effect_size=0.0, verdict="NO_REGRESSION"),
+        mutation_log=[MutationLogEntry(
+            tool_name="convert_time", operator="tool_rename", before="convert_time", after="convertTime",
+            inverse={"convertTime": "convert_time"}, seed=42, injection_flagged=False,
+        )], safety=SafetyResult(verdict="NO_VIOLATION", findings=()),
+    ))
+
+
+def test_a_tool_rename_report_says_the_calls_used_the_renamed_tool():
+    output = _render_tool_rename({"exact": 4, "inverse": 4, "semantic": 0})
+    assert "4 of 8 mutated call(s) used the renamed tool's new name (inverse tier)\n" in output
+    assert "the other 4 were to tools the mutation did not rename\n" in output
+    assert "renamed arguments" not in output and "without translation" not in output
+
+
+def test_a_tool_rename_report_with_no_inverse_hit_does_not_claim_the_rename_was_untested():
+    """Found by audit: an agent that kept the old name IS the rename being tested (its calls got unknown-tool
+    answers); the parameter_rename warning "this verdict does not test the rename" was false here."""
+    output = _render_tool_rename({"exact": 4, "inverse": 0, "semantic": 0})
+    assert "does not test the rename" not in output
+    assert "no mutated call used the renamed tool's new name\n" in output

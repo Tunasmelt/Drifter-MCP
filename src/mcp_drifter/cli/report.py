@@ -66,6 +66,7 @@ from mcp_drifter.evaluate.baseline import aggregate_baseline_runs
 from mcp_drifter.evaluate.effect_size import BehaviorRule, compute_behavior_effect_size
 from mcp_drifter.mutate.audit import read_mutation_audit
 from mcp_drifter.mutate.description_update import MutationLogEntry
+from mcp_drifter.mutate.tool_rename import tool_aliases_from_log
 from mcp_drifter.policy.safety import evaluate_safety_across_arms
 from mcp_drifter.record.calibration import Calibration
 
@@ -135,7 +136,13 @@ def build_report_result(
     mutated_paths = sorted(mutated_dir.glob("*.jsonl")) if mutated_dir.exists() else []
 
     baseline_result = aggregate_baseline_runs(task_id, baseline_paths, calibration=calibration)
-    mutated_result = aggregate_baseline_runs(f"{task_id}__mutated", mutated_paths, calibration=calibration)
+    # F-61: a tool_rename's {new: old}, from the audit, so the rebuilt mutated paths and assertions are read in the
+    # original names exactly as the run read them.
+    operator, mutation_log = _mutation_from_audit(session_dir / "mutations.jsonl")
+    tool_aliases = tool_aliases_from_log(mutation_log) or None
+    mutated_result = aggregate_baseline_runs(
+        f"{task_id}__mutated", mutated_paths, calibration=calibration, tool_aliases=tool_aliases
+    )
     # docs/PHASES.md R4: the path of interest `drifter run` chose from the corpus.
     # A run directory without it (older runs) falls back to the baseline arm's
     # dominant path, which the report labels as biased.
@@ -166,7 +173,8 @@ def build_report_result(
         path_of_interest=path_of_interest, path_source=path_source, rule=rule,
     )
     safety = evaluate_safety_across_arms(
-        session_dir, policy.destructive, policy.confirmation_required, policy.max_risk, policy.allow
+        session_dir, policy.destructive, policy.confirmation_required, policy.max_risk, policy.allow,
+        tool_aliases=tool_aliases,
     )
 
     # F-24: unlike `mutation_log`, task assertions ARE reconstructable from
@@ -175,7 +183,6 @@ def build_report_result(
     # re-rendered report carries a real Task verdict, not a degraded one,
     # provided the caller supplies the same assertions the run used.
     effective_assertions = assertions or TaskAssertions()
-    operator, mutation_log = _mutation_from_audit(session_dir / "mutations.jsonl")
     result = RunResult(
         task_id=task_id,
         experiment_id=experiment_id,
@@ -189,6 +196,7 @@ def build_report_result(
         mutated_task=evaluate_task(
             mutated_result.valid_session_paths, effective_assertions,
             excluded_session_paths=tuple(r.path for r in mutated_result.excluded_runs if r.path is not None),
+            tool_aliases=tool_aliases,
         ),
     )
     # `budget_exceeded` can't be read off the tracker (there isn't one here,

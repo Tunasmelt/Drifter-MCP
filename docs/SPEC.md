@@ -338,7 +338,10 @@ mutation's recorded inverse to resolve against, and neither `description_update`
 nor `tool_addition` has one) — built once `parameter_rename` (F-40) gave it a real
 one: `ReplayStore.lookup`'s `inverse_param_map` parameter translates a live call's
 renamed argument names back to their recorded originals before the exact-key
-retry. Fidelity gating (`evaluate/baseline.py`, `< FLOOR` row) still exists only for
+retry. (v1.5, F-61: `inverse_tool_name` does the same for a tool `tool_rename` renamed,
+retrying the call exactly, then semantically, under the name it was recorded with; the
+mutated arm's paths, task assertions and Safety are read in the original names.)
+Fidelity gating (`evaluate/baseline.py`, `< FLOOR` row) still exists only for
 the baseline arm, but is no longer tier-blind: `record/schema.py`'s `ToolCall`
 carries a `match_tier` field (set by `replay/replay_proxy.py` on every real HIT),
 and `_run_fidelity` weights an inverse hit the same full 1.0 as exact (recovering
@@ -738,7 +741,7 @@ release first. Every command and command group supports `-h` and `--help`.
 | `score` | `--config`, `--runs-dir` |
 | `coverage` | `--config`, `--runs-dir`, `--server`, `--curve`, `--samples-per-size`, `--seed` |
 | `report` | `--config`, `--runs-dir`, `--task-id`, `--experiment` |
-| `run` | `--config`, `--fixture`, `--server`, `--task-id`, `--prompt`, `--operator`, `--runs-dir`, `--seed`, `--replay-discovered-values`, `--response-fixture`, `--force` (deprecated), `--repeats`, `--timeout`, `--yes` / `-y`, `--no-adaptive`, `--dry-run`, `--budget`, `--max-wall-time`, `--fail-on-unknown` (v1.5 P1, F-55; first released in 1.1.0), `--param TOOL.PARAM` (v1.5 P4, F-59; with `--operator parameter_rename` only), `--tool NAME` (v1.5 P4, F-60; with `--operator tool_removal` only); `--operator` also takes `tool_removal` (F-60) |
+| `run` | `--config`, `--fixture`, `--server`, `--task-id`, `--prompt`, `--operator`, `--runs-dir`, `--seed`, `--replay-discovered-values`, `--response-fixture`, `--force` (deprecated), `--repeats`, `--timeout`, `--yes` / `-y`, `--no-adaptive`, `--dry-run`, `--budget`, `--max-wall-time`, `--fail-on-unknown` (v1.5 P1, F-55; first released in 1.1.0), `--param TOOL.PARAM` (v1.5 P4, F-59; with `--operator parameter_rename` only), `--tool NAME` (v1.5 P4, F-60/F-61; with `--operator tool_removal` or `tool_rename` only); `--operator` also takes `tool_removal` (F-60) and `tool_rename` (F-61) |
 | `fixture capture` | `--config`, `--server`, `--fixture`, `--allow-tool`, `--timeout`, `--output`, `--force` |
 | `fixture check` | `--config`, `--server`, `--fixture`, `--allow-tool`, `--timeout`, `--responses` |
 | `auth login` | `server`, `--config`, `--no-browser`, `--dynamic-registration`, `--timeout` |
@@ -746,7 +749,7 @@ release first. Every command and command group supports `-h` and `--help`.
 | `auth logout` | `server`, `--config` |
 | `tasks mine` | `--config`, `--server`, `--runs-dir`, `--output` |
 | `tasks approve` | `task_id`, `--config`, `--file` |
-| `replay-serve` | `--fixture`, `--server`, `--runs-dir`, `--raw-dir`, `--mutate` (also `tool_removal`, F-60), `--seed` |
+| `replay-serve` | `--fixture`, `--server`, `--runs-dir`, `--raw-dir`, `--mutate` (also `tool_removal`, F-60, and `tool_rename`, F-61), `--seed` |
 
 `run --force` is still accepted and prints a warning to stderr. Each run
 gets its own experiment directory. `init --force` and `fixture capture --force`

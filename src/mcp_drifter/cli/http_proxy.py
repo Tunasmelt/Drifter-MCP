@@ -114,6 +114,7 @@ async def serve_replay_over_http(
     host: str = "127.0.0.1",
     budget_exceeded: Callable[[], bool] | None = None,
     budget_record: Callable[[], None] | None = None,
+    inverse_tool_map: dict[str, str] | None = None,
 ) -> AsyncIterator[str]:
     """Serves a replay session over real Streamable HTTP for the
     lifetime of this context manager, yielding the real, loopback-bound
@@ -163,6 +164,7 @@ async def serve_replay_over_http(
     server = build_replay_server(
         replay_store, server_name, tools_served, on_message, synthetic_tool_names, inverse_map,
         False, corpus_facts, authored_responses, budget_exceeded, budget_record,
+        inverse_tool_map=inverse_tool_map,
     )
     security = TransportSecuritySettings(
         enable_dns_rebinding_protection=True,

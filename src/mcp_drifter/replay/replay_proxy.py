@@ -311,6 +311,8 @@ def build_replay_server(
     authored_responses: AuthoredResponses | None = None,
     budget_exceeded: Callable[[], bool] | None = None,
     budget_record: Callable[[], None] | None = None,
+    *,
+    inverse_tool_map: dict[str, str] | None = None,
 ) -> Server:
     """Builds the `mcp.server.lowlevel.Server` app that answers a session
     entirely from `replay_store`/`tools_served` — extracted out of
@@ -523,7 +525,10 @@ def build_replay_server(
             _emit(Direction.SERVER_TO_AGENT, JSONRPCError(jsonrpc="2.0", id=req_id, error=ErrorData(code=REPLAY_INVALID_ARGS_CODE, message=message)))
             raise MCPError(code=REPLAY_INVALID_ARGS_CODE, message=message)
 
-        hit = replay_store.lookup(server_name, params.name, arguments, param_map)
+        # F-61: the name this tool had before tool_rename, so a call to the new name resolves against recordings made
+        # under the old one; authored responses and corpus facts are keyed by the recorded (old) name too.
+        recorded_name = inverse_tool_map.get(params.name) if inverse_tool_map else None
+        hit = replay_store.lookup(server_name, params.name, arguments, param_map, inverse_tool_name=recorded_name)
         if hit is None:
             if params.name in synthetic_tool_names:
                 result = _synthesize_added_tool_result()
@@ -559,8 +564,9 @@ def build_replay_server(
         # call's arguments. When corpus facts are supplied, hand back the
         # values this corpus WITNESSED being used after this exact call.
         # Never invented, never prose: see replay/corpus_facts.py.
-        authored = authored_responses.lookup(params.name, arguments, param_map) if authored_responses else None
-        discovered = successor_values(corpus_facts, server_name, params.name, arguments) if corpus_facts else ()
+        source_name = recorded_name or params.name
+        authored = authored_responses.lookup(source_name, arguments, param_map) if authored_responses else None
+        discovered = successor_values(corpus_facts, server_name, source_name, arguments) if corpus_facts else ()
         result = authored if authored is not None else _synthesize_call_tool_result(hit, discovered)
         # F-13/F-15: tag the RECORDING-only dict with which tier resolved
         # this HIT, same private-marker-key pattern as
@@ -590,6 +596,8 @@ async def run_replay_proxy(
     authored_responses: AuthoredResponses | None = None,
     budget_exceeded: Callable[[], bool] | None = None,
     budget_record: Callable[[], None] | None = None,
+    *,
+    inverse_tool_map: dict[str, str] | None = None,
 ) -> None:
     """Serves one MCP session over `read_stream`/`write_stream` entirely
     from `replay_store` and `tools_served`. Stream-parameterized (matching
@@ -661,5 +669,6 @@ async def run_replay_proxy(
     server = build_replay_server(
         replay_store, server_name, tools_served, on_message, synthetic_tool_names, inverse_map,
         synthesize_on_miss, corpus_facts, authored_responses, budget_exceeded, budget_record,
+        inverse_tool_map=inverse_tool_map,
     )
     await server.run(read_stream, write_stream, server.create_initialization_options())

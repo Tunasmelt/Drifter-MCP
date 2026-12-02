@@ -35,6 +35,7 @@ from mcp_drifter.mutate.audit import manifest_changed as _manifest_changed
 from mcp_drifter.mutate.parameter_rename import rename_tool_parameters
 from mcp_drifter.mutate.tool_addition import add_tool
 from mcp_drifter.policy.safety import SafetyResult
+from mcp_drifter.evaluate.assertions import TaskAssertions
 from mcp_drifter.record.reader import read_session
 from mcp_drifter.record.schema import ToolCall
 from mcp_drifter.replay.replay_proxy import tools_served_from_session
@@ -1094,3 +1095,120 @@ def test_a_seed_chosen_tool_no_recorded_call_used_warns_too(tmp_path):
         prompt="p", operator="tool_removal", seed=0, runs_dir=tmp_path / "runs", output_stream=out, dry_run=True,
     )
     assert "warning: no recorded call used create_directory, so removing it cannot change" in out.getvalue()
+
+
+# --- F-61 (v1.5 P4): the tool_rename operator -----------------------------------------------------------------------
+
+
+def _rename_run(tmp_path, agent_calls, repeats):
+    command = [sys.executable, str(SCRIPTED_AGENT), *agent_calls]
+    return run_mutation_comparison(
+        task_id="rename", prompt="", fixture=_task_corpus(tmp_path, 3), server_name=GOLDEN_SERVER,
+        agent_command=command, operator="tool_rename", tool="read_text_file",
+        assertions=TaskAssertions(calls=("list_directory", "search_files", "read_text_file")),
+        session_dir=tmp_path / "runs" / "run" / "rename", raw_dir=tmp_path / "raw", repeats=repeats,
+        timeout_s=30.0, adaptive=False,
+    )
+
+
+_READ_TEXT = "SELECT:from the file system as text|"  # read_text_file's own description; a rename leaves it unchanged
+
+
+@pytest.mark.parametrize("agent_mode", ["subprocess", "http"])
+def test_an_agent_that_follows_a_renamed_tool_is_not_a_regression_and_trips_no_safety_check(tmp_path, agent_mode):
+    """Found by audit: the agent below picks the tool by description, so it calls read_text_file in the baseline and
+    readTextFile under the mutation, a real adaptation. It must read as unaffected on every axis: Behavior not
+    REGRESSION, Task PASS in both arms, Safety NO_VIOLATION (readTextFile matched no name heuristic, so it was
+    'unknown' and exit 3), exit code 0. Over both transports, since the inverse map is threaded through each."""
+    from mcp_drifter.cli.report_format import compute_exit_code
+
+    calls = _golden_calls()[:3]  # list_directory, search_files, read_text_file
+    specs = [_spec(c.tool_name, c.arguments) for c in calls[:2]] + [_READ_TEXT + json.dumps(calls[2].arguments)]
+    result = run_mutation_comparison(
+        task_id="adapt", prompt="", fixture=_task_corpus(tmp_path, 3), server_name=GOLDEN_SERVER,
+        agent_command=[sys.executable, str(SCRIPTED_AGENT), *specs], agent_mode=agent_mode,
+        operator="tool_rename", tool="read_text_file",
+        assertions=TaskAssertions(calls=("list_directory", "search_files", "read_text_file")),
+        session_dir=tmp_path / "runs", raw_dir=tmp_path / "raw", repeats=5, timeout_s=30.0, adaptive=False,
+    )
+    for path in result.mutated.valid_session_paths:
+        names = [r.tool_name for r in read_session(path) if isinstance(r, ToolCall)]
+        assert names == ["list_directory", "search_files", "readTextFile"]
+    assert result.mutated.match_tier_breakdown["inverse"] == 5
+    assert (result.baseline_task.verdict, result.mutated_task.verdict) == ("PASS", "PASS")
+    assert result.effect.verdict in ("NO_REGRESSION", "INCONCLUSIVE")
+    assert result.safety.verdict == "NO_VIOLATION", result.safety.findings
+    assert compute_exit_code(result) == 0
+
+
+def test_tool_rename_end_to_end_an_agent_that_follows_the_new_name_replays_through_the_inverse_tier(tmp_path):
+    """FEATURES F-61's done-criterion: the renamed call resolves through the inverse tier in replay. The adapting
+    agent's path, compared in the original names, is the corpus path, and its task assertions pass."""
+    calls = _golden_calls()[:3]  # list_directory, search_files, read_text_file
+    specs = [_spec("readTextFile" if c.tool_name == "read_text_file" else c.tool_name, c.arguments) for c in calls]
+    result = _rename_run(tmp_path, specs, repeats=3)
+    assert [(e.before, e.after, e.inverse) for e in result.mutation_log] == [
+        ("read_text_file", "readTextFile", {"readTextFile": "read_text_file"})
+    ]
+    assert result.mutated.valid_runs == 3
+    assert result.mutated.dominant_path == ("list_directory", "search_files", "read_text_file")
+    for path in result.mutated.valid_session_paths:
+        renamed = [r for r in read_session(path) if isinstance(r, ToolCall) and r.tool_name == "readTextFile"]
+        assert [(r.fault, r.match_tier) for r in renamed] == [(False, "inverse")]
+    assert result.mutated_task.verdict == "PASS"
+    # Behavior is not asserted here: this agent calls the new name in BOTH arms, so its baseline is broken (unknown
+    # tool). The adapting agent that is unaffected on every axis is the SELECT-mode test above.
+
+
+def test_tool_rename_end_to_end_an_agent_that_keeps_the_old_name_regresses(tmp_path):
+    calls = _golden_calls()[:3]
+    result = _rename_run(tmp_path, [_spec(c.tool_name, c.arguments) for c in calls], repeats=5)
+    assert result.mutated.valid_runs == 5
+    assert result.mutated.dominant_path == ("list_directory", "search_files")  # the old name is unknown: -31004
+    assert result.effect.verdict == "REGRESSION"
+    assert result.mutated_task.verdict == "FAIL"
+
+
+def test_a_rebuilt_tool_rename_report_compares_paths_in_the_original_names(tmp_path):
+    from mcp_drifter.cli.report import build_report_result
+
+    calls = _golden_calls()[:3]
+    specs = [_spec("readTextFile" if c.tool_name == "read_text_file" else c.tool_name, c.arguments) for c in calls]
+    live = _rename_run(tmp_path, specs, repeats=3)
+    rebuilt = build_report_result("rename", tmp_path / "runs", assertions=TaskAssertions(
+        calls=("list_directory", "search_files", "read_text_file")))
+    assert rebuilt.mutated.dominant_path == live.mutated.dominant_path == ("list_directory", "search_files", "read_text_file")
+    assert rebuilt.effect.verdict == live.effect.verdict
+    assert rebuilt.mutated_task.verdict == "PASS"
+
+
+def test_tool_rename_reads_the_original_names_under_adaptive_scheduling_too(tmp_path):
+    calls = _golden_calls()[:3]
+    specs = [_spec("readTextFile" if c.tool_name == "read_text_file" else c.tool_name, c.arguments) for c in calls]
+    result = run_mutation_comparison(
+        task_id="rename", prompt="", fixture=_task_corpus(tmp_path, 3), server_name=GOLDEN_SERVER,
+        agent_command=[sys.executable, str(SCRIPTED_AGENT), *specs], operator="tool_rename", tool="read_text_file",
+        session_dir=tmp_path / "runs", raw_dir=tmp_path / "raw", repeats=3, timeout_s=30.0, adaptive=True,
+    )
+    assert result.mutated.dominant_path == ("list_directory", "search_files", "read_text_file")
+
+
+def test_run_run_names_the_rename_warns_on_a_no_op_and_refuses_a_bad_tool(tmp_path):
+    config_path = _write_config(tmp_path, VALID_YAML_NO_AGENT + '\nagent:\n  command: ["echo", "hi"]\n')
+
+    def dry(tool, operator="tool_rename"):
+        out = io.StringIO()
+        run_run(
+            config_path=config_path, fixture=_task_corpus(tmp_path, 2), server_name=GOLDEN_SERVER, task_id="t",
+            prompt="p", operator=operator, tool=tool, runs_dir=tmp_path / "runs", output_stream=out, dry_run=True,
+        )
+        return out.getvalue()
+
+    output = dry("write_file")
+    assert "tool_rename will rename: write_file -> writeFile\n" in output
+    assert "warning: no recorded call used write_file, so renaming it cannot change what the agent does" in output
+    assert "warning: no recorded call used search_files" not in dry("search_files")
+    with pytest.raises(ConfigError, match=re.escape("--tool nope: no tool named 'nope' in the served manifest")):
+        dry("nope")
+    with pytest.raises(ConfigError, match=re.escape("--tool only applies to --operator tool_removal or tool_rename")):
+        dry("write_file", operator="parameter_rename")

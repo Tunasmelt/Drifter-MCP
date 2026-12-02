@@ -411,3 +411,11 @@ def test_no_errors_fails_on_a_call_to_a_tool_the_server_does_not_serve():
     assert (result.failures[0].kind, result.failures[0].detail) == (
         "no_errors", "call(s) to a tool the server does not serve: gone",
     )
+
+
+def test_assertions_read_a_renamed_tool_under_its_original_name_when_given_the_aliases():
+    """F-61: `calls: [search]` describes the task; an agent that calls the renamed `searchV` did call it."""
+    records = _records([("searchV", {"type": "object", "keys": ["content"]}, False)])
+    assertions = TaskAssertions(calls=("search",), result_has_keys={"search": ("content",)})
+    assert evaluate_run(records, assertions).passed is False
+    assert evaluate_run(records, assertions, tool_aliases={"searchV": "search"}).passed is True

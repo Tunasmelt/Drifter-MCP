@@ -67,14 +67,17 @@ agent ──MCP──▶ drifter (replayed, mutated)        (drifter replay-serv
    surviving runs. See [`docs/SPEC.md` §15, limitation 16](https://github.com/Tunasmelt/Drifter-MCP/blob/master/docs/SPEC.md) for the real
    measurements behind that, and DEC-027 in
    [`docs/CHANGELOG.md`](https://github.com/Tunasmelt/Drifter-MCP/blob/master/docs/CHANGELOG.md) for what is and isn't being done about it.
-3. **Mutate** — four structural operators, all closed-set: `description_update`
+3. **Mutate** — five structural operators, all closed-set: `description_update`
    (bounded synonym substitution and sentence reordering, never touches a tool's
    name or schema), `tool_addition` (a small, fixed pool of generic tool
    archetypes), `parameter_rename` (renames one input parameter, snake_case to
    camelCase; `--param TOOL.PARAM` picks which; Drifter still recognizes the renamed
    call via inverse-mutation key resolution, so replay keeps working even though the
    schema changed), and `tool_removal` (one tool leaves the manifest; `--tool NAME`
-   picks which; a call to it gets the server's "unknown tool" answer). Under
+   picks which; a call to it gets the server's "unknown tool" answer), and `tool_rename`
+   (one tool's snake_case name becomes camelCase; `--tool NAME` picks which; a call to the
+   new name replays the old name's recordings, and the agent is scored in the original
+   names, so following the rename is not a regression). Under
    `parameter_rename`, use task assertions: a pre-registered study found the
    Behavior verdict blind to an agent that ignores the rename (0 of 20 planted
    regressions caught; the task oracle caught 20 of 20), so from 1.1.0 the report

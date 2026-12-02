@@ -203,6 +203,7 @@ class ReplayStore:
         tool_name: str,
         arguments: dict,
         inverse_param_map: dict[str, str] | None = None,
+        inverse_tool_name: str | None = None,
     ) -> RecordedResponse | None:
         """HIT (the recorded response) or MISS (`None`) — never raises
         for an unmatched key. See this module's docstring: MISS is
@@ -240,4 +241,15 @@ class ReplayStore:
             inverse_hit = self._index.get(replay_key(server, tool_name, de_mutated_args))
             if inverse_hit is not None:
                 return replace(inverse_hit, match_tier="inverse")
-        return self._semantic_index.get(semantic_key(server, tool_name, arguments))
+        # F-61: `inverse_tool_name` is the tool's name before tool_rename renamed it. The call is looked up again,
+        # exactly, under the name it was recorded with: the same pre-mutation key recovered precisely, so it is an
+        # inverse-tier hit with full fidelity weight, like a reversed parameter rename.
+        if inverse_tool_name is not None:
+            renamed_hit = self._index.get(replay_key(server, inverse_tool_name, arguments))
+            if renamed_hit is not None:
+                return replace(renamed_hit, match_tier="inverse")
+        semantic_hit = self._semantic_index.get(semantic_key(server, tool_name, arguments))
+        if semantic_hit is None and inverse_tool_name is not None:
+            # The semantic tier too, under the recorded name, so a renamed tool is not missed where the baseline hit.
+            semantic_hit = self._semantic_index.get(semantic_key(server, inverse_tool_name, arguments))
+        return semantic_hit

@@ -93,6 +93,7 @@ Four scope decisions, stated explicitly rather than discovered mid-review:
 
 from __future__ import annotations
 
+import functools
 import os
 import subprocess
 from collections.abc import Callable, Sequence
@@ -137,6 +138,7 @@ def make_run_once(
     budget_record: Callable[[], None] | None = None,
     calibration: Calibration | None = None,
     adapter_url_arg: int | None = None,
+    inverse_tool_map: dict[str, str] | None = None,
 ):
     """Binds `run_agent_subprocess`'s (or, for `agent_mode="http"`,
     `run_agent_subprocess_http`'s — F-38) fixed parameters once and
@@ -204,7 +206,7 @@ def make_run_once(
     def run_once() -> Path:
         if agent_mode == "http":
             return anyio.run(
-                run_agent_subprocess_http,
+                functools.partial(run_agent_subprocess_http, inverse_tool_map=inverse_tool_map),
                 command,
                 replay_store,
                 server_name,
@@ -225,7 +227,7 @@ def make_run_once(
                 adapter_url_arg,
             )
         return anyio.run(
-            run_agent_subprocess,
+            functools.partial(run_agent_subprocess, inverse_tool_map=inverse_tool_map),
             command,
             replay_store,
             server_name,
@@ -304,6 +306,7 @@ async def run_agent_subprocess(
     budget_exceeded: Callable[[], bool] | None = None,
     budget_record: Callable[[], None] | None = None,
     calibration: Calibration | None = None,
+    inverse_tool_map: dict[str, str] | None = None,
 ) -> Path:
     """Spawns `command` (an already-resolved argv — templating and
     config-loading are the caller's job, see module docstring point 1),
@@ -338,7 +341,7 @@ async def run_agent_subprocess(
             tg.start_soon(_pump_stdout_to_proxy, process, read_stream_writer)
             tg.start_soon(_pump_proxy_to_stdin, process, write_stream_reader)
             tg.start_soon(
-                run_replay_proxy,
+                functools.partial(run_replay_proxy, inverse_tool_map=inverse_tool_map),
                 read_stream,
                 write_stream,
                 replay_store,
@@ -427,6 +430,7 @@ async def run_agent_subprocess_http(
     budget_record: Callable[[], None] | None = None,
     calibration: Calibration | None = None,
     adapter_url_arg: int | None = None,
+    inverse_tool_map: dict[str, str] | None = None,
 ) -> Path:
     """The `mode: http` sibling of `run_agent_subprocess` (F-38, docs/SPEC.md
     §5.1): instead of wiring the spawned agent's own stdin/stdout to an
@@ -456,6 +460,7 @@ async def run_agent_subprocess_http(
     async with serve_replay_over_http(
         replay_store, server_name, tools_served, recorder.observe, synthetic_tool_names, inverse_map,
         corpus_facts, authored_responses, budget_exceeded=budget_exceeded, budget_record=budget_record,
+        inverse_tool_map=inverse_tool_map,
     ) as url:
         # Found empirically, not assumed: passing env=None straight
         # through to anyio.open_process (as run_agent_subprocess's own
