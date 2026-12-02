@@ -738,7 +738,7 @@ release first. Every command and command group supports `-h` and `--help`.
 | `score` | `--config`, `--runs-dir` |
 | `coverage` | `--config`, `--runs-dir`, `--server`, `--curve`, `--samples-per-size`, `--seed` |
 | `report` | `--config`, `--runs-dir`, `--task-id`, `--experiment` |
-| `run` | `--config`, `--fixture`, `--server`, `--task-id`, `--prompt`, `--operator`, `--runs-dir`, `--seed`, `--replay-discovered-values`, `--response-fixture`, `--force` (deprecated), `--repeats`, `--timeout`, `--yes` / `-y`, `--no-adaptive`, `--dry-run`, `--budget`, `--max-wall-time`, `--fail-on-unknown` (v1.5 P1, F-55; first released in 1.1.0) |
+| `run` | `--config`, `--fixture`, `--server`, `--task-id`, `--prompt`, `--operator`, `--runs-dir`, `--seed`, `--replay-discovered-values`, `--response-fixture`, `--force` (deprecated), `--repeats`, `--timeout`, `--yes` / `-y`, `--no-adaptive`, `--dry-run`, `--budget`, `--max-wall-time`, `--fail-on-unknown` (v1.5 P1, F-55; first released in 1.1.0), `--param TOOL.PARAM` (v1.5 P4, F-59; with `--operator parameter_rename` only) |
 | `fixture capture` | `--config`, `--server`, `--fixture`, `--allow-tool`, `--timeout`, `--output`, `--force` |
 | `fixture check` | `--config`, `--server`, `--fixture`, `--allow-tool`, `--timeout`, `--responses` |
 | `auth login` | `server`, `--config`, `--no-browser`, `--dynamic-registration`, `--timeout` |

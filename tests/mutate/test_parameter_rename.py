@@ -4,8 +4,13 @@ mutation key resolution) specifically to give it a real inverse to
 resolve against.
 """
 
+import re
+
+import pytest
+
 from mcp_drifter.record.schema import ToolDescriptor
 from mcp_drifter.mutate.parameter_rename import (
+    ParameterRenameError,
     camel_to_snake,
     inverse_map_from_log,
     rename_tool_parameters,
@@ -144,3 +149,45 @@ def test_inverse_map_from_log_is_generic_across_operators_with_no_inverse():
 
 def test_camel_to_snake_round_trips_the_simple_case():
     assert camel_to_snake("customerId") == "customer_id"
+
+
+# --- F-59 (v1.5 P4): `--param TOOL.PARAM` names the property to rename ------------------------------------------------
+
+
+def test_a_named_property_is_the_one_renamed_and_only_its_tool_is_logged():
+    tools = [
+        _tool("get_order", {"order_id": {"type": "string"}, "audit_note": {"type": "string"}}, required=["order_id"]),
+        _tool("find_order", {"customer_name": {"type": "string"}}),
+    ]
+    mutated, log = rename_tool_parameters(tools, seed=42, target=("get_order", "order_id"))
+    assert mutated[0].input_schema == {
+        "type": "object",
+        "properties": {"audit_note": {"type": "string"}, "orderId": {"type": "string"}},
+        "required": ["orderId"],
+    }
+    assert mutated[1] == tools[1]  # the other tool is untouched, not given the default rename
+    assert [(e.tool_name, e.before, e.after, e.inverse) for e in log] == [
+        ("get_order", "order_id", "orderId", {"orderId": "order_id"})
+    ]
+
+
+@pytest.mark.parametrize(
+    ("target", "message"),
+    [
+        (("nope", "order_id"), "no tool named 'nope' in the served manifest"),
+        (("get_order", "missing"), "tool 'get_order' has no parameter 'missing'"),
+        (("get_order", "note"), "'get_order.note' has no underscore, so there is nothing to rename"),
+        (("get_order", "order_ref"), "renaming 'get_order.order_ref' to 'orderRef' would collide"),
+    ],
+)
+def test_a_named_property_that_cannot_be_renamed_is_refused_by_name(target, message):
+    tools = [_tool("get_order", {"order_id": {}, "note": {}, "order_ref": {}, "orderRef": {}})]
+    with pytest.raises(ParameterRenameError, match=re.escape(message)):
+        rename_tool_parameters(tools, seed=42, target=target)
+
+
+def test_without_a_named_property_the_output_is_exactly_the_default():
+    tools = [_tool("a", {"x_y": {}, "b_c": {}}), _tool("b", {"plain": {}})]
+    assert rename_tool_parameters(tools, seed=7, target=None) == rename_tool_parameters(tools, seed=7)
+    _, log = rename_tool_parameters(tools, seed=7)
+    assert [(e.tool_name, e.before, e.after) for e in log] == [("a", "b_c", "bC"), ("b", None, "(no eligible parameter)")]

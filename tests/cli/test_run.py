@@ -882,3 +882,88 @@ def test_the_agent_working_directory_is_removed_even_when_the_run_fails(tmp_path
     (agent_cwd,) = seen
     assert agent_cwd.name.startswith("drifter-agent-")
     assert not agent_cwd.exists()
+
+
+# --- F-59 (v1.5 P4): `drifter run --param TOOL.PARAM` ---------------------------------------------------------------
+
+
+_ORDERS_SCHEMAS = {
+    "get_order": {
+        "type": "object",
+        "properties": {"order_id": {"type": "string"}, "audit_note": {"type": "string"}},
+        "required": ["order_id"],
+    },
+}
+
+
+def _orders_corpus(tmp_path: Path, arguments: dict) -> Path:
+    sys.path.insert(0, str(Path(__file__).parent.parent / "mine"))
+    from mine_corpus import write_session
+
+    corpus = tmp_path / "corpus"
+    write_session(corpus, "s1", [[("get_order", arguments)]], server="orders", schemas=_ORDERS_SCHEMAS)
+    return corpus
+
+
+def _param_run(tmp_path, *, param, operator="parameter_rename", arguments=None, **kwargs):
+    config_path = _write_config(tmp_path, VALID_YAML_NO_AGENT + '\nagent:\n  command: ["echo", "hi"]\n')
+    out = io.StringIO()
+    result = run_run(
+        config_path=config_path, fixture=_orders_corpus(tmp_path, arguments or {"order_id": "s"}), server_name="orders",
+        task_id="t", prompt="p", operator=operator, param=param, runs_dir=tmp_path / "runs", output_stream=out,
+        **kwargs,
+    )
+    return result, out.getvalue()
+
+
+def test_naming_an_optional_parameter_no_recorded_call_used_warns_that_the_rename_is_a_no_op(tmp_path):
+    _, output = _param_run(tmp_path, param="get_order.audit_note", dry_run=True)
+    assert (
+        "warning: get_order.audit_note is optional and no recorded call to get_order used it, so renaming it "
+        "cannot change what the agent sends: this run tests nothing (a no-op)\n"
+    ) in output
+
+
+@pytest.mark.parametrize(
+    ("param", "arguments"),
+    [
+        ("get_order.order_id", {"order_id": "s"}),
+        ("get_order.order_id", {"customer": "s"}),  # required: never a no-op, even if this corpus never sent it
+        ("get_order.audit_note", {"order_id": "s", "audit_note": "s"}),
+    ],
+)
+def test_a_required_or_used_parameter_gets_no_warning(tmp_path, param, arguments):
+    _, output = _param_run(tmp_path, param=param, arguments=arguments, dry_run=True)
+    assert "no-op" not in output
+
+
+@pytest.mark.parametrize(
+    ("param", "message"),
+    [
+        ("get_order.missing", "tool 'get_order' has no parameter 'missing'"),
+        ("get_order", "--param takes TOOL.PARAM"),
+    ],
+)
+def test_a_param_that_cannot_be_renamed_is_refused_before_the_preview(tmp_path, param, message):
+    with pytest.raises(ConfigError, match=re.escape(message)):
+        _param_run(tmp_path, param=param, dry_run=True)
+
+
+def test_param_needs_the_parameter_rename_operator(tmp_path):
+    with pytest.raises(ConfigError, match=re.escape("--param only applies to --operator parameter_rename")):
+        _param_run(tmp_path, param="get_order.order_id", operator="description_update", dry_run=True)
+
+
+def test_the_named_parameter_reaches_the_mutation(tmp_path, monkeypatch):
+    import mcp_drifter.cli.run as run_module
+
+    seen: list = []
+
+    def capture(tools, seed, target=None):
+        seen.append(target)
+        raise RuntimeError("stop after the mutation")
+
+    monkeypatch.setattr(run_module, "rename_tool_parameters", capture)
+    with pytest.raises(RuntimeError, match="stop after the mutation"):
+        _param_run(tmp_path, param="get_order.order_id", assume_yes=True)
+    assert seen == [("get_order", "order_id")]

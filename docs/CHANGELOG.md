@@ -6,6 +6,21 @@ not just a diff.
 
 ---
 
+## v1.5 P4: F-59 `parameter_rename --param`
+
+`parameter_rename` always renamed each tool's alphabetically first snake_case property, which
+is often not the one a task depends on (review R8). `drifter run --operator parameter_rename
+--param TOOL.PARAM` now renames exactly that property (same snake_case -> camelCase rule,
+`required` kept in step) and mutates and logs only that tool. Split on the last dot, since a
+tool name may contain one. Refused before the preview (exit 4), naming why, when the tool or
+parameter does not exist, the name has no underscore, or the camelCase form collides; also
+refused with any other operator. If the parameter is optional and no recorded call to its tool
+ever sent it, the run prints that the rename is a no-op before anything is spent (FEATURES
+F-59's "reported as a no-op warning"). Without `--param` the operator's output is the default's,
+object for object, so every existing run and archived report is unchanged. Additive flag
+(SPEC §12 table). Red tests first; each wiring point (flag, run plumbing, the targeted rename,
+`required` in step, both no-op conditions) was mutated and the mutant killed.
+
 ## v1.5 P3: F-58 `init` v2 (`~/.claude.json`, `env` as references, `agent: claude-code`)
 
 Review R7: `init` read three locations and dropped every server's `env`. Building the fix found a

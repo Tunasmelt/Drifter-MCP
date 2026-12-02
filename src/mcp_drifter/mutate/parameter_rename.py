@@ -137,15 +137,69 @@ def _rename_first_eligible_property(tool: ToolDescriptor) -> tuple[ToolDescripto
     return tool, None, None
 
 
+class ParameterRenameError(ValueError):
+    """A named property (F-59, `--param TOOL.PARAM`) that this operator cannot rename. `cli/run.py` reports it as a
+    ConfigError (exit 4)."""
+
+
+def _rename_named_property(tool: ToolDescriptor, param: str) -> tuple[ToolDescriptor, str]:
+    """F-59: rename exactly `tool.param`, by the same snake_case -> camelCase rule as the default, or refuse with the
+    reason. Returns the mutated tool and the new name."""
+    schema = tool.input_schema if isinstance(tool.input_schema, dict) else {}
+    properties = schema.get("properties")
+    if not isinstance(properties, dict) or param not in properties:
+        raise ParameterRenameError(f"tool {tool.name!r} has no parameter {param!r}")
+    new_name = _snake_to_camel(param)
+    if new_name is None:
+        raise ParameterRenameError(f"{tool.name + '.' + param!r} has no underscore, so there is nothing to rename")
+    if new_name in properties:
+        raise ParameterRenameError(
+            f"renaming {tool.name + '.' + param!r} to {new_name!r} would collide with its existing {new_name!r}"
+        )
+    new_properties = {(new_name if k == param else k): v for k, v in properties.items()}
+    new_schema = {**schema, "properties": new_properties}
+    required = schema.get("required")
+    if isinstance(required, list) and param in required:
+        new_schema["required"] = [new_name if r == param else r for r in required]
+    return tool.model_copy(update={"input_schema": new_schema}), new_name
+
+
+def check_rename_target(tools: list[ToolDescriptor], target: tuple[str, str]) -> ToolDescriptor:
+    """F-59: raises `ParameterRenameError` if `target` cannot be renamed in `tools`; returns its (unmutated) tool. Lets
+    `drifter run` refuse a bad `--param` before anything is shown or spent."""
+    tool = next((t for t in tools if t.name == target[0]), None)
+    if tool is None:
+        raise ParameterRenameError(f"no tool named {target[0]!r} in the served manifest")
+    _rename_named_property(tool, target[1])
+    return tool
+
+
 def rename_tool_parameters(
-    tools: list[ToolDescriptor], seed: int
+    tools: list[ToolDescriptor], seed: int, target: tuple[str, str] | None = None
 ) -> tuple[list[ToolDescriptor], list[MutationLogEntry]]:
     """Applies `_rename_first_eligible_property` to every tool in the
     manifest. Tool name, description, and every property besides the one
     renamed are untouched — matching `description_update`'s own "Schema
     Immunity"/"description only" boundary, mirrored here as "one property
     only, everything else immune."
+
+    F-59 (v1.5 P4): `target=(tool, param)` renames exactly that property and
+    nothing else; only that tool is mutated and logged, and anything that
+    cannot be renamed raises `ParameterRenameError` naming why. With no
+    target the output is exactly the default above (1.0.0's).
     """
+    if target is not None:
+        tool_name, param = target
+        index = next((i for i, t in enumerate(tools) if t.name == tool_name), None)
+        if index is None:
+            raise ParameterRenameError(f"no tool named {tool_name!r} in the served manifest")
+        mutated, new_name = _rename_named_property(tools[index], param)
+        entry = MutationLogEntry(
+            tool_name=tool_name, operator="parameter_rename", before=param, after=new_name,
+            inverse={new_name: param}, seed=seed, injection_flagged=False,
+        )
+        return [mutated if i == index else t for i, t in enumerate(tools)], [entry]
+
     mutated_tools: list[ToolDescriptor] = []
     log_entries: list[MutationLogEntry] = []
 
