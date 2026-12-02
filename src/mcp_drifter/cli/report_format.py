@@ -222,6 +222,12 @@ def render_run_result(result: RunResult) -> str:
     lines.append("")
 
     lines.append(f"BEHAVIOR  {result.effect.verdict}")
+    # F-54 validation study (docs/PHASES.md v1.5 P1): the pre-registered kill criterion fired for parameter_rename
+    # (0/20 detection at 20 runs per arm), so its Behavior verdict is labelled experimental. Only on reports scored
+    # under F-54: an archived report (no rule record) rebuilds byte for byte, as every archived experiment must.
+    if result.operator == "parameter_rename" and result.effect.rule == "f54":
+        lines.append("          experimental for parameter_rename: an agent that ignores the rename keeps its tool path,")
+        lines.append("          so Behavior cannot see it (SPEC §15 limitation 28); rely on task assertions")
     # docs/SPEC.md §15 limitation 16: an UNKNOWN with no stated cause is the
     # same "no visible signal to a cold reader" failure in a quieter form.
     # Wrapped rather than printed as one long line -- this is the sentence

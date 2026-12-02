@@ -7,10 +7,11 @@ test is pure verdict-reading, not comparison machinery.
 """
 
 import dataclasses
+import pytest
 
 from mcp_drifter.evaluate.baseline import BaselineResult, ExcludedRun
 from mcp_drifter.evaluate.effect_size import EffectSizeResult
-from mcp_drifter.cli.report_format import RunResult, budget_exceeded_from_excluded_runs, compute_exit_code
+from mcp_drifter.cli.report_format import RunResult, budget_exceeded_from_excluded_runs, compute_exit_code, render_run_result
 from mcp_drifter.evaluate.assertions import AssertionFailure, TaskResult
 from mcp_drifter.policy.safety import SafetyResult
 
@@ -182,3 +183,30 @@ def test_with_the_flag_every_specific_finding_still_outranks_unknown():
         _with_tasks(**unknown_task, effect_verdict="UNKNOWN", budget_exceeded=True), fail_on_unknown=True
     ) == 5
     assert compute_exit_code(_with_tasks("PASS", "FAIL", effect_verdict="UNKNOWN"), fail_on_unknown=True) == 2
+
+
+# --- F-54 validation study kill criterion: parameter_rename's Behavior verdict is experimental -------------------
+
+
+def _scored(operator: str, rule):
+    base = _with_tasks("PASS", "PASS", effect_verdict="NO_REGRESSION")
+    effect = dataclasses.replace(base.effect, rule=rule)
+    return dataclasses.replace(base, operator=operator, effect=effect)
+
+
+EXPERIMENTAL = (
+    "          experimental for parameter_rename: an agent that ignores the rename keeps its tool path,\n"
+    "          so Behavior cannot see it (SPEC §15 limitation 28); rely on task assertions\n"
+)
+
+
+def test_a_parameter_rename_behavior_verdict_is_labelled_experimental():
+    """The pre-registered kill criterion fired (0/20 detection at N=20): the report must say so, right under BEHAVIOR."""
+    output = render_run_result(_scored("parameter_rename", "f54"))
+    assert "BEHAVIOR  NO_REGRESSION\n" + EXPERIMENTAL in output
+
+
+@pytest.mark.parametrize("operator, rule", [("description_update", "f54"), ("tool_addition", "f54"), ("parameter_rename", None)])
+def test_no_label_for_other_operators_or_for_reports_scored_before_f54(operator, rule):
+    """Archived reports (no rule record) rebuild byte for byte; other operators were not found blind."""
+    assert "experimental for parameter_rename" not in render_run_result(_scored(operator, rule))

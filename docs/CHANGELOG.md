@@ -6,6 +6,17 @@ not just a diff.
 
 ---
 
+## v1.5 P1: `parameter_rename`'s Behavior verdict labelled experimental (kill criterion)
+
+The validation study's pre-registered kill criterion fired (Behavior detected 0 of 20 planted
+`parameter_rename` regressions at 20 runs per arm). A report scored under F-54 for that operator
+now prints, right under the BEHAVIOR verdict: "experimental for parameter_rename: an agent that
+ignores the rename keeps its tool path, so Behavior cannot see it (SPEC §15 limitation 28); rely on
+task assertions". Only for F-54 reports: the three archived `parameter_rename` experiments have no
+rule record and rebuild byte for byte (dropping that condition fails their evidence tests). No exit
+code changes. The README says to use task assertions under this operator. Red test first; the
+negative cases (other operators, pre-F-54 reports) pin where the label must not appear.
+
 ## v1.5 P1: F-54 validation study, `parameter_rename` cell: result
 
 Run once, on the protocol's merge commit (0595a6a), exactly as pre-registered (K = 20, N = 20, q = 0.7
