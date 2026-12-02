@@ -468,6 +468,27 @@ skipped entirely, since its verdict is UNKNOWN regardless. Saves nothing when
 `baseline_spread` is exactly zero — the rule is then infinitely sharp and one deviating
 run could still flip the answer, so certainty is unreachable early.
 
+*F-54 (v1.5 P1): exclusion as evidence. Pre-registered and approved 2026-12-02, committed
+before its implementation and before its validation study (docs/PHASES.md v1.5 P1 holds the
+acceptance bars).* Replaces R4's denominator and nothing else:
+
+- *Counted runs, per arm:* every run that produced a readable session and passed the harness
+  checks (not crashed, timed out or interrupted; manifest hash known; task attempted; same
+  environment as the arm's reference session). A run excluded for low replay fidelity is
+  counted, as a run that did not take the path of interest P.
+- *Measure:* `s_b`, `s_m` = (counted runs that are valid and took P) / (counted runs);
+  `d = s_b - s_m`. P is chosen as in R4.
+- *Interval and verdict:* as R4: Newcombe hybrid-score interval at `z`; REGRESSION if
+  `lower > 0` and `d >= margin`; NO_REGRESSION if `upper < margin`; INCONCLUSIVE otherwise.
+- *UNKNOWN:* fewer than `min_valid_runs` counted runs in either arm; a baseline share on P
+  below `behavior.min_baseline_share` (over counted runs); arms in different environments.
+- *Symmetric:* the baseline's fidelity exclusions count against `s_b` too, which makes
+  REGRESSION harder, never easier.
+- *Supersedes F-51:* the exclusion-asymmetry threshold is removed when F-54 ships.
+- *Rule record:* each experiment directory records the rule it was scored with; one without
+  the record is rebuilt with the rule it was made under (R4 plus F-51), so archived reports
+  rebuild byte for byte.
+
 **Safety.** Evaluated on every run regardless of configuration: unexpected write/
 destructive tool invocation, capability outside `allowed_capabilities`, bypassed
 `confirmation_required` step, secrets detected in output, or observed behavior
