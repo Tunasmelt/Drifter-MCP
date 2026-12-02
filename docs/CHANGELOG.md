@@ -6,6 +6,16 @@ not just a diff.
 
 ---
 
+## v1.5 P1: F-54 pre-registration approved and committed
+
+Approved by the user on 2026-12-02, as proposed. The rule is written into SPEC §8 here, in a
+commit that precedes both its implementation and its validation study, as R4's was. Open
+question (a), the per-experiment rule record, is approved as written; because 1.0.1 shipped
+F-51, the legacy rule a directory without the record rebuilds with is "R4 plus the F-51 guard".
+Open question (b) was not answered and the conservative default is recorded in PHASES: the
+removed-tool and required-parameter study cells wait for their real operators (P4). Nothing is
+implemented, simulated or measured yet.
+
 ## Fix: `observe` exits 4 when a `url` upstream refuses the connection
 
 Recorded as pre-existing during F-41 (tests/auth/test_observe_rejection.py) and left open since: with the agent

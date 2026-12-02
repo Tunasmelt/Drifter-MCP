@@ -1880,8 +1880,8 @@ stays "v1.5". The previous v1.5 items moved, unchanged, to v1.6+ below.
 
 **P1 — verdicts you can trust (F-54, F-55)**
 
-**F-54 pre-registration, PROPOSED 2026-12-01, NOT APPROVED. Nothing below is implemented;
-nothing is simulated or measured yet.** Like R4's, it needs the user's approval before code,
+**F-54 pre-registration, proposed 2026-12-01, APPROVED by the user 2026-12-02 as written.
+Nothing below is implemented, simulated or measured yet.** Like R4's, it needs the user's approval before code,
 and its acceptance bars are committed as a test before the validation study runs. It changes
 one thing in R4's approved rule: what a run excluded for low replay fidelity counts as.
 
@@ -1924,8 +1924,17 @@ A missed bar is recorded as a miss (a strict xfail), never tuned until it passes
 study's "ignores a removed tool" and "skips a newly required parameter" cells need F-60 and
 F-62, which are P4: run those cells on scripted sessions now, or after P4?
 
-- [ ] F-54 pre-registration approved by the user (the block above, or an amended version).
-- [ ] Write the F-54 rule into SPEC §8 and commit it BEFORE the validation study runs.
+*Resolutions (2026-12-02):* (a) approved as written: the experiment directory records its rule,
+and a directory without the record rebuilds with the rule it was made under. Because 1.0.1
+shipped F-51, that legacy rule is "R4 plus the F-51 guard", which is exactly what every archived
+report was rebuilt with when 1.0.1 was checked. (b) was not answered; the conservative default is
+taken and can be changed: the "ignores a removed tool" and "skips a newly required parameter"
+cells run once their real operators exist (F-60, F-62, P4), and the `parameter_rename` cell runs
+now. Scripted sessions standing in for an operator that does not exist would measure the script,
+not Drifter.
+
+- [x] F-54 pre-registration approved by the user (2026-12-02, as written above).
+- [x] Write the F-54 rule into SPEC §8 and commit it BEFORE the validation study runs.
 - [ ] Planted-regression study: scripted agents with known regressions (calls the wrong
       tool after a rename, keeps calling a removed tool, skips a newly required
       parameter). Report detection rate and false-alarm rate per operator, with intervals.

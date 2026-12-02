@@ -1429,7 +1429,7 @@ fixed before the test that checks it.
 **Done when:** the rule is committed before the study; the study reports detection and
 false-alarm rates per operator with intervals.
 
-*Proposed pre-registration (2026-12-01, awaiting approval):* docs/PHASES.md v1.5 P1. Runs
+*Pre-registration approved 2026-12-02; rule in docs/SPEC.md §8, bars in docs/PHASES.md v1.5 P1:* runs
 excluded for low fidelity are counted as off the path of interest instead of dropped;
 everything else is R4's approved rule.
 
