@@ -86,6 +86,7 @@ from mcp_drifter.mutate.audit import write_mutation_audit
 from mcp_drifter.mutate.audit import manifest_changed
 from mcp_drifter.mutate.description_update import mutate_tool_manifest
 from mcp_drifter.mutate.tool_removal import ToolRemovalError, remove_tool
+from mcp_drifter.mutate.tool_rename import ToolRenameError, rename_tool, tool_aliases_from_log
 from mcp_drifter.mutate.parameter_rename import (
     ParameterRenameError,
     check_rename_target,
@@ -103,7 +104,7 @@ from mcp_drifter.replay.corpus import load_corpus, render_corpus_summary
 from mcp_drifter.replay.coverage import estimate_coverage, render_coverage
 from mcp_drifter.replay.replay_store import ReplayStore
 
-OPERATORS = ("description_update", "tool_addition", "parameter_rename", "tool_removal")
+OPERATORS = ("description_update", "tool_addition", "parameter_rename", "tool_removal", "tool_rename")
 
 DEFAULT_TIMEOUT_S = 60.0
 
@@ -261,6 +262,12 @@ def run_mutation_comparison(
         except ToolRemovalError as exc:
             raise ConfigError(str(exc)) from None
         synthetic_tool_names = frozenset()
+    elif operator == "tool_rename":
+        try:  # F-61: `tool` names the one tool renamed; None lets the seed choose among the eligible names
+            mutated_tools, mutation_log = rename_tool(original_tools, seed=seed, target=tool)
+        except ToolRenameError as exc:
+            raise ConfigError(str(exc)) from None
+        synthetic_tool_names = frozenset()
     else:
         new_tool, entry = add_tool(original_tools, seed=seed)
         mutated_tools = [*original_tools, new_tool]
@@ -353,6 +360,9 @@ def run_mutation_comparison(
     # recording under their original parameter names with no translation
     # needed.
     inverse_map = inverse_map_from_log(mutation_log) or None
+    # F-61: a tool_rename's {new_name: old_name}. Replay resolves a call to the new name against recordings made under
+    # the old one, and the mutated arm's paths and task assertions are read in the original names.
+    tool_aliases = tool_aliases_from_log(mutation_log) or None
 
     # F-18: written BEFORE the mutated arm runs, not after, so the paper
     # trail survives a crash, a budget abort, or an interrupt during that
@@ -382,6 +392,7 @@ def run_mutation_comparison(
             cwd=agent_cwd,
             adapter_url_arg=agent_url_arg,
             inverse_map=inverse_map,
+            inverse_tool_map=tool_aliases,
             corpus_facts=facts,
             authored_responses=authored,
             calibration=calibration,
@@ -398,7 +409,8 @@ def run_mutation_comparison(
         # can matter under any rule (a baseline too thin for a verdict, or the
         # ceiling). Verdict-based early stopping is disabled.
         scheduled = run_mutated_adaptively(
-            mutated_task_id, mutated_run_once, baseline_result, effective_repeats, calibration=calibration
+            mutated_task_id, mutated_run_once, baseline_result, effective_repeats, calibration=calibration,
+            tool_aliases=tool_aliases,
         )
         mutated_result = scheduled.result
         scheduling_note = (
@@ -407,7 +419,7 @@ def run_mutation_comparison(
         )
     else:
         mutated_result = run_baseline(
-            mutated_task_id, mutated_run_once, repeats=repeats, calibration=calibration
+            mutated_task_id, mutated_run_once, repeats=repeats, calibration=calibration, tool_aliases=tool_aliases
         )
         scheduling_note = None
 
@@ -431,6 +443,7 @@ def run_mutation_comparison(
     mutated_task = evaluate_task(
         mutated_result.valid_session_paths, effective_assertions,
         excluded_session_paths=tuple(r.path for r in mutated_result.excluded_runs if r.path is not None),
+        tool_aliases=tool_aliases,
     )
 
     return RunResult(
@@ -520,9 +533,11 @@ def run_run(
         if not dot or not tool_part or not param_part:
             raise ConfigError(f"--param takes TOOL.PARAM (for example get_order.order_id); got {param!r}.")
         rename_target = (tool_part, param_part)
-    # F-60: `--tool NAME` names the one tool tool_removal removes.
-    if tool is not None and operator != "tool_removal":
-        raise ConfigError(f"--tool only applies to --operator tool_removal (got --operator {operator}).")
+    # F-60/F-61: `--tool NAME` names the one tool tool_removal removes or tool_rename renames.
+    if tool is not None and operator not in ("tool_removal", "tool_rename"):
+        raise ConfigError(
+            f"--tool only applies to --operator tool_removal or tool_rename (got --operator {operator})."
+        )
 
     if runs_dir is None:
         runs_dir = resolve_runs_dir(config, config_path)
@@ -616,6 +631,17 @@ def run_run(
         if not _tool_was_called(removed, corpus.session_paths, server_name):
             output_stream.write(
                 f"warning: no recorded call used {removed}, so removing it cannot change what the agent does: "
+                "this run tests nothing (a no-op)\n"
+            )
+    if operator == "tool_rename":
+        try:  # the tool that will be renamed, named or seed-chosen, by the operator's own rule
+            (entry,) = rename_tool(original_tools, seed=seed, target=tool)[1]
+        except ToolRenameError as exc:
+            raise ConfigError(f"--tool {tool}: {exc}" if tool is not None else str(exc)) from None
+        output_stream.write(f"tool_rename will rename: {entry.before} -> {entry.after}\n")
+        if not _tool_was_called(entry.tool_name, corpus.session_paths, server_name):
+            output_stream.write(
+                f"warning: no recorded call used {entry.tool_name}, so renaming it cannot change what the agent does: "
                 "this run tests nothing (a no-op)\n"
             )
     # Blast radius estimates the cost of ONE agent run, so it samples a

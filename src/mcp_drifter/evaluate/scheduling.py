@@ -75,7 +75,7 @@ emphatically not something to do as a side effect of a scheduling feature.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -178,6 +178,7 @@ def run_mutated_adaptively(
     baseline: BaselineResult,
     max_repeats: int,
     calibration: Calibration | None = None,
+    tool_aliases: Mapping[str, str] | None = None,
 ) -> AdaptiveRunResult:
     """`evaluate.baseline.run_baseline`'s loop, stopping as soon as the
     verdict is provably settled (`next_decision`).
@@ -213,13 +214,13 @@ def run_mutated_adaptively(
             pre_excluded.append(ExcludedRun(session_id=None, path=None, reason=_run_once_failed_reason(exc)))
         attempts += 1
         so_far = aggregate_baseline_runs(
-            task_id, session_paths, calibration=calibration, pre_excluded=pre_excluded
+            task_id, session_paths, calibration=calibration, pre_excluded=pre_excluded, tool_aliases=tool_aliases
         )
         decision = next_decision(baseline, so_far, max_repeats - attempts, calibration)
 
     return AdaptiveRunResult(
         result=aggregate_baseline_runs(
-            task_id, session_paths, calibration=calibration, pre_excluded=pre_excluded
+            task_id, session_paths, calibration=calibration, pre_excluded=pre_excluded, tool_aliases=tool_aliases
         ),
         attempts_made=attempts,
         attempts_allowed=max_repeats,

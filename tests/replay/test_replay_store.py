@@ -649,3 +649,27 @@ def test_a_real_record_is_still_indexed(tmp_path):
     hit = store.lookup("srv", "t", {"a": 1})
     assert hit is not None
     assert hit.match_tier == "exact"
+
+
+# --- F-61 (v1.5 P4): a renamed tool resolves through the inverse tier ----------------------------------------------
+
+
+def test_a_call_to_a_renamed_tool_resolves_against_the_old_names_recording_as_an_inverse_hit():
+    store = _golden_store()
+    call = next(c for c in _golden_calls() if c.tool_name == "read_text_file")
+    hit = store.lookup(call.server, "readTextFile", call.arguments, inverse_tool_name="read_text_file")
+    assert hit is not None
+    assert (hit.match_tier, hit.result_shape) == ("inverse", call.result_shape)
+    assert store.lookup(call.server, "readTextFile", call.arguments) is None  # without the inverse: a miss
+
+
+def test_an_exact_recording_under_the_new_name_still_wins_over_the_inverse():
+    store = ReplayStore()
+    store._index[replay_key("srv", "newName", {"a": 1})] = RecordedResponse(
+        result_shape={"type": "object", "keys": ["new"]}, is_error=False, fault=False, match_tier="exact"
+    )
+    store._index[replay_key("srv", "old_name", {"a": 1})] = RecordedResponse(
+        result_shape={"type": "object", "keys": ["old"]}, is_error=False, fault=False, match_tier="exact"
+    )
+    hit = store.lookup("srv", "newName", {"a": 1}, inverse_tool_name="old_name")
+    assert (hit.match_tier, hit.result_shape) == ("exact", {"type": "object", "keys": ["new"]})

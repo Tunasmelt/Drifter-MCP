@@ -967,3 +967,13 @@ def test_a_call_to_an_unserved_tool_is_not_a_step_on_the_runs_tool_path(tmp_path
         *records,
     ]) + "\n", encoding="utf-8")
     assert aggregate_baseline_runs("task", [path]).dominant_path == ("a", "b")
+
+
+def test_tool_aliases_map_a_renamed_tool_back_to_its_original_name_on_the_path(tmp_path):
+    """F-61: an agent that follows a tool to its new name took the same path; the path is compared in the original
+    names, or an adapting agent would read as a regression."""
+    path = _write_session_with_faults(tmp_path, "renamed", [("a", False), ("readFile", False)])
+    assert aggregate_baseline_runs("task", [path]).dominant_path == ("a", "readFile")
+    assert aggregate_baseline_runs("task", [path], tool_aliases={"readFile": "read_file"}).dominant_path == (
+        "a", "read_file",
+    )

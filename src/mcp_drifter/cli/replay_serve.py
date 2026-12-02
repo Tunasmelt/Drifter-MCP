@@ -69,13 +69,14 @@ from mcp_drifter.mutate.audit import manifest_changed
 from mcp_drifter.mutate.description_update import mutate_tool_manifest
 from mcp_drifter.mutate.parameter_rename import inverse_map_from_log, rename_tool_parameters
 from mcp_drifter.mutate.tool_removal import ToolRemovalError, remove_tool
+from mcp_drifter.mutate.tool_rename import ToolRenameError, rename_tool, tool_aliases_from_log
 from mcp_drifter.mutate.tool_addition import add_tool
 from mcp_drifter.record.writer import SessionRecorder
 from mcp_drifter.replay.corpus import load_corpus, render_corpus_summary
 from mcp_drifter.replay.replay_proxy import run_replay_proxy
 from mcp_drifter.replay.replay_store import ReplayStore
 
-OPERATORS = ("description_update", "tool_addition", "parameter_rename", "tool_removal")
+OPERATORS = ("description_update", "tool_addition", "parameter_rename", "tool_removal", "tool_rename")
 
 
 def mutation_note(operator: str | None, seed: int, log: list) -> str:
@@ -86,6 +87,8 @@ def mutation_note(operator: str | None, seed: int, log: list) -> str:
     note = f"mutated: {operator}, seed={seed}"
     if operator == "tool_removal" and log:
         note += f", removed {log[0].tool_name}"
+    if operator == "tool_rename" and log:
+        note += f", renamed {log[0].before} -> {log[0].after}"
     return note
 
 
@@ -124,6 +127,11 @@ def run_replay_serve(
             tools_served, log = remove_tool(original_tools, seed=seed)
         except ToolRemovalError as exc:
             raise ConfigError(str(exc)) from None
+    elif operator == "tool_rename":
+        try:
+            tools_served, log = rename_tool(original_tools, seed=seed)
+        except ToolRenameError as exc:
+            raise ConfigError(str(exc)) from None
     elif operator == "tool_addition":
         new_tool, _entry = add_tool(original_tools, seed=seed)
         tools_served = [*original_tools, new_tool]
@@ -157,6 +165,7 @@ def run_replay_serve(
                     recorder.observe,
                     synthetic_tool_names,
                     inverse_map,
+                    inverse_tool_map=tool_aliases_from_log(log) or None,
                 )
 
         anyio.run(_main)

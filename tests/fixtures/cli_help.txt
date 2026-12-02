@@ -106,7 +106,7 @@ options:
 $ drifter run --help
 usage: drifter run [-h] [--config CONFIG] --fixture FIXTURE [FIXTURE ...] --server
                    SERVER [--task-id TASK_ID] [--prompt PROMPT]
-                   [--operator {description_update,tool_addition,parameter_rename,tool_removal}]
+                   [--operator {description_update,tool_addition,parameter_rename,tool_removal,tool_rename}]
                    [--param TOOL.PARAM] [--tool NAME] [--runs-dir RUNS_DIR]
                    [--seed SEED] [--replay-discovered-values]
                    [--response-fixture RESPONSE_FIXTURE] [--force] [--repeats REPEATS]
@@ -124,12 +124,12 @@ options:
   --task-id TASK_ID     Label for this task (no task-definition system exists yet —
                         see cli/run.py)
   --prompt PROMPT       Substituted into agent.command's {task.prompt} token
-  --operator {description_update,tool_addition,parameter_rename,tool_removal}
+  --operator {description_update,tool_addition,parameter_rename,tool_removal,tool_rename}
   --param TOOL.PARAM    With --operator parameter_rename: the one property to rename
                         (default: each tool's alphabetically first snake_case
                         property)
-  --tool NAME           With --operator tool_removal: the tool to remove (default:
-                        chosen by --seed)
+  --tool NAME           With --operator tool_removal or tool_rename: the tool to
+                        remove or rename (default: chosen by --seed)
   --runs-dir RUNS_DIR   Where to write new session JSONL, bypassing drifter.yaml
   --seed SEED           Mutation seed (reproducible)
   --replay-discovered-values
@@ -299,7 +299,7 @@ options:
 $ drifter replay-serve --help
 usage: drifter replay-serve [-h] --fixture FIXTURE [FIXTURE ...] --server SERVER
                             [--runs-dir RUNS_DIR] [--raw-dir RAW_DIR]
-                            [--mutate {description_update,tool_addition,parameter_rename,tool_removal}]
+                            [--mutate {description_update,tool_addition,parameter_rename,tool_removal,tool_rename}]
                             [--seed SEED]
 
 options:
@@ -310,6 +310,6 @@ options:
   --server SERVER       Server name the fixture session was recorded against
   --runs-dir RUNS_DIR   Where to write the new recorded session JSONL
   --raw-dir RAW_DIR     Defaults to <runs-dir>/../raw
-  --mutate {description_update,tool_addition,parameter_rename,tool_removal}
+  --mutate {description_update,tool_addition,parameter_rename,tool_removal,tool_rename}
                         Apply a mutation operator before serving (omit for baseline)
   --seed SEED           Mutation seed (reproducible)

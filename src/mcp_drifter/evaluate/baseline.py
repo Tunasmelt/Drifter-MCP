@@ -126,7 +126,7 @@ path respectively where each is knowable.
 from __future__ import annotations
 
 import statistics
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -304,7 +304,7 @@ class BaselineResult:
         return f"{len(self.excluded_runs)} of {self.total_runs} run(s) excluded: {details}"
 
 
-def _tool_path(records: list) -> tuple[str, ...]:
+def _tool_path(records: list, tool_aliases: Mapping[str, str] | None = None) -> tuple[str, ...]:
     """The ordered sequence of tool names called in a session — docs/SPEC.md
     §8's "path" (e.g. the report format's `search → get_customer →
     create_invoice`). Whole-session, not per-trajectory: a baseline run
@@ -315,7 +315,12 @@ def _tool_path(records: list) -> tuple[str, ...]:
     the path: counting it kept an agent that only ever hit the removed tool on
     the path of interest, and Behavior read it as unaffected.
     """
-    return tuple(r.tool_name for r in records if isinstance(r, ToolCall) and r.fault_code != -31004)
+    aliases = tool_aliases or {}
+    # F-61: a tool renamed by tool_rename is read under its original name (`tool_aliases`, {new: old}), so an agent
+    # that follows the rename took the same path as the corpus.
+    return tuple(
+        aliases.get(r.tool_name, r.tool_name) for r in records if isinstance(r, ToolCall) and r.fault_code != -31004
+    )
 
 
 def _run_fidelity(records: list, semantic_weight: float = 1.0) -> float:
@@ -487,6 +492,7 @@ def aggregate_baseline_runs(
     session_paths: Sequence[Path],
     calibration: Calibration | None = None,
     pre_excluded: Sequence[ExcludedRun] = (),
+    tool_aliases: Mapping[str, str] | None = None,
 ) -> BaselineResult:
     """The pure analysis core (docs/SPEC.md §5's "below the line": free,
     instant, repeatable, zero execution). Computes a `BaselineResult`
@@ -605,7 +611,7 @@ def aggregate_baseline_runs(
                     )
                 )
                 continue
-            valid_paths.append(_tool_path(records))
+            valid_paths.append(_tool_path(records, tool_aliases))
             valid_fidelities.append(fidelity)
             valid_provenance_counts.append(_provenance_counts(records))
             valid_tier_counts.append(_match_tier_counts(records))
@@ -668,6 +674,7 @@ def run_baseline(
     run_once: Callable[[], Path],
     repeats: int | None = None,
     calibration: Calibration | None = None,
+    tool_aliases: Mapping[str, str] | None = None,
 ) -> BaselineResult:
     """Runs `task_id` `repeats` times via `run_once` (each call must
     return the path to that run's session JSONL), then delegates to
@@ -692,4 +699,6 @@ def run_baseline(
         except Exception as exc:
             pre_excluded.append(ExcludedRun(session_id=None, path=None, reason=_run_once_failed_reason(exc)))
 
-    return aggregate_baseline_runs(task_id, session_paths, calibration=calibration, pre_excluded=pre_excluded)
+    return aggregate_baseline_runs(
+        task_id, session_paths, calibration=calibration, pre_excluded=pre_excluded, tool_aliases=tool_aliases
+    )

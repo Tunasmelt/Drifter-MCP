@@ -124,7 +124,7 @@ def _build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--prompt", default="", help="Substituted into agent.command's {task.prompt} token")
     run_parser.add_argument(
         "--operator",
-        choices=["description_update", "tool_addition", "parameter_rename", "tool_removal"],
+        choices=["description_update", "tool_addition", "parameter_rename", "tool_removal", "tool_rename"],
         default="description_update",
     )
     run_parser.add_argument(
@@ -138,7 +138,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--tool",
         default=None,
         metavar="NAME",
-        help="With --operator tool_removal: the tool to remove (default: chosen by --seed)",
+        help="With --operator tool_removal or tool_rename: the tool to remove or rename (default: chosen by --seed)",
     )
     run_parser.add_argument("--runs-dir", type=Path, default=None, help="Where to write new session JSONL, bypassing drifter.yaml")
     run_parser.add_argument("--seed", type=int, default=42, help="Mutation seed (reproducible)")
@@ -243,7 +243,7 @@ def _build_parser() -> argparse.ArgumentParser:
     replay_serve_parser.add_argument("--raw-dir", type=Path, default=None, help="Defaults to <runs-dir>/../raw")
     replay_serve_parser.add_argument(
         "--mutate",
-        choices=["description_update", "tool_addition", "parameter_rename", "tool_removal"],
+        choices=["description_update", "tool_addition", "parameter_rename", "tool_removal", "tool_rename"],
         default=None,
         help="Apply a mutation operator before serving (omit for baseline)",
     )
