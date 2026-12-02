@@ -63,7 +63,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import TextIO
 
-from mcp_drifter.cli.config import ConfigError, PolicyConfig, find_task, load_config, load_project_calibration
+from mcp_drifter.cli.config import ConfigError, PolicyConfig, effective_policy, find_task, load_config, load_project_calibration
 from mcp_drifter.cli.report_format import RunResult, render_run_result
 from mcp_drifter.cli.stats import resolve_runs_dir
 from mcp_drifter.cli.subprocess_adapter import make_run_once
@@ -353,9 +353,10 @@ def run_mutation_comparison(
         path_of_interest=path_of_interest, path_source=PATH_SOURCE_CORPUS if path_of_interest else None,
         rule="f54",
     )
-    effective_policy = policy or PolicyConfig()
+    run_safety_policy = policy or PolicyConfig()
     safety = evaluate_safety_across_arms(
-        session_dir, effective_policy.destructive, effective_policy.confirmation_required, effective_policy.max_risk
+        session_dir, run_safety_policy.destructive, run_safety_policy.confirmation_required, run_safety_policy.max_risk,
+        run_safety_policy.allow,
     )
 
     # F-24: evaluated over each arm's VALID sessions only -- a run excluded
@@ -466,6 +467,7 @@ def run_run(
     # every existing caller and test relies on.
     task = find_task(config.tasks, task_id, server_name=server_name)
     assertions = task.assertions() if task is not None else TaskAssertions()
+    run_policy = effective_policy(config.policy, task)  # F-56: the task's expected writes join policy.allow
     if task is not None and not prompt:
         prompt = task.prompt
 
@@ -524,7 +526,7 @@ def run_run(
         calibration=calibration,
         agent_mode=config.agent.mode,
         agent_env_var=config.agent.env_var,
-        policy=config.policy,
+        policy=run_policy,
         budget=budget,
         max_wall_time_s=max_wall_time_s,
         adaptive=adaptive,

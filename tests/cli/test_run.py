@@ -712,3 +712,71 @@ def test_render_run_result_shows_why_a_thin_verdict_is_unknown(tmp_path):
     assert "too few valid runs" in output
     assert "1/10" in output and "2/10" in output  # the real surviving counts, visible
     assert "REGRESSION" not in output  # the pre-gate output said exactly this
+
+
+def test_run_run_evaluates_safety_with_the_tasks_allowed_tools_added_to_policy_allow(tmp_path, monkeypatch):
+    """F-56: a task's `allowed:` reaches the comparison (and so the experiment's persisted policy), merged with the
+    project's `policy.allow`. Plumbing only: what the allowlist does is tested in tests/policy/test_safety.py."""
+    import mcp_drifter.cli.run as run_module
+    from mcp_drifter.cli.report_format import RunResult
+    from mcp_drifter.evaluate.baseline import BaselineResult
+    from mcp_drifter.evaluate.effect_size import EffectSizeResult
+    from mcp_drifter.policy.safety import SafetyResult
+
+    text = VALID_YAML_NO_AGENT + (
+        '\nagent:\n  command: ["echo", "hi"]\n'
+        "policy:\n  allow: [send_message]\n"
+        "tasks:\n  - id: notify\n    prompt: tell them\n    allowed: [post_comment]\n"
+    )
+    config_path = _write_config(tmp_path, text)
+    captured: dict = {}
+    empty = BaselineResult(
+        task_id="notify", total_runs=0, valid_runs=0, dominant_path=None, variant_frequencies={},
+        natural_variation=None, baseline_spread=None, baseline_fidelity=None,
+    )
+
+    def fake_comparison(**kwargs):
+        captured.update(kwargs)
+        return RunResult(
+            task_id="notify", operator="description_update", baseline=empty, mutated=empty,
+            effect=EffectSizeResult(deviation_rate=None, effect_size=None, verdict="UNKNOWN"),
+            mutation_log=[], safety=SafetyResult(verdict="NO_VIOLATION", findings=()),
+        )
+
+    monkeypatch.setattr(run_module, "run_mutation_comparison", fake_comparison)
+    run_run(
+        config_path=config_path, fixture=GOLDEN_FIXTURE, server_name=GOLDEN_SERVER, task_id="notify",
+        runs_dir=tmp_path / "runs", output_stream=io.StringIO(), assume_yes=True,
+    )
+    assert captured["policy"].allow == ["post_comment", "send_message"]
+
+
+def test_a_tasks_allowed_list_is_persisted_and_the_rebuilt_report_reads_the_same_safety(tmp_path):
+    """F-56 (found by audit): end to end through the real run and the persisted experiment settings, not a mocked
+    comparison. The first scripted call's tool is made destructive by policy, then allowlisted by the task."""
+    from mcp_drifter.cli.experiment import load_experiment_settings, resolve_experiment_dir
+    from mcp_drifter.cli.report import build_report_result
+
+    calls = _golden_calls()[:2]
+    tool = calls[0].tool_name
+    command_json = json.dumps([sys.executable, str(SCRIPTED_AGENT), *(_spec(c.tool_name, c.arguments) for c in calls)])
+    text = VALID_YAML_NO_AGENT + (
+        f"\nagent:\n  command: {command_json}\n"
+        f"policy:\n  destructive: [{tool}]\n"
+        f"tasks:\n  - id: via_config\n    prompt: p\n    allowed: [{tool}]\n"
+    )
+    config_path = _write_config(tmp_path, text)
+    (tmp_path / "calibration.yaml").write_text("baseline: {repeats: 1}\n", encoding="utf-8")
+    live = run_run(
+        config_path=config_path, fixture=GOLDEN_FIXTURE, server_name=GOLDEN_SERVER, task_id="via_config",
+        operator="description_update", runs_dir=tmp_path / "runs", timeout_s=30.0,
+        output_stream=io.StringIO(), assume_yes=True,
+    )
+    assert live is not None
+    assert {f.tool_name for f in live.safety.allowed} == {tool}
+    assert all(f.tool_name != tool for f in live.safety.findings)
+    settings = load_experiment_settings(resolve_experiment_dir(tmp_path / "runs", "via_config", None))
+    assert settings is not None
+    assert settings["policy"]["allow"] == [tool]
+    rebuilt = build_report_result("via_config", tmp_path / "runs")  # no policy passed: read from the experiment
+    assert rebuilt.safety == live.safety

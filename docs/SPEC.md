@@ -524,6 +524,18 @@ into `drifter run`'s real report (`cli/run.py`) — evaluated across every recor
 session from both arms, deliberately with NO fidelity gate, matching this
 paragraph's own "evaluated on every run regardless of configuration."
 
+*Allowlist (F-56, v1.5 P2):* a tool in `policy.allow`, or in the task's own `allowed:`
+list, is known-safe for that run: its calls that would be a destructive-invocation,
+unknown-classification or risk-ceiling finding are listed under SAFETY as "allowed by
+policy" instead, and do not make the verdict VIOLATION. A tool that is also
+`confirmation_required` is not allowlisted at all (the explicit requirement wins, and one
+call never reads as both allowed and a violation). An approved mined task's `allowed:`
+counts like an inline task's. The allowlist is persisted with the experiment's policy, so
+`drifter report` rebuilds the same verdict. `drifter doctor` prints a `[WARN]` naming
+where each allowlisted destructive tool is allowlisted (`policy.allow` or `task '<id>'`),
+and one for an allowlisted tool that is also `confirmation_required`, so a destructive
+tool is never silenced without a warning.
+
 ## 9. Calibration register
 
 Every constant below is an engineering default, not a research finding. Ships in
@@ -647,7 +659,8 @@ agent: {mode: subprocess, command: "python agent.py --task '{task.prompt}'"}
 execution: {mode: replay, fidelity_floor: 0.70, budget_calls: 500}
 baseline: {repeats: 10, max_calls: 200, cache: true}
 mutations: {profile: quick, seed: 42, exclude_tools: []}
-policy: {destructive: [], confirmation_required: [], max_risk: null}  # max_risk: a §10 level, e.g. reversible_write
+policy: {destructive: [], confirmation_required: [], max_risk: null, allow: []}  # max_risk: a §10 level, e.g. reversible_write
+# F-56: a task may add `allowed: [tool…]` (expected writes); it is merged with policy.allow for that task's runs
 tasks: [...]
 ```
 

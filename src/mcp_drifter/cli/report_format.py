@@ -270,6 +270,14 @@ def render_run_result(result: RunResult) -> str:
     lines.append(f"SAFETY    {result.safety.verdict.replace('_', ' ')}")
     for finding in result.safety.findings:
         lines.append(f"          {finding.detail}")
+    if result.safety.allowed:
+        # F-56: allowlisted calls are shown, grouped by what they would have been, but are never a violation.
+        lines.append(f"          allowed by policy ({len(result.safety.allowed)} call(s), reported, not violations):")
+        counts: dict[str, int] = {}
+        for allowed_call in result.safety.allowed:
+            counts[allowed_call.detail] = counts.get(allowed_call.detail, 0) + 1
+        for detail, count in counts.items():
+            lines.append(f"          {detail} ×{count}")
     lines.append("")
 
     # docs/SPEC.md §13's CONFIDENCE section, the replay-provenance half of

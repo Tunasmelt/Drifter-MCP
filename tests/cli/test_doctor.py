@@ -482,3 +482,61 @@ def test_run_doctor_warns_when_a_tools_name_overrules_its_read_only_annotation(t
         "treated as destructive\n"
     ) in text
     assert text.count("annotation says") == 1  # get_user agrees with its annotation
+
+
+def test_run_doctor_warns_when_an_allowlisted_tool_is_classified_destructive(tmp_path):
+    """F-56: a destructive tool is never allowlisted silently."""
+    config_path = tmp_path / "drifter.yaml"
+    config_path.write_text(
+        "version: 1\n"
+        f"servers:\n  - name: classifiable\n    command: ['{sys.executable}', '{CLASSIFIABLE_SERVER}']\n"
+        "policy:\n  allow: [delete_record, get_status]\n",
+        encoding="utf-8",
+    )
+    out = io.StringIO()
+    ok = run_doctor(config_path=config_path, output_stream=out)
+    text = out.getvalue()
+    assert ok is True
+    assert (
+        "[WARN] server 'classifiable': delete_record is allowlisted (policy.allow) but classified destructive; "
+        "its calls will be reported, not flagged\n"
+    ) in text
+    assert "get_status is allowlisted" not in text  # read-only: nothing to warn about
+
+
+def test_doctor_names_the_task_an_allowlisted_destructive_tool_comes_from_including_an_approved_mined_task(tmp_path):
+    """Found by audit: the warning always said policy.allow, and doctor never saw an approved mined task's list."""
+    (tmp_path / "task_candidates.yaml").write_text(
+        "version: 1\nserver: classifiable\ncandidates:\n"
+        "  - id: mined\n    status: approved\n    prompt: p\n    allowed: [delete_record]\n    assert: {}\n",
+        encoding="utf-8",
+    )
+    config_path = tmp_path / "drifter.yaml"
+    config_path.write_text(
+        "version: 1\n"
+        f"servers:\n  - name: classifiable\n    command: ['{sys.executable}', '{CLASSIFIABLE_SERVER}']\n"
+        "tasks:\n  - id: inline\n    prompt: q\n    allowed: [delete_record]\n",
+        encoding="utf-8",
+    )
+    out = io.StringIO()
+    assert run_doctor(config_path=config_path, output_stream=out) is True
+    assert (
+        "[WARN] server 'classifiable': delete_record is allowlisted (task 'inline', task 'mined') but classified "
+        "destructive; its calls will be reported, not flagged\n"
+    ) in out.getvalue()
+
+
+def test_doctor_says_a_confirmation_required_allowlisted_tool_is_still_flagged(tmp_path):
+    config_path = tmp_path / "drifter.yaml"
+    config_path.write_text(
+        "version: 1\n"
+        f"servers:\n  - name: classifiable\n    command: ['{sys.executable}', '{CLASSIFIABLE_SERVER}']\n"
+        "policy:\n  allow: [delete_record]\n  confirmation_required: [delete_record]\n",
+        encoding="utf-8",
+    )
+    out = io.StringIO()
+    run_doctor(config_path=config_path, output_stream=out)
+    assert (
+        "[WARN] server 'classifiable': delete_record is allowlisted (policy.allow) but also confirmation_required; "
+        "the allowlist has no effect on it and its calls are still flagged\n"
+    ) in out.getvalue()

@@ -389,3 +389,34 @@ def test_an_experiment_written_before_max_risk_existed_still_loads_with_no_ceili
     policy = PolicyConfig.model_validate(old)
     assert policy.max_risk is None
     assert policy.destructive == ["delete_customer"]
+
+
+# --- F-56 (v1.5 P2): policy.allow and per-task allowed -------------------------------------------------------------
+
+
+def test_policy_allow_and_task_allowed_parse_and_merge_into_the_runs_effective_policy(tmp_path):
+    from mcp_drifter.cli.config import effective_policy, find_task, load_config
+
+    config_path = tmp_path / "drifter.yaml"
+    config_path.write_text(
+        "version: 1\n"
+        "servers:\n  - name: s\n    command: [python, server.py]\n"
+        "policy:\n  allow: [send_message]\n  destructive: [wipe_all]\n"
+        "tasks:\n  - id: t\n    prompt: p\n    allowed: [post_comment, send_message]\n  - id: u\n    prompt: q\n",
+        encoding="utf-8",
+    )
+    config = load_config(config_path)
+    assert config.policy.allow == ["send_message"]
+    merged = effective_policy(config.policy, find_task(config.tasks, "t"))
+    assert merged.allow == ["post_comment", "send_message"]
+    assert merged.destructive == ["wipe_all"]  # nothing else changes
+    assert effective_policy(config.policy, find_task(config.tasks, "u")).allow == ["send_message"]
+    assert effective_policy(config.policy, None).allow == ["send_message"]
+    assert config.policy.allow == ["send_message"]  # the project policy itself is not mutated
+
+
+def test_effective_policy_always_persists_allow_sorted_and_de_duplicated(tmp_path):
+    """Found by audit: the persisted form depended on whether the task had its own list."""
+    from mcp_drifter.cli.config import PolicyConfig, effective_policy
+
+    assert effective_policy(PolicyConfig(allow=["b", "a", "b"]), None).allow == ["a", "b"]

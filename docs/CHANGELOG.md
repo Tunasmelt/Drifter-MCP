@@ -6,6 +6,25 @@ not just a diff.
 
 ---
 
+## v1.5 P2: F-56 safety allowlist
+
+An expected write (a `send_` or `post_` tool the task exists to call) failed every run with exit 3.
+New config: `policy.allow: [tool…]` and a per-task `allowed: [tool…]`, merged for that task's run
+(`effective_policy`) and persisted with the experiment, so `drifter report` rebuilds the same
+verdict. An allowlisted tool's destructive-invocation, unknown-classification and risk-ceiling
+findings move to `SafetyResult.allowed` and are printed under SAFETY as "allowed by policy", so
+they are visible but not violations. A tool that is also `confirmation_required` is not allowlisted
+at all, so one call never reads as both allowed and a violation. `drifter doctor` warns on every
+allowlisted tool classified destructive, naming where it is allowlisted (PHASES P2's kill criterion:
+the allowlist never silences a destructive call without a warning), and on an allowlisted tool that
+is also `confirmation_required`. Fixed before merge after a fresh-eyes audit, each with a red test:
+an approved mined task's `allowed:` was silently dropped (now carried over, and seen by `doctor`);
+`drifter report` on a directory with no persisted settings ignored the task's `allowed:`; the
+allowlist is persisted sorted and de-duplicated whether or not the task has its own list. Additive and opt-in: with no
+allowlist every verdict, report and exit code is unchanged. Red tests first; each wiring point
+(classification routing, run and report plumbing, the doctor warning) was mutated and the mutant
+killed.
+
 ## v1.5 P1: `parameter_rename`'s Behavior verdict labelled experimental (kill criterion)
 
 The validation study's pre-registered kill criterion fired (Behavior detected 0 of 20 planted

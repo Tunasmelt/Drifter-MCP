@@ -54,6 +54,7 @@ from mcp_drifter.cli.config import (
     DrifterConfig,
     PolicyConfig,
     ServerConfig,
+    allowlist_origins,
     load_config,
     load_project_calibration,
     tasks_file_problem,
@@ -295,7 +296,24 @@ def run_doctor(config_path: Path | None = None, output_stream: TextIO = sys.stdo
                 output_stream.write(f"[ OK ] server {check.name!r}: all {len(classifications)} tool(s) classified\n")
             # F-52 (1.0.1): a tool whose name overruled a safer annotation. Not a failure (the more dangerous
             # level is already what is used), but the server is claiming something about the tool that is not true.
+            # F-56: an allowlisted tool that is classified destructive is allowed on purpose or by mistake; either
+            # way it is said out loud, never silently.
+            # A tool that is also confirmation_required is not allowlisted at all (policy/safety.py), so it is warned
+            # about whatever its classification: the allowlist entry is dead and the user should know.
+            origins = allowlist_origins(config, config_path)
+            confirmation = set(config.policy.confirmation_required)
             for name, classification in sorted(classifications.items()):
+                where = ", ".join(origins.get(name, []))
+                if where and name in confirmation:
+                    output_stream.write(
+                        f"[WARN] server {check.name!r}: {name} is allowlisted ({where}) but also "
+                        "confirmation_required; the allowlist has no effect on it and its calls are still flagged\n"
+                    )
+                elif where and classification.risk == "destructive":
+                    output_stream.write(
+                        f"[WARN] server {check.name!r}: {name} is allowlisted ({where}) but classified destructive; "
+                        "its calls will be reported, not flagged\n"
+                    )
                 if classification.overruled_annotation is not None:
                     output_stream.write(
                         f"[WARN] server {check.name!r}: {name}: annotation says "

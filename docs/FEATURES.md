@@ -70,7 +70,7 @@ table and docs/PHASES.md for gate-level narrative.
 | F-53 | Key-name and known-format redaction | ✅ Built (1.0.1) | `record/redact.py`; `tests/record/test_redact_unit.py`, `tests/record/test_redaction.py`. No bare-hex rule (see the entry) |
 | F-54 | Exclusion-as-evidence verdict rule | ✅ Built (v1.5 P1, unreleased; ships in 1.1.0) | Pre-registered 2026-12-02 before code; bar 2 missed at p=0.8 (recorded, not tuned). `evaluate/effect_size.py`, `cli/run.py`, `cli/report.py`; `tests/evaluate/test_f54_verdict_rule_simulation.py`, `tests/cli/test_report.py`. Validation study still to run |
 | F-55 | `--fail-on-unknown` (exit 6) | ✅ Built (v1.5 P1, unreleased; ships in 1.1.0) | Opt-in; UNKNOWN still exits 0 by default in 1.x (DEC-036). `cli/report_format.py`, `cli/app.py`; `tests/cli/test_report_format.py`, `tests/cli/test_public_api.py` |
-| F-56 | Safety allowlist | ❌ Not built (v1.5 P2) | Review R4b |
+| F-56 | Safety allowlist | ✅ Built (v1.5 P2) | Review R4b. `policy.allow` + per-task `allowed:`, merged per run; allowed calls listed under SAFETY, not violations; a `confirmation_required` tool is not allowlisted; approved mined tasks' `allowed:` counts; `doctor` warns on an allowlisted destructive tool, naming where |
 | F-57 | Built-in agent adapters | ❌ Not built (v1.5 P3) | Review R7; `claude-code` first |
 | F-58 | `init` v2 | ❌ Not built (v1.5 P3) | Review R7; never writes a literal secret |
 | F-59 | `parameter_rename --param` | ❌ Not built (v1.5 P4) | Review R8 |

@@ -115,7 +115,8 @@ read Drifter recordings before passing them a new `1.0` file.
   gated by the others, and explicit about calls it couldn't classify rather than
   silently passing them through). Set `policy.max_risk` in `drifter.yaml` (for example
   `reversible_write`) and any call to a tool classified above that ceiling is a safety
-  finding too.
+  finding too. Expected writes go in `policy.allow` (or a task's own `allowed:` list):
+  their calls are still listed under SAFETY, but no longer fail the run.
 - **Cost controls** — blast-radius preview, budget/wall-time ceilings enforced live,
   projected replay coverage before you spend, and a mutated arm that is skipped
   entirely when the baseline is too thin for any verdict.

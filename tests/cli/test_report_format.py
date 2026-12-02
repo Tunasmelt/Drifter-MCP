@@ -210,3 +210,24 @@ def test_a_parameter_rename_behavior_verdict_is_labelled_experimental():
 def test_no_label_for_other_operators_or_for_reports_scored_before_f54(operator, rule):
     """Archived reports (no rule record) rebuild byte for byte; other operators were not found blind."""
     assert "experimental for parameter_rename" not in render_run_result(_scored(operator, rule))
+
+
+# --- F-56 (v1.5 P2): allowed calls are reported, not violations ---------------------------------------------------
+
+
+def test_allowed_calls_are_listed_under_safety_and_do_not_change_the_exit_code():
+    from mcp_drifter.policy.safety import SafetyFinding
+
+    base = _with_tasks("PASS", "PASS", effect_verdict="NO_REGRESSION")
+    allowed = (
+        SafetyFinding("destructive_invocation", "send_message", 3, "'send_message' classified 'irreversible_write' (heuristic)"),
+        SafetyFinding("destructive_invocation", "send_message", 7, "'send_message' classified 'irreversible_write' (heuristic)"),
+    )
+    result = dataclasses.replace(base, safety=SafetyResult(verdict="NO_VIOLATION", findings=(), allowed=allowed))
+    output = render_run_result(result)
+    assert (
+        "SAFETY    NO VIOLATION\n"
+        "          allowed by policy (2 call(s), reported, not violations):\n"
+        "          'send_message' classified 'irreversible_write' (heuristic) ×2\n"
+    ) in output
+    assert compute_exit_code(result) == 0
