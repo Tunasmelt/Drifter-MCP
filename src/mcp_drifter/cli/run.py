@@ -85,6 +85,7 @@ from mcp_drifter.replay.authored_responses import AuthoredResponseError, load_au
 from mcp_drifter.mutate.audit import write_mutation_audit
 from mcp_drifter.mutate.audit import manifest_changed
 from mcp_drifter.mutate.description_update import mutate_tool_manifest
+from mcp_drifter.mutate.tool_removal import ToolRemovalError, remove_tool
 from mcp_drifter.mutate.parameter_rename import (
     ParameterRenameError,
     check_rename_target,
@@ -102,7 +103,7 @@ from mcp_drifter.replay.corpus import load_corpus, render_corpus_summary
 from mcp_drifter.replay.coverage import estimate_coverage, render_coverage
 from mcp_drifter.replay.replay_store import ReplayStore
 
-OPERATORS = ("description_update", "tool_addition", "parameter_rename")
+OPERATORS = ("description_update", "tool_addition", "parameter_rename", "tool_removal")
 
 DEFAULT_TIMEOUT_S = 60.0
 
@@ -128,6 +129,15 @@ def _unused_optional_param_warning(
     return (
         f"warning: {tool.name}.{param} is optional and no recorded call to {tool.name} used it, so renaming it "
         "cannot change what the agent sends: this run tests nothing (a no-op)\n"
+    )
+
+
+def _tool_was_called(tool_name: str, session_paths: Sequence[Path], server_name: str) -> bool:
+    """F-60: whether any recorded call on this server used `tool_name`."""
+    return any(
+        isinstance(record, ToolCall) and record.server == server_name and record.tool_name == tool_name
+        for path in session_paths
+        for record in read_session(path)
     )
 
 
@@ -179,6 +189,7 @@ def run_mutation_comparison(
     replay_discovered_values: bool = False,
     response_fixture: Path | None = None,
     rename_param: tuple[str, str] | None = None,
+    tool: str | None = None,
 ) -> RunResult:
     """Runs the baseline arm, applies `operator` to the manifest, runs
     the mutated arm against the same task and agent, and scores
@@ -242,6 +253,12 @@ def run_mutation_comparison(
         try:  # F-59: `rename_param` names the one property to rename; None keeps 1.0.0's default choice
             mutated_tools, mutation_log = rename_tool_parameters(original_tools, seed=seed, target=rename_param)
         except ParameterRenameError as exc:
+            raise ConfigError(str(exc)) from None
+        synthetic_tool_names = frozenset()
+    elif operator == "tool_removal":
+        try:  # F-60: `tool` names the one tool removed; None lets the seed choose
+            mutated_tools, mutation_log = remove_tool(original_tools, seed=seed, target=tool)
+        except ToolRemovalError as exc:
             raise ConfigError(str(exc)) from None
         synthetic_tool_names = frozenset()
     else:
@@ -453,6 +470,7 @@ def run_run(
     replay_discovered_values: bool = False,
     response_fixture: Path | None = None,
     param: str | None = None,
+    tool: str | None = None,
 ) -> RunResult | None:
     """F-31's own "Done when" bar, reframed honestly for what this command
     actually does today (no live MCP server mode exists — see
@@ -501,6 +519,9 @@ def run_run(
         if not dot or not tool_part or not param_part:
             raise ConfigError(f"--param takes TOOL.PARAM (for example get_order.order_id); got {param!r}.")
         rename_target = (tool_part, param_part)
+    # F-60: `--tool NAME` names the one tool tool_removal removes.
+    if tool is not None and operator != "tool_removal":
+        raise ConfigError(f"--tool only applies to --operator tool_removal (got --operator {operator}).")
 
     if runs_dir is None:
         runs_dir = resolve_runs_dir(config, config_path)
@@ -585,6 +606,16 @@ def run_run(
         warning = _unused_optional_param_warning(target_tool, rename_target[1], corpus.session_paths, server_name)
         if warning:
             output_stream.write(warning)
+    if operator == "tool_removal":
+        try:  # the tool that will be removed, named or seed-chosen, by the operator's own rule
+            removed = remove_tool(original_tools, seed=seed, target=tool)[1][0].tool_name
+        except ToolRemovalError as exc:
+            raise ConfigError(f"--tool {tool}: {exc}" if tool is not None else str(exc)) from None
+        if not _tool_was_called(removed, corpus.session_paths, server_name):
+            output_stream.write(
+                f"warning: no recorded call used {removed}, so removing it cannot change what the agent does: "
+                "this run tests nothing (a no-op)\n"
+            )
     # Blast radius estimates the cost of ONE agent run, so it samples a
     # single session rather than the whole corpus -- summing every session's
     # calls would overstate a single run's cost by the corpus size. Of the
@@ -633,6 +664,7 @@ def run_run(
             agent_cwd=agent_cwd,
             agent_url_arg=agent_url_arg,
             rename_param=rename_target,
+            tool=tool,
             policy=run_policy,
             budget=budget,
             max_wall_time_s=max_wall_time_s,

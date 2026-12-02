@@ -738,7 +738,7 @@ release first. Every command and command group supports `-h` and `--help`.
 | `score` | `--config`, `--runs-dir` |
 | `coverage` | `--config`, `--runs-dir`, `--server`, `--curve`, `--samples-per-size`, `--seed` |
 | `report` | `--config`, `--runs-dir`, `--task-id`, `--experiment` |
-| `run` | `--config`, `--fixture`, `--server`, `--task-id`, `--prompt`, `--operator`, `--runs-dir`, `--seed`, `--replay-discovered-values`, `--response-fixture`, `--force` (deprecated), `--repeats`, `--timeout`, `--yes` / `-y`, `--no-adaptive`, `--dry-run`, `--budget`, `--max-wall-time`, `--fail-on-unknown` (v1.5 P1, F-55; first released in 1.1.0), `--param TOOL.PARAM` (v1.5 P4, F-59; with `--operator parameter_rename` only) |
+| `run` | `--config`, `--fixture`, `--server`, `--task-id`, `--prompt`, `--operator`, `--runs-dir`, `--seed`, `--replay-discovered-values`, `--response-fixture`, `--force` (deprecated), `--repeats`, `--timeout`, `--yes` / `-y`, `--no-adaptive`, `--dry-run`, `--budget`, `--max-wall-time`, `--fail-on-unknown` (v1.5 P1, F-55; first released in 1.1.0), `--param TOOL.PARAM` (v1.5 P4, F-59; with `--operator parameter_rename` only), `--tool NAME` (v1.5 P4, F-60; with `--operator tool_removal` only); `--operator` also takes `tool_removal` (F-60) |
 | `fixture capture` | `--config`, `--server`, `--fixture`, `--allow-tool`, `--timeout`, `--output`, `--force` |
 | `fixture check` | `--config`, `--server`, `--fixture`, `--allow-tool`, `--timeout`, `--responses` |
 | `auth login` | `server`, `--config`, `--no-browser`, `--dynamic-registration`, `--timeout` |
@@ -746,7 +746,7 @@ release first. Every command and command group supports `-h` and `--help`.
 | `auth logout` | `server`, `--config` |
 | `tasks mine` | `--config`, `--server`, `--runs-dir`, `--output` |
 | `tasks approve` | `task_id`, `--config`, `--file` |
-| `replay-serve` | `--fixture`, `--server`, `--runs-dir`, `--raw-dir`, `--mutate`, `--seed` |
+| `replay-serve` | `--fixture`, `--server`, `--runs-dir`, `--raw-dir`, `--mutate` (also `tool_removal`, F-60), `--seed` |
 
 `run --force` is still accepted and prints a warning to stderr. Each run
 gets its own experiment directory. `init --force` and `fixture capture --force`

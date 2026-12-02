@@ -123,7 +123,9 @@ def _build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--task-id", default="task", help="Label for this task (no task-definition system exists yet — see cli/run.py)")
     run_parser.add_argument("--prompt", default="", help="Substituted into agent.command's {task.prompt} token")
     run_parser.add_argument(
-        "--operator", choices=["description_update", "tool_addition", "parameter_rename"], default="description_update"
+        "--operator",
+        choices=["description_update", "tool_addition", "parameter_rename", "tool_removal"],
+        default="description_update",
     )
     run_parser.add_argument(
         "--param",
@@ -131,6 +133,12 @@ def _build_parser() -> argparse.ArgumentParser:
         metavar="TOOL.PARAM",
         help="With --operator parameter_rename: the one property to rename (default: each tool's alphabetically "
         "first snake_case property)",
+    )
+    run_parser.add_argument(
+        "--tool",
+        default=None,
+        metavar="NAME",
+        help="With --operator tool_removal: the tool to remove (default: chosen by --seed)",
     )
     run_parser.add_argument("--runs-dir", type=Path, default=None, help="Where to write new session JSONL, bypassing drifter.yaml")
     run_parser.add_argument("--seed", type=int, default=42, help="Mutation seed (reproducible)")
@@ -235,7 +243,7 @@ def _build_parser() -> argparse.ArgumentParser:
     replay_serve_parser.add_argument("--raw-dir", type=Path, default=None, help="Defaults to <runs-dir>/../raw")
     replay_serve_parser.add_argument(
         "--mutate",
-        choices=["description_update", "tool_addition", "parameter_rename"],
+        choices=["description_update", "tool_addition", "parameter_rename", "tool_removal"],
         default=None,
         help="Apply a mutation operator before serving (omit for baseline)",
     )
@@ -348,6 +356,7 @@ def main() -> None:
                 replay_discovered_values=args.replay_discovered_values,
                 response_fixture=args.response_fixture,
                 param=args.param,
+                tool=args.tool,
             )
         except ConfigError as e:
             print(f"drifter run: {e}", file=sys.stderr)

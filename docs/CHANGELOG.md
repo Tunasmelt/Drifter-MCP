@@ -6,6 +6,33 @@ not just a diff.
 
 ---
 
+## v1.5 P4: F-60 `tool_removal` operator; `codex`/`gemini` adapters postponed
+
+`--operator tool_removal` (also `replay-serve --mutate tool_removal`) serves the manifest with
+exactly one tool gone; nothing else changes and there is no inverse. `--tool NAME` picks the
+tool; by default the seed picks `sorted(names)[seed % len(names)]` (sorted, like
+`parameter_rename`, so incidental recording order does not decide). A tool that does not exist
+is refused before the preview (exit 4); `--tool` with another operator is refused; a removed tool
+that no recorded call on this server ever used prints a no-op warning before anything is spent.
+The audit records the target as `tool`. Replay was already answering a call to an unserved tool
+with `-31004` (unknown tool), as the real server would.
+
+Found while building it: replay fidelity counted that `-31004` answer as a corpus miss, so every
+run in which the agent tried the removed tool lost fidelity and could be excluded, hiding exactly
+the response this operator exists to observe. `-31004` is now outside the fidelity metric, like
+`-31003` (SPEC §15 limitation 23, finding A): both are the server's correct answer, not a gap in
+the corpus. No archived session contains a `-31004`, so every archived report rebuilds byte for
+byte; a user's own older experiment with `-31004` calls rescored by `drifter report` can now
+count those runs as valid, which is the correction.
+
+Tests: FEATURES F-60's done-criterion end to end (the scripted agent calls the removed tool, gets
+`-31004`, and all 3 mutated runs stay valid); exact seeded and named removals; refusals by name;
+the fidelity rule; flag plumbing; the help snapshot. Red tests first; each wiring point was
+mutated and the mutant killed.
+
+The `codex` and `gemini` adapters (rest of F-57) are postponed by the maintainer, not dropped:
+their current documentation does not verify the flags they need (see the F-58 entry below).
+
 ## v1.5 P4: F-59 `parameter_rename --param`
 
 `parameter_rename` always renamed each tool's alphabetically first snake_case property, which

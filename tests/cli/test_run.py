@@ -1001,3 +1001,67 @@ def test_the_named_parameter_is_recorded_with_the_experiment_settings(tmp_path, 
     (settings_path,) = (tmp_path / "runs").rglob("experiment.json")
     settings = json.loads(settings_path.read_text(encoding="utf-8"))
     assert settings.get("param", "absent") == recorded
+
+
+# --- F-60 (v1.5 P4): the tool_removal operator ----------------------------------------------------------------------
+
+
+def test_tool_removal_end_to_end_the_agents_call_to_the_removed_tool_is_answered_and_the_run_counts(tmp_path):
+    """FEATURES F-60's done-criterion: a task that needs the removed tool shows the agent's response to its absence.
+    The scripted agent still calls `search_files`; replay answers it as the real server would (unknown tool,
+    -31004), and the run stays valid (not excluded as a replay gap), so the report shows what the agent did."""
+    calls = _golden_calls()[:2]  # list_directory, search_files
+    command = [sys.executable, str(SCRIPTED_AGENT), *(_spec(c.tool_name, c.arguments) for c in calls)]
+    result = run_mutation_comparison(
+        task_id="removal", prompt="", fixture=_task_corpus(tmp_path, 2), server_name=GOLDEN_SERVER,
+        agent_command=command, operator="tool_removal", tool="search_files",
+        session_dir=tmp_path / "runs", raw_dir=tmp_path / "raw", repeats=3, timeout_s=30.0, adaptive=False,
+    )
+    assert [(e.tool_name, e.after) for e in result.mutation_log] == [("search_files", "(removed)")]
+    assert result.mutated.valid_runs == 3
+    for path in result.mutated.valid_session_paths:
+        removed = [r for r in read_session(path) if isinstance(r, ToolCall) and r.tool_name == "search_files"]
+        assert [(r.fault, r.fault_code) for r in removed] == [(True, -31004)]
+
+
+def test_naming_a_tool_no_recorded_call_used_warns_that_the_removal_is_a_no_op(tmp_path):
+    config_path = _write_config(tmp_path, VALID_YAML_NO_AGENT + '\nagent:\n  command: ["echo", "hi"]\n')
+    out = io.StringIO()
+    run_run(
+        config_path=config_path, fixture=_task_corpus(tmp_path, 2), server_name=GOLDEN_SERVER, task_id="t",
+        prompt="p", operator="tool_removal", tool="write_file", runs_dir=tmp_path / "runs", output_stream=out,
+        dry_run=True,
+    )
+    assert (
+        "warning: no recorded call used write_file, so removing it cannot change what the agent does: "
+        "this run tests nothing (a no-op)\n"
+    ) in out.getvalue()
+
+
+@pytest.mark.parametrize(
+    ("operator", "tool", "message"),
+    [
+        ("description_update", "list_directory", "--tool only applies to --operator tool_removal"),
+        ("tool_removal", "nope", "--tool nope: no tool named 'nope' in the served manifest"),
+    ],
+)
+def test_a_tool_that_cannot_be_removed_is_refused_before_the_preview(tmp_path, operator, tool, message):
+    config_path = _write_config(tmp_path, VALID_YAML_NO_AGENT + '\nagent:\n  command: ["echo", "hi"]\n')
+    with pytest.raises(ConfigError, match=re.escape(message)):
+        run_run(
+            config_path=config_path, fixture=_task_corpus(tmp_path, 2), server_name=GOLDEN_SERVER, task_id="t",
+            prompt="p", operator=operator, tool=tool, runs_dir=tmp_path / "runs", output_stream=io.StringIO(),
+            dry_run=True,
+        )
+
+
+def test_a_seed_chosen_tool_no_recorded_call_used_warns_too(tmp_path):
+    """The two-call corpus uses list_directory and search_files; seed 0 picks the first sorted name of the 14 served
+    tools, create_directory, which it never calls."""
+    config_path = _write_config(tmp_path, VALID_YAML_NO_AGENT + '\nagent:\n  command: ["echo", "hi"]\n')
+    out = io.StringIO()
+    run_run(
+        config_path=config_path, fixture=_task_corpus(tmp_path, 2), server_name=GOLDEN_SERVER, task_id="t",
+        prompt="p", operator="tool_removal", seed=0, runs_dir=tmp_path / "runs", output_stream=out, dry_run=True,
+    )
+    assert "warning: no recorded call used create_directory, so removing it cannot change" in out.getvalue()

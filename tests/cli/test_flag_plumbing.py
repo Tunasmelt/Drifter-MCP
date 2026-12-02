@@ -179,3 +179,12 @@ def test_param_reaches_run_run(monkeypatch):
 
 def test_param_defaults_off(monkeypatch):
     assert _run_cli(monkeypatch, _BASE)["param"] is None
+
+
+def test_tool_reaches_run_run(monkeypatch):
+    captured = _run_cli(monkeypatch, [*_BASE, "--operator", "tool_removal", "--tool", "search_files"])
+    assert (captured["operator"], captured["tool"]) == ("tool_removal", "search_files")
+
+
+def test_tool_defaults_off(monkeypatch):
+    assert _run_cli(monkeypatch, _BASE)["tool"] is None

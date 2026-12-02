@@ -71,7 +71,8 @@ agent ──MCP──▶ drifter (replayed, mutated)        (drifter replay-serv
    (bounded synonym substitution and sentence reordering, never touches a tool's
    name or schema), `tool_addition` (a small, fixed pool of generic tool
    archetypes), and `parameter_rename` (renames one input parameter, snake_case to
-   camelCase; `--param TOOL.PARAM` picks which — Drifter still recognizes the resulting call via inverse-mutation key
+   camelCase; `--param TOOL.PARAM` picks which), and `tool_removal` (one tool leaves the
+   manifest; `--tool NAME` picks which) — for `parameter_rename`, Drifter still recognizes the resulting call via inverse-mutation key
    resolution, so replay keeps working even though the schema changed). Under
    `parameter_rename`, use task assertions: a pre-registered study found the
    Behavior verdict blind to an agent that ignores the rename (0 of 20 planted
