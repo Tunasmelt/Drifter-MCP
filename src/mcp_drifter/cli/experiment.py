@@ -78,6 +78,7 @@ def write_experiment_settings(
     max_wall_time_s: float | None,
     replay_discovered_values: bool,
     param: str | None = None,
+    tool: str | None = None,
 ) -> dict:
     settings = {
         "experiment_id": experiment_dir.name,
@@ -109,6 +110,9 @@ def write_experiment_settings(
     # archived one) keeps exactly its keys; a reader treats a missing key as "the default choice".
     if param is not None:
         settings["param"] = param
+    # F-60: which tool `--tool` named for tool_removal; absent when the seed chose (the audit names it either way).
+    if tool is not None:
+        settings["tool"] = tool
     experiment_dir.mkdir(parents=True, exist_ok=True)
     (experiment_dir / EXPERIMENT_FILE).write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
     return settings

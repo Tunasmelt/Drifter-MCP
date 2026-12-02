@@ -953,3 +953,17 @@ def test_an_unknown_tool_rejection_does_not_reduce_replay_availability_coverage(
 
     assert result.valid_runs == 1
     assert result.baseline_fidelity == 1.0
+
+
+def test_a_call_to_an_unserved_tool_is_not_a_step_on_the_runs_tool_path(tmp_path):
+    """F-60 (found by audit): the -31004 call never reached a tool, so it is not part of the path. Counting it kept an
+    agent that only ever hits the removed tool on the path of interest, and Behavior read it as unaffected."""
+    path = _write_session_with_faults(tmp_path, "removed", [("a", False), ("gone", True), ("b", False)])
+    records = [r for r in read_session(path) if isinstance(r, ToolCall)]
+    records[1].fault_code = -31004
+    path.write_text("\n".join(r.model_dump_json() for r in [
+        SessionStart(session_id="removed", seq=0, started_at="2026-08-25T00:00:00Z",
+                     environment=Environment(tool_manifest_hash="h"), raw_frame_offset=0),
+        *records,
+    ]) + "\n", encoding="utf-8")
+    assert aggregate_baseline_runs("task", [path]).dominant_path == ("a", "b")

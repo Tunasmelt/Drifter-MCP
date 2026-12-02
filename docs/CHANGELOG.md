@@ -25,8 +25,22 @@ the corpus. No archived session contains a `-31004`, so every archived report re
 byte; a user's own older experiment with `-31004` calls rescored by `drifter report` can now
 count those runs as valid, which is the correction.
 
+Fixed before merge after a fresh-eyes audit, each with a red test. Making those runs valid
+exposed a worse problem: the run's tool path still counted the failed call, so an agent that
+only ever hit the removed tool stayed on the path of interest and Behavior read INCONCLUSIVE,
+drifting to NO_REGRESSION with more runs (the reviewer reproduced REGRESSION before this commit,
+INCONCLUSIVE after it). A `-31004` call is now not a step on the path: it never reached a tool.
+The end-to-end test now asserts the verdict (REGRESSION, 5 runs). The same rule applies to
+`tool_addition`'s baseline arm, whose call to the not-yet-added tool was a `-31004` that used to
+lower fidelity and sit on the baseline path; its two end-to-end tests now expect the baseline path
+without it (the verdict there is unchanged, UNKNOWN). Also: `no_errors` fails on a `-31004` call
+(it previously passed, since the call has no `isError` result); `--tool` is recorded in
+`experiment.json` (absent when the seed chose); the preview names the tool that will be removed;
+`replay-serve` names it in its status line and reports an empty manifest as a config error
+(exit 4) instead of a traceback.
+
 Tests: FEATURES F-60's done-criterion end to end (the scripted agent calls the removed tool, gets
-`-31004`, and all 3 mutated runs stay valid); exact seeded and named removals; refusals by name;
+`-31004`, all 5 mutated runs stay valid, and Behavior reads REGRESSION); exact seeded and named removals; refusals by name;
 the fidelity rule; flag plumbing; the help snapshot. Red tests first; each wiring point was
 mutated and the mutant killed.
 

@@ -292,6 +292,7 @@ def run_mutation_comparison(
         assertions=assertions or TaskAssertions(),
         policy=policy or PolicyConfig(),
         param=f"{rename_param[0]}.{rename_param[1]}" if rename_param is not None else None,
+        tool=tool,
         calibration=calibration,
         adaptive=adaptive,
         budget=budget,
@@ -611,6 +612,7 @@ def run_run(
             removed = remove_tool(original_tools, seed=seed, target=tool)[1][0].tool_name
         except ToolRemovalError as exc:
             raise ConfigError(f"--tool {tool}: {exc}" if tool is not None else str(exc)) from None
+        output_stream.write(f"tool_removal will remove: {removed}\n")
         if not _tool_was_called(removed, corpus.session_paths, server_name):
             output_stream.write(
                 f"warning: no recorded call used {removed}, so removing it cannot change what the agent does: "

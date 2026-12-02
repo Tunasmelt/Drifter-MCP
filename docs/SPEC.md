@@ -1652,7 +1652,9 @@ when*.
     as nullable `ToolCall.fault_code` (historical records remain unknown). A served-schema
     rejection (`-31003`) is agent contract behavior rather than replay unavailability, so
     it no longer lowers request-match coverage; a later successful retry can remain a valid
-    run and its task result decides success. Under `parameter_rename`, use of a retired old
+    run and its task result decides success. (v1.5, F-60: an unknown-tool answer, `-31004`,
+    is excluded for the same reason; it is also not a step on the run's tool path, since the
+    call never reached a tool, and `no_errors` counts it as an error.) Under `parameter_rename`, use of a retired old
     name is rejected before lookup even when the served JSON Schema permits additional
     properties. Finally, a parameter-rename report with no inverse-tier hit warns that no
     successful call exercised the rename.
