@@ -361,6 +361,24 @@ arm you get `UNKNOWN` with the surviving counts — but a thin corpus still mean
 usable runs, so check the `N/10 valid runs` and `REPLAY CORPUS` lines, not just the
 headline verdict.
 
+### Checking a server change against recorded workflows
+
+If you maintain an MCP server, `drifter diff` tells you which of your users' recorded
+workflows a `tools/list` change would break, before you release it. No agent runs, nothing
+is replayed, and no network request is made:
+
+```
+drifter diff old-tools.json new-tools.json --fixture .drifter/runs --server my-server
+```
+
+OLD and NEW can each be a `tools/list` result (`{"tools": [...]}`), a plain list of tools,
+or a recorded session. Every recorded call that was valid against OLD is checked against
+NEW. A call to a removed tool, or one NEW's input schema rejects (for example a renamed
+required parameter), BREAKS its workflow. A call that sends a parameter NEW no longer
+declares, but still accepts, is AT RISK. Calls that were already invalid, and calls whose
+new schema cannot be checked, are counted but not blamed on the change. Exit codes: `0` no
+workflow breaks, `1` at least one does, `4` an input could not be read.
+
 ### Telling Drifter what success looks like
 
 By default the TASK axis reports `UNKNOWN` — Drifter won't guess whether your agent

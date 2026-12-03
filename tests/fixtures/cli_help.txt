@@ -1,10 +1,10 @@
 $ drifter --help
 usage: drifter [-h] [--version]
-               {init,observe,stats,doctor,score,coverage,report,run,fixture,auth,tasks,replay-serve}
+               {init,observe,stats,doctor,score,coverage,report,run,fixture,auth,tasks,diff,replay-serve}
                ...
 
 positional arguments:
-  {init,observe,stats,doctor,score,coverage,report,run,fixture,auth,tasks,replay-serve}
+  {init,observe,stats,doctor,score,coverage,report,run,fixture,auth,tasks,diff,replay-serve}
     init                Scan known MCP client configs and write a starter drifter.yaml
     observe             Passthrough proxy, record only
     stats               Summarize the recorded JSONL corpus
@@ -22,6 +22,8 @@ positional arguments:
                         or forget a login (F-43)
     tasks               Mine recurring workflows from your recordings into task
                         candidates, and approve them (F-28-F-30)
+    diff                Report which recorded workflows a tools/list change breaks
+                        (offline)
     replay-serve        Serve a replayed manifest over real stdio, for a real agent to
                         connect to
 
@@ -304,6 +306,21 @@ options:
   -h, --help       show this help message and exit
   --config CONFIG  Path to drifter.yaml
   --file FILE      Candidates file (default: drifter.yaml's tasks_file)
+
+$ drifter diff --help
+usage: drifter diff [-h] --fixture FIXTURE [FIXTURE ...] --server SERVER old new
+
+positional arguments:
+  old                   The current manifest: a tools/list result JSON, a list of
+                        tools, or a session JSONL
+  new                   The changed manifest, in any of the same forms
+
+options:
+  -h, --help            show this help message and exit
+  --fixture FIXTURE [FIXTURE ...]
+                        Recorded session JSONL(s) and/or directories of them: the
+                        workflows to check (DEC-027)
+  --server SERVER       Server name the corpus was recorded against
 
 $ drifter replay-serve --help
 usage: drifter replay-serve [-h] --fixture FIXTURE [FIXTURE ...] --server SERVER

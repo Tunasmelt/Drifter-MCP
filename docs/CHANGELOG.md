@@ -6,6 +6,27 @@ not just a diff.
 
 ---
 
+## v1.5 P6: F-65 `drifter diff OLD NEW`
+
+Server-author mode (`mutate/manifest_diff.py`, `cli/diff.py`). `drifter diff OLD NEW --fixture
+CORPUS --server NAME` checks every recorded call that was valid against OLD against NEW's input
+schema, offline: no agent, no replay, no network. OLD and NEW are a `tools/list` result, a list of
+tools, or a recorded session (its latest `tools/list`). A workflow is one recorded session.
+
+Per call: a tool NEW does not serve, or arguments NEW's schema rejects, BREAK it, with the
+validator's message (a `required` error first, so a renamed required parameter reads as the new
+name missing). A parameter NEW no longer declares but still accepts is AT RISK: a server that
+ignores unknown parameters changes behaviour silently. Calls already invalid under OLD, and calls
+whose NEW schema cannot be enforced (an external `$ref`, an invalid schema, the same rule replay
+uses), are counted and never blamed. The structural changes are listed beside their effect.
+
+New command and exit codes, all additive under F-49: `0` no workflow breaks, `1` one does (as
+`fixture check` uses `1` for "needs attention"), `4` an unreadable manifest or corpus, `2` usage.
+
+Exit test (docs/PHASES.md v1.5 P6): `tests/mutate/test_manifest_diff.py` reports a renamed
+required parameter against both recorded workflows that used it and not the one that did not;
+`tests/cli/test_diff_cli.py` runs the command with sockets blocked.
+
 ## v1.5 P5: F-64 content-aware replay, opt-in
 
 `drifter run --replay-recorded-payloads` serves each recorded `tools/call` response's real

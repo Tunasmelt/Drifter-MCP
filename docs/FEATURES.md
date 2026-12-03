@@ -79,7 +79,7 @@ table and docs/PHASES.md for gate-level narrative.
 | F-62 | `param_now_required` operator | ✅ Built (v1.5 P4) | `--operator param_now_required [--param TOOL.PARAM]`; omitting it is -31003; supplying it replays via the inverse tier (the key is dropped) |
 | F-63 | `type_or_enum_change` operator | ✅ Built (v1.5 P4) | Closed set: `enum_drop_last`, `number_to_integer`, `string_to_array` (inverse unwraps a one-element array); `--param TOOL.PARAM` |
 | F-64 | Content-aware replay (opt-in) | ✅ Built (v1.5 P5) | Review R5; gated on F-53 (DEC-035) |
-| F-65 | `drifter diff OLD NEW` | ❌ Not built (v1.5 P6) | Server-author mode; no agent, no network |
+| F-65 | `drifter diff OLD NEW` | ✅ Built (v1.5 P6) | Server-author mode; no agent, no network |
 | F-66 | Next-real-version comparison | ❌ Not built (v1.5 P6) | Read-only `tools/list` only |
 | F-67 | GitHub Action | ❌ Not built (v1.5 P7) |  |
 
@@ -1613,6 +1613,15 @@ releasing it.
 **Depends on:** F-11, F-12.
 **Done when:** a renamed required parameter is reported against every recorded workflow
 that used it, offline.
+
+*Built (v1.5 P6).* `drifter diff OLD NEW --fixture ... --server ...`; `mutate/manifest_diff.py`,
+`cli/diff.py`. OLD and NEW are a `tools/list` result, a list of tools, or a recorded session. A
+workflow is a recorded session; each recorded call valid under OLD is checked against NEW: a
+missing tool or a schema violation BREAKS it (a `required` error is reported first), a parameter
+NEW no longer declares but still accepts puts it AT RISK. Calls already invalid under OLD, and
+calls whose NEW schema cannot be enforced, are counted and never blamed. The structural changes
+are listed too. Exit `0` clean, `1` breaking, `4` unreadable input. Tests:
+`tests/mutate/test_manifest_diff.py`, `tests/cli/test_diff_cli.py` (with sockets blocked).
 
 ### F-66 Next-real-version comparison (v1.5 P6)
 

@@ -238,6 +238,15 @@ def _build_parser() -> argparse.ArgumentParser:
     approve_parser.add_argument("--config", type=Path, default=Path("drifter.yaml"), help="Path to drifter.yaml")
     approve_parser.add_argument("--file", type=Path, default=None, help="Candidates file (default: drifter.yaml's tasks_file)")
 
+    diff_parser = subparsers.add_parser("diff", help="Report which recorded workflows a tools/list change breaks (offline)")
+    diff_parser.add_argument("old", type=Path, help="The current manifest: a tools/list result JSON, a list of tools, or a session JSONL")
+    diff_parser.add_argument("new", type=Path, help="The changed manifest, in any of the same forms")
+    diff_parser.add_argument(
+        "--fixture", type=Path, required=True, nargs="+",
+        help="Recorded session JSONL(s) and/or directories of them: the workflows to check (DEC-027)",
+    )
+    diff_parser.add_argument("--server", required=True, help="Server name the corpus was recorded against")
+
     replay_serve_parser = subparsers.add_parser("replay-serve", help="Serve a replayed manifest over real stdio, for a real agent to connect to")
     replay_serve_parser.add_argument(
         "--fixture", type=Path, required=True, nargs="+",
@@ -375,6 +384,14 @@ def main() -> None:
         raise SystemExit(  # docs/SPEC.md §12: 0/1/2/3/5, and 6 with --fail-on-unknown
             compute_exit_code(result, fail_on_unknown=args.fail_on_unknown) if result is not None else 0
         )
+    elif args.command == "diff":
+        from mcp_drifter.cli.diff import run_diff
+
+        try:
+            raise SystemExit(run_diff(args.old, args.new, args.fixture, args.server))
+        except ConfigError as e:
+            print(f"drifter diff: {e}", file=sys.stderr)
+            raise SystemExit(4) from None
     elif args.command == "replay-serve":
         from mcp_drifter.cli.replay_serve import run_replay_serve
 
