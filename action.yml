@@ -80,7 +80,8 @@ runs:
       run: |
         set -euo pipefail
         venv="$RUNNER_TEMP/drifter-venv"
-        uv venv --quiet --python "$DRIFTER_PYTHON" "$venv"
+        # --clear: a second Drifter step in the same job reinstalls instead of failing on the existing venv.
+        uv venv --quiet --clear --python "$DRIFTER_PYTHON" "$venv"
         if [ "$RUNNER_OS" = "Windows" ]; then bin="$venv/Scripts"; else bin="$venv/bin"; fi
         uv pip install --quiet --python "$bin/python" "${DRIFTER_INSTALL:-$GITHUB_ACTION_PATH}"
         echo "$bin" >> "$GITHUB_PATH"
