@@ -24,6 +24,19 @@ this key and look again": the recorded call is exactly the call without it, an `
 It reaches replay through the existing parameter-inverse map, so no new plumbing. The report's
 REQUEST MATCH lines say whether mutated calls supplied the parameter (not "renamed arguments").
 
+Fixed before merge after a fresh-eyes audit, each with a red test where code changed. Behavior
+cannot see an agent that omits the parameter (its rejected call is still a path step, as for
+`parameter_rename`): now SPEC §15 limitation 29, the report labels Behavior experimental for this
+operator, and the omitting end-to-end test pins the INCONCLUSIVE verdict instead of asserting only
+the task. With `--response-fixture`, a supplying agent lost its authored response (the drop rule was
+not applied there); the store and authored responses now share one `recorded_arguments` helper. A
+tool whose schema replay does not enforce (an external `$ref`, an invalid schema, a `required` that
+is not a list) is no longer eligible, and naming one is refused, since requiring a property there
+would change nothing. Limitation 29 also states that a dropped value is an approximation (exact only
+when it equals what the server assumed without it) and that `--replay-discovered-values` hints are
+lost for the supplying call. The proxy's retired-parameter check no longer counts the drop marker
+as a retired name (harmless before; not separately tested).
+
 Tests: exact before/after (FEATURES F-62's done-criterion); end to end, an agent that reads the
 schema and supplies the property is unaffected on every axis (inverse tier, Behavior not
 REGRESSION, Task PASS in both arms, Safety NO_VIOLATION, exit 0) and an agent that omits it is

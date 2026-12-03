@@ -68,3 +68,16 @@ def test_fixture_is_explicit_and_does_not_modify_the_recorded_session(tmp_path):
     before = GOLDEN.read_bytes()
     load_authored_responses(_write_fixture(tmp_path, _first_call()), SERVER, [GOLDEN])
     assert GOLDEN.read_bytes() == before
+
+
+def test_an_authored_response_is_found_for_a_call_that_supplied_a_now_required_parameter():
+    """F-62 (found by audit): the drop rule applies here too, or an adapting agent lost its authored content."""
+    import mcp_types as types
+
+    from mcp_drifter.replay.authored_responses import AuthoredResponses
+    from mcp_drifter.replay.replay_store import replay_key
+
+    body = types.CallToolResult(content=[types.TextContent(type="text", text="authored")])
+    authored = AuthoredResponses(server="s", by_key={replay_key("s", "read", {"path": "x"}): body})
+    hit = authored.lookup("read", {"path": "x", "head": 1}, inverse_param_map={"head": ""})
+    assert hit is not None and hit.content[0].text == "authored"

@@ -1554,8 +1554,10 @@ report` all apply the same `{new: old}` map, the report from the audit.
 **Done when:** the mutated manifest lists the property in `required` and nothing else changes.
 **Met** (`tests/mutate/test_param_now_required.py`, exact before/after). Also end to end
 (`tests/cli/test_run.py`): an agent that omits the property is answered `-31003` and fails its
-task; an agent that reads the schema and supplies it replays through the inverse tier (the
-property is dropped to match the recording, which lacked it) and is unaffected on every axis.
+task, and Behavior cannot see it (SPEC §15 limitation 29: the report labels Behavior
+experimental for this operator); an agent that reads the schema and supplies it replays through
+the inverse tier (the property is dropped to match the recording, which lacked it) and is
+unaffected on every axis in that test, with limitation 29's caveats on the response content.
 Found while building it: without that inverse, every agent that adapted would have missed in
 replay and been excluded as a replay gap.
 

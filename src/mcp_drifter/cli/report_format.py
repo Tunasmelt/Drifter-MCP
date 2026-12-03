@@ -228,6 +228,10 @@ def render_run_result(result: RunResult) -> str:
     if result.operator == "parameter_rename" and result.effect.rule == "f54":
         lines.append("          experimental for parameter_rename: an agent that ignores the rename keeps its tool path,")
         lines.append("          so Behavior cannot see it (SPEC §15 limitation 28); rely on task assertions")
+    # F-62: the same blind spot for an agent that omits a parameter param_now_required made required (limitation 29).
+    if result.operator == "param_now_required" and result.effect.rule == "f54":
+        lines.append("          experimental for param_now_required: an agent that omits the parameter keeps its tool path,")
+        lines.append("          so Behavior cannot see it (SPEC §15 limitation 29); rely on task assertions")
     # docs/SPEC.md §15 limitation 16: an UNKNOWN with no stated cause is the
     # same "no visible signal to a cold reader" failure in a quieter form.
     # Wrapped rather than printed as one long line -- this is the sentence

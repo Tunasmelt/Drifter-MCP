@@ -68,3 +68,21 @@ def test_the_inverse_reaches_replay_as_a_drop_and_the_audit_names_the_parameter(
     _, log = make_param_required([_tool("read", ["path", "head"], ["path"])], seed=0)
     assert inverse_map_from_log(log) == {"read": {"head": ""}}
     assert MutationAuditRecord.from_log_entry(log[0], task_id="t", server="s").target == "parameter:head"
+
+
+@pytest.mark.parametrize(
+    ("schema", "why"),
+    [
+        ({"type": "object", "properties": {"a": {"$ref": "https://example.com/s.json"}}}, "external $ref"),
+        ({"type": "object", "properties": {"a": {"type": "nope"}}}, "invalid schema"),
+        ({"type": "object", "properties": {"a": {}}, "required": "a"}, "required is not a list"),
+    ],
+)
+def test_a_tool_whose_schema_replay_cannot_enforce_is_not_eligible_and_is_refused_by_name(schema, why):
+    """Found by audit: replay skips enforcing such a schema, so an omitting call would hit, never -31003: the
+    mutation would silently test nothing."""
+    tool = ToolDescriptor(name="t", description="d", input_schema=schema)
+    with pytest.raises(ParamNowRequiredError, match=re.escape("no tool has an optional parameter to make required")):
+        make_param_required([tool], seed=0)
+    with pytest.raises(ParamNowRequiredError, match=re.escape("replay cannot enforce tool 't''s schema")):
+        make_param_required([tool], seed=0, target=("t", "a"))

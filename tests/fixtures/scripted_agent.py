@@ -146,7 +146,8 @@ async def _run_specs(session: ClientSession) -> None:
 
         if spec.startswith("ADAPT:"):
             # F-62: an agent that reads the served schema and supplies any property it lists as required but the
-            # spec's arguments lack, with the value 1 (an adapting agent, for param_now_required's end-to-end test).
+            # spec's arguments lack, with the value 1 (an adapting agent, for param_now_required's end-to-end test). Only
+            # right for an integer-typed property; a string, enum or boolean one would be rejected (-31003).
             tool_name, _, args_json = spec[len("ADAPT:"):].partition("|")
             arguments = json.loads(args_json) if args_json else {}
             tools_result = await session.list_tools()

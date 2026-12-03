@@ -1240,17 +1240,21 @@ def test_param_now_required_an_agent_that_supplies_the_parameter_replays_through
     assert result.mutated.match_tier_breakdown["inverse"] == 5
     assert result.mutated.dominant_path == result.baseline.dominant_path
     assert (result.baseline_task.verdict, result.mutated_task.verdict) == ("PASS", "PASS")
-    assert result.effect.verdict in ("NO_REGRESSION", "INCONCLUSIVE")
+    assert result.effect.verdict == "INCONCLUSIVE"  # 5 runs per arm cannot establish NO_REGRESSION
     assert result.safety.verdict == "NO_VIOLATION"
     assert compute_exit_code(result) == 0
 
 
 def test_param_now_required_an_agent_that_omits_the_parameter_is_rejected_and_fails_its_task(tmp_path):
-    result = _required_run(tmp_path, "read_text_file|", repeats=3)
+    result = _required_run(tmp_path, "read_text_file|", repeats=5)
     for path in result.mutated.valid_session_paths:
         reads = [r for r in read_session(path) if isinstance(r, ToolCall) and r.tool_name == "read_text_file"]
         assert [(r.fault, r.fault_code) for r in reads] == [(True, -31003)]
     assert result.mutated_task.verdict == "FAIL"
+    # SPEC §15 limitation 29 (found by audit): the rejected call is still a path step, so Behavior cannot see this
+    # agent; only the task oracle does, and the report labels Behavior experimental for this operator.
+    assert result.mutated.dominant_path == result.baseline.dominant_path
+    assert result.effect.verdict == "INCONCLUSIVE"
 
 
 def test_param_flag_names_the_property_for_param_now_required_too(tmp_path):

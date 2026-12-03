@@ -64,6 +64,15 @@ class RecordedResponse:
 DROP_ON_INVERSE = ""
 
 
+def recorded_arguments(arguments: dict, inverse_param_map: dict[str, str]) -> dict:
+    """A live call's arguments in the form the corpus recorded them: renamed keys mapped back (parameter_rename), and
+    a key mapped to DROP_ON_INVERSE removed (param_now_required, F-62: the recorded call did not send it). The one
+    place this translation lives, so the store and authored responses cannot disagree."""
+    translated = {inverse_param_map.get(k, k): v for k, v in arguments.items()}
+    translated.pop(DROP_ON_INVERSE, None)
+    return translated
+
+
 def replay_key(server: str, tool_name: str, arguments: dict) -> str:
     """`sha256(server + tool + canonical_json(args))` — docs/SPEC.md §7 tier 1.
 
@@ -236,19 +245,16 @@ class ReplayStore:
         reported as its own tier. A key in `arguments` that isn't in
         `inverse_param_map` passes through unchanged — this only
         reverses parameters that were actually renamed, not every
-        argument on the call.
+        argument on the call. A key mapped to DROP_ON_INVERSE (F-62) is
+        removed instead: that recovers the recorded key, but the recording
+        answered a call WITHOUT the value, so it is exact only when the
+        value matches what the server assumed (SPEC §15 limitation 29).
         """
         exact_hit = self._index.get(replay_key(server, tool_name, arguments))
         if exact_hit is not None:
             return exact_hit
         if inverse_param_map:
-            # F-62: a parameter mapped to DROP_ON_INVERSE ("") was made required by param_now_required; the recorded
-            # call lacked it, so it is dropped rather than renamed.
-            de_mutated_args = {
-                inverse_param_map.get(k, k): v
-                for k, v in arguments.items()
-                if inverse_param_map.get(k, k) != DROP_ON_INVERSE
-            }
+            de_mutated_args = recorded_arguments(arguments, inverse_param_map)
             inverse_hit = self._index.get(replay_key(server, tool_name, de_mutated_args))
             if inverse_hit is not None:
                 return replace(inverse_hit, match_tier="inverse")

@@ -1733,3 +1733,18 @@ when*.
     nothing about whether the agent coped: configure task assertions. Status: the kill criterion
     labels this operator's Behavior verdict experimental in the report (v1.5 P1 follow-up). Evidence:
     `tests/fixtures/experiments/f54_validation/`.
+
+29. **`param_now_required`: Behavior cannot see an agent that omits the parameter, and replay can
+    only approximate one that supplies it (F-62, v1.5 P4).** An agent that keeps omitting the
+    now-required property gets `-31003` from the served schema, but its rejected call is still a
+    step on its tool path (as for limitation 28), so Behavior reads it as on-path: in the
+    end-to-end test, 5 runs per arm read INCONCLUSIVE, and more runs read NO_REGRESSION. The task
+    oracle catches it. Treating `-31003` calls as off the path would change every archived
+    `parameter_rename` report, so the report labels this operator's Behavior verdict experimental,
+    like limitation 28's. An agent that supplies the property gets the recording made without it
+    (the key is dropped, an `inverse` match at full fidelity weight); that answer is only exact
+    when the supplied value equals what the server assumed without it (for example the schema's
+    `default`), so a value that changes the real response (`head=1` on a file read) gets the
+    unparameterized response. And `--replay-discovered-values` hints are keyed on the call's
+    arguments, so the supplying call gets none where the baseline call did. Configure task
+    assertions for this operator.
