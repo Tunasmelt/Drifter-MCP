@@ -87,7 +87,7 @@ from mcp_drifter.mutate.audit import manifest_changed
 from mcp_drifter.mutate.description_update import mutate_tool_manifest
 from mcp_drifter.mutate.param_now_required import ParamNowRequiredError, make_param_required
 from mcp_drifter.mutate.tool_removal import ToolRemovalError, remove_tool
-from mcp_drifter.mutate.type_or_enum_change import TypeOrEnumChangeError, change_type_or_enum
+from mcp_drifter.mutate.type_or_enum_change import TypeOrEnumChangeError, change_bites, change_type_or_enum
 from mcp_drifter.mutate.tool_rename import ToolRenameError, rename_tool, tool_aliases_from_log
 from mcp_drifter.mutate.parameter_rename import (
     ParameterRenameError,
@@ -138,16 +138,18 @@ def _unused_optional_param_warning(
     )
 
 
-def _param_was_sent(tool_name: str, param: str, session_paths: Sequence[Path], server_name: str) -> bool:
-    """F-63: whether any recorded call on this server to `tool_name` sent `param` (only those can change)."""
-    return any(
-        isinstance(record, ToolCall)
+def _recorded_values(tool_name: str, param: str, session_paths: Sequence[Path], server_name: str) -> list:
+    """F-63: every value this server's corpus recorded for `tool_name.param` (shape-only recording keeps argument
+    values that are not secret-shaped; a redacted one is still a string, which is all the type checks need)."""
+    return [
+        record.arguments[param]
+        for path in session_paths
+        for record in read_session(path)
+        if isinstance(record, ToolCall)
         and record.server == server_name
         and record.tool_name == tool_name
         and param in record.arguments
-        for path in session_paths
-        for record in read_session(path)
-    )
+    ]
 
 
 def _some_call_omitted(tool_name: str, param: str, session_paths: Sequence[Path], server_name: str) -> bool:
@@ -672,17 +674,20 @@ def run_run(
             )
     elif operator == "type_or_enum_change":
         try:  # the property and transform that will apply, named or seed-chosen, by the operator's own rule
-            (change_entry,) = change_type_or_enum(original_tools, seed=seed, target=rename_target)[1]
+            change_tools, (change_entry,) = change_type_or_enum(original_tools, seed=seed, target=rename_target)
         except TypeOrEnumChangeError as exc:
             raise ConfigError(f"--param {param}: {exc}" if param is not None else str(exc)) from None
         changed_param, _, transform = (change_entry.after or "").partition(": ")
         output_stream.write(
             f"type_or_enum_change will change: {change_entry.tool_name}.{changed_param} ({transform})\n"
         )
-        if not _param_was_sent(change_entry.tool_name, changed_param, corpus.session_paths, server_name):
+        changed_tool = next(t for t in change_tools if t.name == change_entry.tool_name)
+        changed_property = changed_tool.input_schema["properties"][changed_param]
+        recorded = _recorded_values(change_entry.tool_name, changed_param, corpus.session_paths, server_name)
+        if not change_bites(changed_property, recorded):
             output_stream.write(
-                f"warning: no recorded call to {change_entry.tool_name} sent {changed_param}, so changing it cannot "
-                "change what the agent does: this run tests nothing (a no-op)\n"
+                f"warning: no recorded value of {change_entry.tool_name}.{changed_param} is rejected after the change, "
+                "so it cannot change what a faithful agent does: this run tests nothing (a no-op)\n"
             )
     elif rename_target is not None:
         try:

@@ -1349,8 +1349,8 @@ def test_run_run_names_the_type_change_and_warns_on_a_no_op(tmp_path):
     assert "type_or_enum_change will change: list_directory.path (string_to_array)\n" in output
     assert "no-op" not in output
     assert (
-        "warning: no recorded call to read_text_file sent head, so changing it cannot change what the agent does: "
-        "this run tests nothing (a no-op)\n"
+        "warning: no recorded value of read_text_file.head is rejected after the change, so it cannot change what a "
+        "faithful agent does: this run tests nothing (a no-op)\n"
     ) in dry("read_text_file.head")
     with pytest.raises(ConfigError, match=re.escape("--param edit_file.dryRun: no transform in the closed set applies")):
         dry("edit_file.dryRun")

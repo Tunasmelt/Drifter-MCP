@@ -335,6 +335,9 @@ def render_run_result(result: RunResult) -> str:
                 f"            {mutated_tiers['inverse']} of {mutated_hits} mutated call(s) sent the changed parameter "
                 f"in its new type (inverse tier)"
             )
+        elif any((entry.after or "").endswith(": string_to_array") for entry in result.mutation_log):
+            # Only string_to_array has an inverse tier to adapt through; the other two transforms have none.
+            lines.append("            no mutated call sent the changed parameter in its new type")
     elif result.operator == "param_now_required":
         # F-62: the inverse tier is a call that supplied the now-required parameter (dropped to match the recording).
         if mutated_tiers.get("inverse"):

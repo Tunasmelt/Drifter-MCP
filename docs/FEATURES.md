@@ -1570,9 +1570,10 @@ replay and been excluded as a replay gap.
 **Depends on:** F-40.
 **Done when:** each transform in the closed set has an exact before/after test. **Met**
 (`tests/mutate/test_type_or_enum_change.py`). The closed set is three structural transforms:
-`enum_drop_last` (no inverse needed: the other values hit exactly), `number_to_integer` (none
-possible: a fraction cannot be recovered), and `string_to_array` (inverse: a one-element array
-is unwrapped to the recorded string, an `inverse` match). End to end (`tests/cli/test_run.py`):
+`enum_drop_last` and `number_to_integer` (no inverse: an agent that switches to another value
+or rounds a fraction sends a call the corpus may not have recorded, a miss, which is limitation
+29's to state), and `string_to_array` (inverse: a one-element array is unwrapped to the recorded
+string, an `inverse` match; the only transform an adapting agent is scored through). End to end (`tests/cli/test_run.py`):
 an agent that sends the new type replays through the inverse tier and is unaffected on every
 axis; one that keeps the old type is answered `-31003` and fails its task, which Behavior cannot
 see (SPEC §15 limitation 29; the report labels Behavior experimental for this operator).

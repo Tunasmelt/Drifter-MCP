@@ -1749,5 +1749,9 @@ when*.
     arguments, so the supplying call gets none where the baseline call did. Configure task
     assertions for this operator. The same blind spot holds for `type_or_enum_change` (F-63): an
     agent that keeps the old type or enum value is answered `-31003` but stays on its path, so
-    the report labels Behavior experimental for it too; and a `string_to_array` call that sends
-    more than one element, or a non-string, is not unwrapped and misses.
+    the report labels Behavior experimental for it too. Only `string_to_array` lets an adapting
+    agent be scored (a one-element array is unwrapped to the recorded string); an agent that moves
+    to another enum value or rounds a fraction sends a call the corpus may never have recorded, a
+    miss. A `string_to_array` call that sends more than one element, or a non-string, is not
+    unwrapped and misses; the semantic tier never unwraps; and `--replay-discovered-values` hints
+    are keyed on the wrapped call, so the unwrapped hit gets none.

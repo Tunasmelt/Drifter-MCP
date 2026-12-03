@@ -91,3 +91,65 @@ def test_a_manifest_nothing_applies_to_is_refused():
 def test_the_audit_names_the_parameter():
     _, (entry,) = change_type_or_enum([_tool("t", {"x": {"type": "number"}})], seed=0)
     assert MutationAuditRecord.from_log_entry(entry, task_id="t", server="s").target == "parameter:x"
+
+
+# --- fixed after the fresh-eyes audit -------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "prop",
+    [
+        {"type": "string", "const": "x"},
+        {"type": "string", "oneOf": [{"const": "a"}, {"const": "b"}]},
+        {"type": "string", "anyOf": [{"minLength": 1}]},
+        {"type": "string", "not": {"const": ""}},
+    ],
+)
+def test_a_string_with_a_combinator_or_const_is_not_turned_into_an_array(prop):
+    """Found by audit: the const/combinator stayed on the array, so no call could satisfy it, adapting ones included."""
+    with pytest.raises(TypeOrEnumChangeError, match=re.escape("no transform in the closed set applies to 't.x'")):
+        change_type_or_enum([_tool("t", {"x": prop})], seed=0, target=("t", "x"))
+
+
+def test_string_to_array_moves_the_string_constraints_into_items():
+    """Found by audit: left on the array, JSON Schema ignores them, so an invalid element missed instead of -31003."""
+    prop = {"type": "string", "pattern": "^a", "minLength": 3, "maxLength": 9, "format": "uri", "description": "d"}
+    mutated, _ = change_type_or_enum([_tool("t", {"x": prop})], seed=0, target=("t", "x"))
+    assert mutated[0].input_schema["properties"]["x"] == {
+        "type": "array",
+        "items": {"type": "string", "pattern": "^a", "minLength": 3, "maxLength": 9, "format": "uri"},
+        "description": "d",
+    }
+
+
+@pytest.mark.parametrize(
+    ("transform", "prop"),
+    [
+        ("enum_drop_last", {"type": "string", "enum": ["a", "b"], "default": "b"}),  # would drop the default
+        ("number_to_integer", {"type": "number", "default": 0.5}),  # would leave a fractional default
+        ("number_to_integer", {"type": "number", "enum": [1.5, 2]}),  # ... or fractional enum values
+    ],
+)
+def test_a_transform_that_would_contradict_the_schema_does_not_apply(transform, prop):
+    from mcp_drifter.mutate.type_or_enum_change import _applies
+
+    assert _applies(transform, prop) is False
+
+
+@pytest.mark.parametrize(
+    ("prop", "recorded", "bites"),
+    [
+        ({"type": "string", "enum": ["name", "size"]}, ["name"], False),  # the dropped value was never sent
+        ({"type": "string", "enum": ["name", "size"]}, ["name", "size"], True),
+        ({"type": "number"}, [1, 2.0], False),  # integral values still validate as integer
+        ({"type": "number"}, [1, 2.5], True),
+        ({"type": "string"}, ["/tmp"], True),  # every bare string is now the wrong type
+        ({"type": "string"}, [], False),  # never sent
+    ],
+)
+def test_whether_a_change_bites_is_whether_some_recorded_value_is_now_rejected(prop, recorded, bites):
+    """Found by audit: the no-op warning asked only whether the parameter was ever sent."""
+    from mcp_drifter.mutate.type_or_enum_change import change_bites
+
+    mutated, _ = change_type_or_enum([_tool("t", {"x": prop})], seed=0, target=("t", "x"))
+    assert change_bites(mutated[0].input_schema["properties"]["x"], recorded) is bites

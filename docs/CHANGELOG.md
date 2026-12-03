@@ -19,12 +19,23 @@ sorted. A schema replay does not enforce is never eligible (the check is now sha
 property and transform; a property no recorded call sent prints a no-op warning. Audit target
 `parameter:<name>`.
 
+Fixed before merge after a fresh-eyes audit, each with a red test. A string with `const` (or a
+`oneOf`/`anyOf`/`allOf`/`not`) became an array that kept it, so no call satisfied the property,
+adapting ones included: such a string is no longer eligible. `string_to_array` now moves the
+string's `pattern`/`format`/`minLength`/`maxLength` into `items` (left on the array, JSON Schema
+ignored them). `enum_drop_last` no longer applies where the dropped value is the `default`, nor
+`number_to_integer` where a `default` or enum value is fractional (each left a schema contradicting
+itself). The no-op warning asked only whether the parameter was ever sent; it now asks whether any
+recorded value is rejected after the change (`change_bites`), which catches an enum value never
+sent and a number always integral. A `string_to_array` report with no adapting call says so. The
+docs no longer claim `enum_drop_last`'s other values "hit exactly" (only if the corpus recorded
+them; SPEC §15 limitation 29 now says which transforms can score an adapting agent).
+
 Replay: a call in the old type or with the dropped value violates the served schema (`-31003`).
 `string_to_array` has an inverse: a one-element array of a string is unwrapped to the recorded string
 (`UNWRAP_ON_INVERSE`, applied in the one `recorded_arguments` helper the store and authored
 responses share), an `inverse` match, so an adapting agent is scored, not excluded. The other two
-need none (`enum_drop_last`'s remaining values hit exactly) or admit none (`number_to_integer`: a
-fraction cannot be recovered). An agent that keeps the old type is invisible to Behavior, as for
+have no inverse (limitation 29). An agent that keeps the old type is invisible to Behavior, as for
 F-62: SPEC §15 limitation 29 now covers this operator, and the report labels its Behavior verdict
 experimental.
 

@@ -22,6 +22,8 @@ step on its path): SPEC §15 limitation 29, and the report labels Behavior exper
 
 from __future__ import annotations
 
+import jsonschema
+
 from mcp_drifter.mutate._schema import enforceable
 from mcp_drifter.mutate.description_update import MutationLogEntry
 from mcp_drifter.record.schema import ToolDescriptor
@@ -35,14 +37,32 @@ class TypeOrEnumChangeError(ValueError):
     """A property no transform applies to. `cli/run.py` reports it as a ConfigError (exit 4)."""
 
 
+# A string carrying any of these cannot become an array of strings without the array also inheriting them, which would
+# leave a property no call satisfies (found by audit: `{"type": "string", "const": "x"}` rejected even `["x"]`).
+_STRING_ONLY = ("const", "oneOf", "anyOf", "allOf", "not")
+# String constraints that move into `items` (left on the array, JSON Schema ignores them).
+_STRING_CONSTRAINTS = ("pattern", "format", "minLength", "maxLength")
+
+
+def _integral(value: object) -> bool:
+    return isinstance(value, int) or (isinstance(value, float) and value.is_integer())
+
+
 def _applies(transform: str, prop: object) -> bool:
+    """Whether `transform` applies to `prop` without leaving a schema that contradicts itself (found by audit: a
+    dropped enum value that is the `default`, or a fractional `default`/enum value under `integer`)."""
     if not isinstance(prop, dict):
         return False
     if transform == "enum_drop_last":
-        return isinstance(prop.get("enum"), list) and len(prop["enum"]) >= 2
+        enum = prop.get("enum")
+        return isinstance(enum, list) and len(enum) >= 2 and ("default" not in prop or prop["default"] != enum[-1])
     if transform == "number_to_integer":
-        return prop.get("type") == "number"
-    return prop.get("type") == "string"  # string_to_array
+        if prop.get("type") != "number":
+            return False
+        values = [prop["default"]] if "default" in prop else []
+        values += prop["enum"] if isinstance(prop.get("enum"), list) else []
+        return all(_integral(v) for v in values)
+    return prop.get("type") == "string" and not any(k in prop for k in _STRING_ONLY)  # string_to_array
 
 
 def _transformed(transform: str, prop: dict) -> dict:
@@ -50,8 +70,19 @@ def _transformed(transform: str, prop: dict) -> dict:
         return {**prop, "enum": prop["enum"][:-1]}
     if transform == "number_to_integer":
         return {**prop, "type": "integer"}
-    changed = {k: v for k, v in prop.items() if k not in ("enum", "default")}  # a string's enum/default no longer fit
-    return {**changed, "type": "array", "items": {"type": "string"}}
+    # A string's enum/default no longer fit an array; its string constraints move to the elements.
+    changed = {k: v for k, v in prop.items() if k not in ("enum", "default", *_STRING_CONSTRAINTS)}
+    items = {"type": "string", **{k: prop[k] for k in _STRING_CONSTRAINTS if k in prop}}
+    return {**changed, "type": "array", "items": items}
+
+
+def change_bites(changed_property: dict, recorded_values: list) -> bool:
+    """Whether the change can alter what an agent sees: some value the corpus recorded for the property is now rejected
+    by the changed property's schema. If none is, a faithful agent keeps hitting exactly and the run tests nothing (the
+    no-op warning; found by audit: asking only whether the parameter was ever sent missed an enum value never sent and a
+    number that was always integral)."""
+    validator = jsonschema.validators.validator_for(changed_property)(changed_property)
+    return any(not validator.is_valid(value) for value in recorded_values)
 
 
 def _properties(tool: ToolDescriptor) -> dict:
