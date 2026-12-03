@@ -82,6 +82,7 @@ from mcp_drifter.cli.experiment import new_experiment_id, write_experiment_setti
 from mcp_drifter.cli.report_format import BEHAVIOR_PATH_FILE, BEHAVIOR_RULE_FILE
 from mcp_drifter.replay.corpus_facts import build_corpus_facts
 from mcp_drifter.replay.authored_responses import AuthoredResponseError, load_authored_responses
+from mcp_drifter.replay.recorded_payloads import RecordedPayloads, load_recorded_payloads, with_recorded_payloads
 from mcp_drifter.mutate.audit import write_mutation_audit
 from mcp_drifter.mutate.audit import manifest_changed
 from mcp_drifter.mutate.description_update import mutate_tool_manifest
@@ -112,6 +113,31 @@ OPERATORS = (
 )
 
 DEFAULT_TIMEOUT_S = 60.0
+
+
+
+# F-64 (DEC-035): said before anything runs, every time the flag is on.
+RECORDED_PAYLOADS_WARNING = (
+    "warning: --replay-recorded-payloads serves the agent the response payloads recorded in this corpus's .frames "
+    "files. They were redacted when recorded and are redacted again now, but may still hold data you would not "
+    "share: keep this run, its experiment directory and its recordings local\n"
+)
+# F-49: deprecated for one minor release before removal; F-64 replaces it.
+DISCOVERED_VALUES_DEPRECATION = (
+    "warning: --replay-discovered-values (corpus facts) is deprecated and will be removed in the next minor release; "
+    "use --replay-recorded-payloads, which serves the recorded responses themselves\n"
+)
+
+
+def render_recorded_payloads(payloads: RecordedPayloads) -> str:
+    """How much of the corpus can be served with its recorded payload; the rest falls back to shape-only content."""
+    line = f"recorded payloads: {payloads.served} of {payloads.calls} recorded call(s) can be served with their content"
+    gaps = [
+        f"{n} {why}" for n, why in (
+            (payloads.missing_frames, "have no .frames file"), (payloads.unusable, "have a frame that does not match"),
+        ) if n
+    ]
+    return line + (f" ({'; '.join(gaps)}: served shape-only)" if gaps else "") + "\n"
 
 
 def _unused_optional_param_warning(
@@ -222,6 +248,7 @@ def run_mutation_comparison(
     response_fixture: Path | None = None,
     rename_param: tuple[str, str] | None = None,
     tool: str | None = None,
+    replay_recorded_payloads: bool = False,
 ) -> RunResult:
     """Runs the baseline arm, applies `operator` to the manifest, runs
     the mutated arm against the same task and agent, and scores
@@ -274,6 +301,11 @@ def run_mutation_comparison(
         authored = load_authored_responses(response_fixture, server_name, corpus.session_paths) if response_fixture else None
     except AuthoredResponseError as exc:
         raise ConfigError(str(exc)) from exc
+    # F-64: opt-in content-aware replay. The ONLY place recorded payloads are read: without the flag nothing loads
+    # them, so no payload can be served (docs/PHASES.md P5's kill criterion). Authored fixtures still win.
+    payloads = load_recorded_payloads(corpus.session_paths, server_name) if replay_recorded_payloads else None
+    if payloads is not None:
+        authored = with_recorded_payloads(authored, payloads, server_name)
 
     # The mutation depends only on the manifest and seed, so it is computed
     # BEFORE the baseline arm: a mutation that changed nothing is refused
@@ -348,6 +380,7 @@ def run_mutation_comparison(
         budget=budget,
         max_wall_time_s=max_wall_time_s,
         replay_discovered_values=replay_discovered_values,
+        recorded_payloads=payloads.frames_paths if payloads is not None else None,
     )
 
     # docs/PHASES.md R4: the Behavior verdict's path of interest is chosen from
@@ -528,6 +561,7 @@ def run_run(
     response_fixture: Path | None = None,
     param: str | None = None,
     tool: str | None = None,
+    replay_recorded_payloads: bool = False,
 ) -> RunResult | None:
     """F-31's own "Done when" bar, reframed honestly for what this command
     actually does today (no live MCP server mode exists — see
@@ -658,6 +692,11 @@ def run_run(
     # self-congratulating on the calls that built the index.
     coverage = estimate_coverage(corpus.session_paths, server_name)
     output_stream.write(render_coverage(coverage, fidelity_floor=calibration.fidelity_floor) + "\n\n")
+    if replay_discovered_values:
+        output_stream.write(DISCOVERED_VALUES_DEPRECATION)
+    if replay_recorded_payloads:
+        output_stream.write(RECORDED_PAYLOADS_WARNING)
+        output_stream.write(render_recorded_payloads(load_recorded_payloads(corpus.session_paths, server_name)))
 
     original_tools = list(corpus.tools_served)
     if operator == "param_now_required":
@@ -774,6 +813,7 @@ def run_run(
             adaptive=adaptive,
             replay_discovered_values=replay_discovered_values,
             response_fixture=response_fixture,
+            replay_recorded_payloads=replay_recorded_payloads,
         )
     finally:
         if agent_cwd is not None:

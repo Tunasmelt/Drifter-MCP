@@ -146,7 +146,8 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     run_parser.add_argument("--runs-dir", type=Path, default=None, help="Where to write new session JSONL, bypassing drifter.yaml")
     run_parser.add_argument("--seed", type=int, default=42, help="Mutation seed (reproducible)")
-    run_parser.add_argument("--replay-discovered-values", action="store_true", help="R0/limitation 17: replay hands back the argument values this corpus witnessed being used after each call, so a replayed agent can rebuild the arguments it built live (experimental)")
+    run_parser.add_argument("--replay-discovered-values", action="store_true", help="Deprecated (removed in the next minor release; use --replay-recorded-payloads). R0/limitation 17: replay hands back the argument values this corpus witnessed being used after each call (experimental)")
+    run_parser.add_argument("--replay-recorded-payloads", action="store_true", help="Serve each recorded response's payload, read from the corpus's local .frames files, so an agent that reads results stays on its recorded path (experimental; payloads may hold sensitive data, keep the run local)")
     run_parser.add_argument("--response-fixture", type=Path, default=None, help="Explicit YAML CallToolResult payloads for exact recorded requests (experimental; may contain sensitive test data)")
     run_parser.add_argument("--force", action="store_true", help="Deprecated and has no effect. Each run uses a new experiment directory.")
     run_parser.add_argument("--repeats", type=int, default=None, help="Overrides calibration.yaml's baseline.repeats")
@@ -362,6 +363,7 @@ def main() -> None:
                 force=args.force,
                 replay_discovered_values=args.replay_discovered_values,
                 response_fixture=args.response_fixture,
+                replay_recorded_payloads=args.replay_recorded_payloads,
                 param=args.param,
                 tool=args.tool,
             )

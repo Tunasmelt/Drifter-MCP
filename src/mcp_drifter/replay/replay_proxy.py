@@ -566,7 +566,11 @@ def build_replay_server(
         # values this corpus WITNESSED being used after this exact call.
         # Never invented, never prose: see replay/corpus_facts.py.
         source_name = recorded_name or params.name
-        authored = authored_responses.lookup(source_name, arguments, param_map) if authored_responses else None
+        # F-64: the same source also carries recorded payloads (`--replay-recorded-payloads`); only an authored one is
+        # marked, so a served recorded payload stays an ordinary real HIT in this run's recording.
+        authored, is_authored = (
+            authored_responses.lookup_source(source_name, arguments, param_map) if authored_responses else (None, False)
+        )
         discovered = successor_values(corpus_facts, server_name, source_name, arguments) if corpus_facts else ()
         result = authored if authored is not None else _synthesize_call_tool_result(hit, discovered)
         # F-13/F-15: tag the RECORDING-only dict with which tier resolved
@@ -575,7 +579,7 @@ def build_replay_server(
         # returned to the agent (`result`, below) never carries this key.
         record_result = result.model_dump(mode="json", by_alias=True, exclude_unset=True)
         record_result[MATCH_TIER_MARKER_KEY] = hit.match_tier
-        if authored is not None:
+        if authored is not None and is_authored:
             record_result[SYNTHETIC_RESULT_MARKER_KEY] = "authored_fixture"
         _emit(Direction.SERVER_TO_AGENT, JSONRPCResponse(jsonrpc="2.0", id=req_id, result=record_result))
         return result

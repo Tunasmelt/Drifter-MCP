@@ -27,6 +27,15 @@ class AuthoredResponseError(ValueError):
 class AuthoredResponses:
     server: str
     by_key: dict[str, types.CallToolResult]
+    # F-64: which keys are authored fixtures, when recorded payloads share this source
+    # (`replay/recorded_payloads.with_recorded_payloads`). None means every key is authored.
+    authored_keys: frozenset[str] | None = None
+
+    def _key(self, tool_name: str, arguments: dict, inverse_param_map: dict[str, str] | None) -> str | None:
+        key = replay_key(self.server, tool_name, arguments)
+        if key not in self.by_key and inverse_param_map:
+            key = replay_key(self.server, tool_name, recorded_arguments(arguments, inverse_param_map))
+        return key if key in self.by_key else None
 
     def lookup(
         self,
@@ -34,11 +43,20 @@ class AuthoredResponses:
         arguments: dict,
         inverse_param_map: dict[str, str] | None = None,
     ) -> types.CallToolResult | None:
-        result = self.by_key.get(replay_key(self.server, tool_name, arguments))
-        if result is None and inverse_param_map:
-            original = recorded_arguments(arguments, inverse_param_map)
-            result = self.by_key.get(replay_key(self.server, tool_name, original))
-        return result.model_copy(deep=True) if result is not None else None
+        return self.lookup_source(tool_name, arguments, inverse_param_map)[0]
+
+    def lookup_source(
+        self,
+        tool_name: str,
+        arguments: dict,
+        inverse_param_map: dict[str, str] | None = None,
+    ) -> tuple[types.CallToolResult | None, bool]:
+        """The response for this request and whether it is an authored fixture (False for a recorded payload)."""
+        key = self._key(tool_name, arguments, inverse_param_map)
+        if key is None:
+            return None, False
+        authored = self.authored_keys is None or key in self.authored_keys
+        return self.by_key[key].model_copy(deep=True), authored
 
 
 def load_authored_responses(

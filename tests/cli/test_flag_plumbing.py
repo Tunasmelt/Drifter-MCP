@@ -203,3 +203,16 @@ def test_param_reaches_run_run_for_param_now_required(monkeypatch):
 def test_param_reaches_run_run_for_type_or_enum_change(monkeypatch):
     captured = _run_cli(monkeypatch, [*_BASE, "--operator", "type_or_enum_change", "--param", "ls.path"])
     assert (captured["operator"], captured["param"]) == ("type_or_enum_change", "ls.path")
+
+
+def test_replay_recorded_payloads_reaches_run_run(monkeypatch):
+    captured = _run_cli(monkeypatch, [*_BASE, "--replay-recorded-payloads"])
+
+    assert captured["replay_recorded_payloads"] is True
+
+
+def test_replay_recorded_payloads_defaults_off(monkeypatch):
+    """F-64's kill criterion starts here: no payload is served unless the flag was given."""
+    captured = _run_cli(monkeypatch, _BASE)
+
+    assert captured["replay_recorded_payloads"] is False

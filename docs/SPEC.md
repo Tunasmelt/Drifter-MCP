@@ -741,7 +741,7 @@ release first. Every command and command group supports `-h` and `--help`.
 | `score` | `--config`, `--runs-dir` |
 | `coverage` | `--config`, `--runs-dir`, `--server`, `--curve`, `--samples-per-size`, `--seed` |
 | `report` | `--config`, `--runs-dir`, `--task-id`, `--experiment` |
-| `run` | `--config`, `--fixture`, `--server`, `--task-id`, `--prompt`, `--operator`, `--runs-dir`, `--seed`, `--replay-discovered-values`, `--response-fixture`, `--force` (deprecated), `--repeats`, `--timeout`, `--yes` / `-y`, `--no-adaptive`, `--dry-run`, `--budget`, `--max-wall-time`, `--fail-on-unknown` (v1.5 P1, F-55; first released in 1.1.0), `--param TOOL.PARAM` (v1.5 P4, F-59/F-62/F-63; with `--operator parameter_rename`, `param_now_required` or `type_or_enum_change` only), `--tool NAME` (v1.5 P4, F-60/F-61; with `--operator tool_removal` or `tool_rename` only); `--operator` also takes `tool_removal` (F-60), `tool_rename` (F-61), `param_now_required` (F-62) and `type_or_enum_change` (F-63) |
+| `run` | `--config`, `--fixture`, `--server`, `--task-id`, `--prompt`, `--operator`, `--runs-dir`, `--seed`, `--replay-discovered-values` (deprecated, v1.5 P5), `--response-fixture`, `--force` (deprecated), `--repeats`, `--timeout`, `--yes` / `-y`, `--no-adaptive`, `--dry-run`, `--budget`, `--max-wall-time`, `--fail-on-unknown` (v1.5 P1, F-55; first released in 1.1.0), `--param TOOL.PARAM` (v1.5 P4, F-59/F-62/F-63; with `--operator parameter_rename`, `param_now_required` or `type_or_enum_change` only), `--tool NAME` (v1.5 P4, F-60/F-61; with `--operator tool_removal` or `tool_rename` only), `--replay-recorded-payloads` (v1.5 P5, F-64); `--operator` also takes `tool_removal` (F-60), `tool_rename` (F-61), `param_now_required` (F-62) and `type_or_enum_change` (F-63) |
 | `fixture capture` | `--config`, `--server`, `--fixture`, `--allow-tool`, `--timeout`, `--output`, `--force` |
 | `fixture check` | `--config`, `--server`, `--fixture`, `--allow-tool`, `--timeout`, `--responses` |
 | `auth login` | `server`, `--config`, `--no-browser`, `--dynamic-registration`, `--timeout` |
@@ -1278,6 +1278,21 @@ when*.
     calls' arguments (the paths in the corpus reveal that `data/` exists, even though
     no response body was kept); or narrowing Drifter's stated scope to agents whose
     arguments do not depend on response content.
+
+    **Update (v1.5 P5, F-64): an opt-in answer, without a new recording mode.** The
+    payloads were never missing: the raw mirror (`.drifter/raw/<session>.frames`) already
+    holds every response, redacted with the JSONL's rule. `drifter run
+    --replay-recorded-payloads` serves each recorded response's payload, read from that file
+    (DEC-035: only after 1.0.1's redaction fix, opt-in, local only, with a startup warning).
+    Every payload is redacted again with the current rule as it is loaded, so a 1.0.0 frame
+    gets 1.0.1's key-name and token rules too. A frame is used only if it is a response at the
+    record's `raw_frame_offset` whose shape equals the record's `result_shape`; otherwise that
+    call stays shape-only, and the preview says how many calls can be served. Exit test: the
+    content-dependent task above stays on its recorded path with the flag (both arms PASS,
+    fidelity 1.0) and leaves it without (`tests/cli/test_recorded_payloads_e2e.py`). The
+    default is unchanged, so this limitation still describes every run without the flag, and
+    a corpus copied without its `.frames` files (the committed golden fixtures, for one) has
+    nothing to serve. Corpus facts (`--replay-discovered-values`) are deprecated in its favour.
 
 18. **External review (2026-09-09) found six reproducible defects; four are fixed, two
     are recorded here as open.** An independent reviewer (Codex) traced the
