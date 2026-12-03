@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -136,7 +137,7 @@ def test_an_unreadable_session_is_an_error(tmp_path):
     good = _session(tmp_path, "s", [("read_file", {"path": "/x"})])
     bad = tmp_path / "bad.jsonl"
     bad.write_text("garbage{\n", encoding="utf-8")
-    with pytest.raises(ManifestError, match=f"cannot read session {bad}"):
+    with pytest.raises(ManifestError, match=re.escape(f"cannot read session {bad}")):
         diff_manifests([READ_OLD], [READ_NEW], [good, bad], SERVER)
 
 
