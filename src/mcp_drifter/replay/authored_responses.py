@@ -32,10 +32,13 @@ class AuthoredResponses:
     authored_keys: frozenset[str] | None = None
 
     def _key(self, tool_name: str, arguments: dict, inverse_param_map: dict[str, str] | None) -> str | None:
-        key = replay_key(self.server, tool_name, arguments)
-        if key not in self.by_key and inverse_param_map:
-            key = replay_key(self.server, tool_name, recorded_arguments(arguments, inverse_param_map))
-        return key if key in self.by_key else None
+        """Exact key, then the inverse-mapped one; authored fixtures are tried on both before any recorded payload
+        (found by audit: a recorded payload on the exact key beat an authored one on the inverse key)."""
+        keys = [replay_key(self.server, tool_name, arguments)]
+        if inverse_param_map:
+            keys.append(replay_key(self.server, tool_name, recorded_arguments(arguments, inverse_param_map)))
+        authored = [k for k in keys if k in self.by_key and (self.authored_keys is None or k in self.authored_keys)]
+        return next(iter(authored), next((k for k in keys if k in self.by_key), None))
 
     def lookup(
         self,

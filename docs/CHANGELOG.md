@@ -33,6 +33,18 @@ on, so other experiments and archived reports are unchanged. Kill criterion: loa
 one place, behind the flag; a test asserts no payload is served without it, and fails if the gate
 is removed.
 
+Fixed before merge after a fresh-eyes audit, each with a red test. A repeated request served the
+first recording in file-name order while the replay HIT came from the latest one, so a call that
+failed and then succeeded replayed the stale error: payloads now follow `ReplayStore`'s rule
+(sessions by `started_at`, last writer wins). The shape check alone accepted a same-shaped response
+from another session's frames: the frame must now answer a `tools/call` request naming the record's
+tool with its redacted arguments. An authored fixture on the inverse-mapped key lost to a recorded
+payload on the exact key: authored keys are now tried on both first. Payloads with image, audio or
+blob content are not served (redaction's entropy rule corrupts base64), and are counted in the
+preview. `.frames` paths are resolved before `experiment.json` records them. Known, not changed:
+`$DRIFTER_RAW_DIR` is read relative to the current directory (observe anchors it to drifter.yaml),
+and `drifter replay-serve` has no such flag yet.
+
 Corpus facts (`--replay-discovered-values`) are deprecated under F-49: the flag still works and
 now prints a deprecation warning; it is removed in the next minor release.
 

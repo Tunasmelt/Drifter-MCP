@@ -1593,8 +1593,10 @@ already recorded.
 without it; no payload is served without the flag.
 
 *Built (v1.5 P5).* `drifter run --replay-recorded-payloads`; `replay/recorded_payloads.py`.
-The frame at a call's `raw_frame_offset` (its response) is served only if its shape equals
-the record's `result_shape`, and is redacted again on load (a 1.0.0 frame predates F-53).
+The frame at a call's `raw_frame_offset` (its response) is served only if it answers a
+`tools/call` for the record's tool and arguments with the record's `result_shape`, holds no
+binary content, and is redacted again on load (a 1.0.0 frame predates F-53). A repeated request
+serves its latest recording, as the replay HIT does.
 Authored fixtures win; a served payload stays a `real` HIT (the record schema is frozen).
 The preview warns and counts servable calls; `experiment.json` lists the `.frames` files
 used, with hashes. `--replay-discovered-values` warns that it is deprecated. Tests:

@@ -316,8 +316,10 @@ cannot later be indexed as observed server responses.
 real response, read from the `.frames` file `drifter observe` wrote beside its session
 (`.drifter/raw/`, `$DRIFTER_RAW_DIR`, or next to the session file). Nothing new is
 recorded. Each payload is redacted again as it is loaded, with the current rules, so a
-recording made before 1.0.1 gets the key-name and token rules too. A frame whose shape does
-not match its recorded call is not used, and that call stays shape-only. Before running,
+recording made before 1.0.1 gets the key-name and token rules too. A frame that does not
+match its recorded call, or that holds image, audio or other binary content, is not used,
+and that call stays shape-only. When a request was recorded more than once, the latest
+recording is served. Before running,
 `drifter run` prints a warning and how many recorded calls it can serve with content.
 Authored fixtures take precedence. The agent under test sees what your tools returned, so
 keep the run, its experiment directory and its recordings on your machine.

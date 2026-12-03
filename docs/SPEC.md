@@ -1285,9 +1285,9 @@ when*.
     --replay-recorded-payloads` serves each recorded response's payload, read from that file
     (DEC-035: only after 1.0.1's redaction fix, opt-in, local only, with a startup warning).
     Every payload is redacted again with the current rule as it is loaded, so a 1.0.0 frame
-    gets 1.0.1's key-name and token rules too. A frame is used only if it is a response at the
-    record's `raw_frame_offset` whose shape equals the record's `result_shape`; otherwise that
-    call stays shape-only, and the preview says how many calls can be served. Exit test: the
+    gets 1.0.1's key-name and token rules too. A frame is used only if it is the response at the
+    record's `raw_frame_offset`, answering a `tools/call` with the record's tool and arguments,
+    with the record's `result_shape` and no binary content; otherwise that call stays shape-only, and the preview says how many calls can be served. Exit test: the
     content-dependent task above stays on its recorded path with the flag (both arms PASS,
     fidelity 1.0) and leaves it without (`tests/cli/test_recorded_payloads_e2e.py`). The
     default is unchanged, so this limitation still describes every run without the flag, and

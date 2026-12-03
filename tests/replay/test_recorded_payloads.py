@@ -171,3 +171,73 @@ def test_authored_responses_win_over_recorded_payloads_and_keep_their_provenance
     only_recorded = with_recorded_payloads(None, payloads, SERVER)
     result, is_authored = only_recorded.lookup_source("list_directory", {"path": "/project"})
     assert result is not None and _text(result) == ["/project/data/readings.csv"] and is_authored is False
+
+
+def _record_session(tmp_path: Path, session_id: str, started_at: str, calls: list[tuple]) -> Path:
+    recorder = SessionRecorder(session_dir=tmp_path / "runs", raw_dir=tmp_path / "raw", server_name=SERVER, session_id=session_id)
+    recorder._started_at = started_at  # the recording time ReplayStore orders sessions by
+    for req_id, call in enumerate(calls, start=1):
+        _call(recorder, req_id, *call)
+    recorder.close()
+    return recorder.jsonl_path
+
+
+def _one(text: str, is_error: bool = False) -> dict:
+    return {"content": [{"type": "text", "text": text}], "isError": is_error}
+
+
+def test_a_repeated_request_serves_the_latest_recording_as_the_replay_store_does(tmp_path):
+    """Audit: the first recording (in session-id order) was served, while the store's hit is the latest one."""
+    within = _record_session(tmp_path, "b-within", "2026-01-01T00:00:00Z", [
+        ("read", {"p": "x"}, _one("stale", True)),
+        ("read", {"p": "x"}, _one("fresh")),
+    ])
+    payloads = load_recorded_payloads([within], SERVER)
+    served = payloads.by_key[replay_key(SERVER, "read", {"p": "x"})]
+    assert (_text(served), served.is_error) == (["fresh"], False)
+
+    # Across sessions, recording time decides, not the session file name.
+    later = _record_session(tmp_path, "a-later", "2026-02-01T00:00:00Z", [("read", {"p": "y"}, _one("later"))])
+    earlier = _record_session(tmp_path, "z-earlier", "2026-01-15T00:00:00Z", [("read", {"p": "y"}, _one("earlier"))])
+    for order in ([later, earlier], [earlier, later]):
+        assert _text(load_recorded_payloads(order, SERVER).by_key[replay_key(SERVER, "read", {"p": "y"})]) == ["later"]
+
+
+def test_frames_from_another_session_are_not_served(tmp_path):
+    """Audit: a same-shaped response from another session's frames passed the shape check."""
+    ours = _record_session(tmp_path, "ours", "2026-01-01T00:00:00Z", [("get", {"k": "aaa"}, _one("ALPHA"))])
+    _record_session(tmp_path, "theirs", "2026-01-01T00:00:00Z", [("get", {"k": "bbb"}, _one("BETA-from-another-session"))])
+    (tmp_path / "raw" / "ours.frames").write_bytes((tmp_path / "raw" / "theirs.frames").read_bytes())
+
+    payloads = load_recorded_payloads([ours], SERVER)
+
+    assert payloads.by_key == {}
+    assert (payloads.calls, payloads.served, payloads.unusable) == (1, 0, 1)
+
+
+def test_binary_content_is_not_served(tmp_path):
+    """Audit: redaction rewrites long runs inside base64 data, so an image would reach the agent corrupted."""
+    image = {"content": [{"type": "image", "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk", "mimeType": "image/png"}], "isError": False}
+    session = _record(tmp_path, [("shot", {}, image), ("list_directory", {"path": "/project"}, LISTING)])
+
+    payloads = load_recorded_payloads([session], SERVER)
+
+    assert list(payloads.by_key) == [replay_key(SERVER, "list_directory", {"path": "/project"})]
+    assert (payloads.calls, payloads.served, payloads.binary, payloads.unusable) == (2, 1, 1, 0)
+
+
+def test_an_authored_fixture_wins_even_when_only_its_inverse_key_matches(tmp_path):
+    """Audit: under param_now_required the recorded payload matched on the raw key before the authored one on the
+    inverse key, so the recorded payload was served."""
+    session = _record(tmp_path, [("t", {"a": 1, "opt": "v"}, _one("recorded"))])
+    payloads = load_recorded_payloads([session], SERVER)
+    authored = AuthoredResponses(server=SERVER, by_key={
+        replay_key(SERVER, "t", {"a": 1}): types.CallToolResult(content=[types.TextContent(type="text", text="authored")], is_error=False)
+    })
+
+    merged = with_recorded_payloads(authored, payloads, SERVER)
+
+    result, is_authored = merged.lookup_source("t", {"a": 1, "opt": "v"}, {"opt": ""})
+    assert result is not None and (_text(result), is_authored) == (["authored"], True)
+    result, is_authored = merged.lookup_source("t", {"a": 1, "opt": "v"})
+    assert result is not None and (_text(result), is_authored) == (["recorded"], False)

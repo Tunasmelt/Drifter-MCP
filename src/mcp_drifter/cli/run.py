@@ -135,6 +135,7 @@ def render_recorded_payloads(payloads: RecordedPayloads) -> str:
     gaps = [
         f"{n} {why}" for n, why in (
             (payloads.missing_frames, "have no .frames file"), (payloads.unusable, "have a frame that does not match"),
+            (payloads.binary, "hold binary content"),
         ) if n
     ]
     return line + (f" ({'; '.join(gaps)}: served shape-only)" if gaps else "") + "\n"
