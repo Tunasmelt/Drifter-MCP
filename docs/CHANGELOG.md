@@ -6,6 +6,50 @@ not just a diff.
 
 ---
 
+## v1.5 P4: F-63 `type_or_enum_change` operator (P4's operators complete)
+
+`--operator type_or_enum_change [--param TOOL.PARAM]` (also `replay-serve --mutate
+type_or_enum_change`) applies one transform from a closed set to one property's schema, no free
+text (principle 7): `enum_drop_last` (the last of at least two enum values goes), `number_to_integer`,
+`string_to_array` (a string becomes an array of strings; its `enum` and `default` go, since they
+would no longer fit). `--param` names the property, and the first transform in that order that
+applies is used; by default the seed picks from every eligible (tool, property, transform) triple,
+sorted. A schema replay does not enforce is never eligible (the check is now shared with F-62 in
+`mutate/_schema.py`). Refused before the preview, naming why (exit 4); the preview names the
+property and transform; a property no recorded call sent prints a no-op warning. Audit target
+`parameter:<name>`.
+
+Fixed before merge after a fresh-eyes audit, each with a red test. A string with `const` (or a
+`oneOf`/`anyOf`/`allOf`/`not`) became an array that kept it, so no call satisfied the property,
+adapting ones included: such a string is no longer eligible. `string_to_array` now moves the
+string's `pattern`/`format`/`minLength`/`maxLength` into `items` (left on the array, JSON Schema
+ignored them). `enum_drop_last` no longer applies where the dropped value is the `default`, nor
+`number_to_integer` where a `default` or enum value is fractional (each left a schema contradicting
+itself). The no-op warning asked only whether the parameter was ever sent; it now asks whether any
+recorded value is rejected after the change (`change_bites`), which catches an enum value never
+sent and a number always integral. A `string_to_array` report with no adapting call says so. The
+docs no longer claim `enum_drop_last`'s other values "hit exactly" (only if the corpus recorded
+them; SPEC §15 limitation 29 now says which transforms can score an adapting agent).
+
+Replay: a call in the old type or with the dropped value violates the served schema (`-31003`).
+`string_to_array` has an inverse: a one-element array of a string is unwrapped to the recorded string
+(`UNWRAP_ON_INVERSE`, applied in the one `recorded_arguments` helper the store and authored
+responses share), an `inverse` match, so an adapting agent is scored, not excluded. The other two
+have no inverse (limitation 29). An agent that keeps the old type is invisible to Behavior, as for
+F-62: SPEC §15 limitation 29 now covers this operator, and the report labels its Behavior verdict
+experimental.
+
+Tests: an exact before/after test per transform (FEATURES F-63's done-criterion); end to end, an
+agent that sends the new type is unaffected on every axis (inverse tier, Task PASS in both arms,
+Safety NO_VIOLATION, exit 0) and one that keeps the old type is answered `-31003`, fails its task,
+and reads INCONCLUSIVE; the store's unwrap; refusals; preview and no-op; flag plumbing; report
+wording and label; the help snapshot. The scripted agent's `ADAPT:` mode also wraps a string the
+served schema now types as an array. Red tests first; each wiring point was mutated and the mutant
+killed.
+
+With F-59 to F-63, P4's operator checklist item is complete. Its exit test (an exact before/after
+test per operator, and an inverse where one exists) is met by the tests above and in F-59 to F-62.
+
 ## v1.5 P4: F-62 `param_now_required` operator
 
 `--operator param_now_required [--param TOOL.PARAM]` (also `replay-serve --mutate

@@ -106,7 +106,7 @@ options:
 $ drifter run --help
 usage: drifter run [-h] [--config CONFIG] --fixture FIXTURE [FIXTURE ...] --server
                    SERVER [--task-id TASK_ID] [--prompt PROMPT]
-                   [--operator {description_update,tool_addition,parameter_rename,tool_removal,tool_rename,param_now_required}]
+                   [--operator {description_update,tool_addition,parameter_rename,tool_removal,tool_rename,param_now_required,type_or_enum_change}]
                    [--param TOOL.PARAM] [--tool NAME] [--runs-dir RUNS_DIR]
                    [--seed SEED] [--replay-discovered-values]
                    [--response-fixture RESPONSE_FIXTURE] [--force] [--repeats REPEATS]
@@ -124,11 +124,12 @@ options:
   --task-id TASK_ID     Label for this task (no task-definition system exists yet —
                         see cli/run.py)
   --prompt PROMPT       Substituted into agent.command's {task.prompt} token
-  --operator {description_update,tool_addition,parameter_rename,tool_removal,tool_rename,param_now_required}
+  --operator {description_update,tool_addition,parameter_rename,tool_removal,tool_rename,param_now_required,type_or_enum_change}
   --param TOOL.PARAM    With --operator parameter_rename: the one property to rename
                         (default: each tool's alphabetically first snake_case
                         property); with param_now_required: the optional property to
-                        make required (default: chosen by --seed)
+                        make required; with type_or_enum_change: the property whose
+                        type or enum changes (default for both: chosen by --seed)
   --tool NAME           With --operator tool_removal or tool_rename: the tool to
                         remove or rename (default: chosen by --seed)
   --runs-dir RUNS_DIR   Where to write new session JSONL, bypassing drifter.yaml
@@ -300,7 +301,7 @@ options:
 $ drifter replay-serve --help
 usage: drifter replay-serve [-h] --fixture FIXTURE [FIXTURE ...] --server SERVER
                             [--runs-dir RUNS_DIR] [--raw-dir RAW_DIR]
-                            [--mutate {description_update,tool_addition,parameter_rename,tool_removal,tool_rename,param_now_required}]
+                            [--mutate {description_update,tool_addition,parameter_rename,tool_removal,tool_rename,param_now_required,type_or_enum_change}]
                             [--seed SEED]
 
 options:
@@ -311,6 +312,6 @@ options:
   --server SERVER       Server name the fixture session was recorded against
   --runs-dir RUNS_DIR   Where to write the new recorded session JSONL
   --raw-dir RAW_DIR     Defaults to <runs-dir>/../raw
-  --mutate {description_update,tool_addition,parameter_rename,tool_removal,tool_rename,param_now_required}
+  --mutate {description_update,tool_addition,parameter_rename,tool_removal,tool_rename,param_now_required,type_or_enum_change}
                         Apply a mutation operator before serving (omit for baseline)
   --seed SEED           Mutation seed (reproducible)

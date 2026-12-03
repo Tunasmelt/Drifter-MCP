@@ -77,7 +77,7 @@ table and docs/PHASES.md for gate-level narrative.
 | F-60 | `tool_removal` operator | ✅ Built (v1.5 P4) | `--operator tool_removal [--tool NAME]`; seed picks from sorted names by default; no inverse; a call to the removed tool (-31004) no longer lowers replay fidelity |
 | F-61 | `tool_rename` operator | ✅ Built (v1.5 P4) | `--operator tool_rename [--tool NAME]`: snake_case -> camelCase tool name; inverse tier resolves the new name; mutated paths and assertions read in original names |
 | F-62 | `param_now_required` operator | ✅ Built (v1.5 P4) | `--operator param_now_required [--param TOOL.PARAM]`; omitting it is -31003; supplying it replays via the inverse tier (the key is dropped) |
-| F-63 | `type_or_enum_change` operator | ❌ Not built (v1.5 P4) |  |
+| F-63 | `type_or_enum_change` operator | ✅ Built (v1.5 P4) | Closed set: `enum_drop_last`, `number_to_integer`, `string_to_array` (inverse unwraps a one-element array); `--param TOOL.PARAM` |
 | F-64 | Content-aware replay (opt-in) | ❌ Not built (v1.5 P5) | Review R5; gated on F-53 (DEC-035) |
 | F-65 | `drifter diff OLD NEW` | ❌ Not built (v1.5 P6) | Server-author mode; no agent, no network |
 | F-66 | Next-real-version comparison | ❌ Not built (v1.5 P6) | Read-only `tools/list` only |
@@ -1568,7 +1568,15 @@ replay and been excluded as a replay gap.
 **Simple:** tests whether the agent notices a parameter's allowed values changed.
 
 **Depends on:** F-40.
-**Done when:** each transform in the closed set has an exact before/after test.
+**Done when:** each transform in the closed set has an exact before/after test. **Met**
+(`tests/mutate/test_type_or_enum_change.py`). The closed set is three structural transforms:
+`enum_drop_last` and `number_to_integer` (no inverse: an agent that switches to another value
+or rounds a fraction sends a call the corpus may not have recorded, a miss, which is limitation
+29's to state), and `string_to_array` (inverse: a one-element array is unwrapped to the recorded
+string, an `inverse` match; the only transform an adapting agent is scored through). End to end (`tests/cli/test_run.py`):
+an agent that sends the new type replays through the inverse tier and is unaffected on every
+axis; one that keeps the old type is answered `-31003` and fails its task, which Behavior cannot
+see (SPEC §15 limitation 29; the report labels Behavior experimental for this operator).
 
 ### F-64 Content-aware replay, opt-in (v1.5 P5)
 

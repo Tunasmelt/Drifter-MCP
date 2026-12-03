@@ -62,14 +62,25 @@ class RecordedResponse:
 # F-62: an inverse_param_map value meaning "drop this key" (a property param_now_required made required, which the
 # recorded call did not send). No JSON-Schema property is named "".
 DROP_ON_INVERSE = ""
+# F-63: an inverse_param_map value meaning "unwrap a one-element array" (a string type_or_enum_change turned into an
+# array of strings; the recorded call sent the bare string). NUL cannot appear in a real property name.
+UNWRAP_ON_INVERSE = "\x00unwrap"
 
 
 def recorded_arguments(arguments: dict, inverse_param_map: dict[str, str]) -> dict:
     """A live call's arguments in the form the corpus recorded them: renamed keys mapped back (parameter_rename), and
     a key mapped to DROP_ON_INVERSE removed (param_now_required, F-62: the recorded call did not send it). The one
     place this translation lives, so the store and authored responses cannot disagree."""
-    translated = {inverse_param_map.get(k, k): v for k, v in arguments.items()}
-    translated.pop(DROP_ON_INVERSE, None)
+    translated: dict = {}
+    for key, value in arguments.items():
+        target = inverse_param_map.get(key, key)
+        if target == DROP_ON_INVERSE:
+            continue
+        if target == UNWRAP_ON_INVERSE:
+            # F-63: only a one-element array of a string unwraps; anything else is left as sent (and misses).
+            translated[key] = value[0] if isinstance(value, list) and len(value) == 1 and isinstance(value[0], str) else value
+            continue
+        translated[target] = value
     return translated
 
 

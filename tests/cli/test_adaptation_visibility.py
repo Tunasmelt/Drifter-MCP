@@ -185,3 +185,30 @@ def test_a_param_now_required_report_with_no_inverse_hit_says_none_supplied_it()
     output = _render_now_required({"exact": 4, "inverse": 0, "semantic": 0})
     assert "no mutated call supplied the now-required parameter\n" in output
     assert "does not test the rename" not in output
+
+
+def test_a_type_or_enum_change_report_says_the_calls_sent_the_new_type():
+    output = render_run_result(RunResult(
+        task_id="t", operator="type_or_enum_change",
+        baseline=_arm({"exact": 4, "inverse": 0, "semantic": 0}), mutated=_arm({"exact": 2, "inverse": 2, "semantic": 0}),
+        effect=EffectSizeResult(deviation_rate=0.0, effect_size=0.0, verdict="NO_REGRESSION"),
+        mutation_log=[MutationLogEntry(
+            tool_name="convert_time", operator="type_or_enum_change", before="tz", after="tz: string_to_array",
+            inverse={"tz": "\x00unwrap"}, seed=42, injection_flagged=False,
+        )], safety=SafetyResult(verdict="NO_VIOLATION", findings=()),
+    ))
+    assert "2 of 4 mutated call(s) sent the changed parameter in its new type (inverse tier)\n" in output
+    assert "renamed" not in output
+
+
+def test_a_string_to_array_report_with_no_inverse_hit_says_none_sent_the_new_type():
+    output = render_run_result(RunResult(
+        task_id="t", operator="type_or_enum_change",
+        baseline=_arm({"exact": 4, "inverse": 0, "semantic": 0}), mutated=_arm({"exact": 4, "inverse": 0, "semantic": 0}),
+        effect=EffectSizeResult(deviation_rate=0.0, effect_size=0.0, verdict="NO_REGRESSION"),
+        mutation_log=[MutationLogEntry(
+            tool_name="convert_time", operator="type_or_enum_change", before="tz", after="tz: string_to_array",
+            inverse={"tz": "\x00unwrap"}, seed=42, injection_flagged=False,
+        )], safety=SafetyResult(verdict="NO_VIOLATION", findings=()),
+    ))
+    assert "no mutated call sent the changed parameter in its new type\n" in output

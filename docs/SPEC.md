@@ -741,7 +741,7 @@ release first. Every command and command group supports `-h` and `--help`.
 | `score` | `--config`, `--runs-dir` |
 | `coverage` | `--config`, `--runs-dir`, `--server`, `--curve`, `--samples-per-size`, `--seed` |
 | `report` | `--config`, `--runs-dir`, `--task-id`, `--experiment` |
-| `run` | `--config`, `--fixture`, `--server`, `--task-id`, `--prompt`, `--operator`, `--runs-dir`, `--seed`, `--replay-discovered-values`, `--response-fixture`, `--force` (deprecated), `--repeats`, `--timeout`, `--yes` / `-y`, `--no-adaptive`, `--dry-run`, `--budget`, `--max-wall-time`, `--fail-on-unknown` (v1.5 P1, F-55; first released in 1.1.0), `--param TOOL.PARAM` (v1.5 P4, F-59/F-62; with `--operator parameter_rename` or `param_now_required` only), `--tool NAME` (v1.5 P4, F-60/F-61; with `--operator tool_removal` or `tool_rename` only); `--operator` also takes `tool_removal` (F-60), `tool_rename` (F-61) and `param_now_required` (F-62) |
+| `run` | `--config`, `--fixture`, `--server`, `--task-id`, `--prompt`, `--operator`, `--runs-dir`, `--seed`, `--replay-discovered-values`, `--response-fixture`, `--force` (deprecated), `--repeats`, `--timeout`, `--yes` / `-y`, `--no-adaptive`, `--dry-run`, `--budget`, `--max-wall-time`, `--fail-on-unknown` (v1.5 P1, F-55; first released in 1.1.0), `--param TOOL.PARAM` (v1.5 P4, F-59/F-62/F-63; with `--operator parameter_rename`, `param_now_required` or `type_or_enum_change` only), `--tool NAME` (v1.5 P4, F-60/F-61; with `--operator tool_removal` or `tool_rename` only); `--operator` also takes `tool_removal` (F-60), `tool_rename` (F-61), `param_now_required` (F-62) and `type_or_enum_change` (F-63) |
 | `fixture capture` | `--config`, `--server`, `--fixture`, `--allow-tool`, `--timeout`, `--output`, `--force` |
 | `fixture check` | `--config`, `--server`, `--fixture`, `--allow-tool`, `--timeout`, `--responses` |
 | `auth login` | `server`, `--config`, `--no-browser`, `--dynamic-registration`, `--timeout` |
@@ -749,7 +749,7 @@ release first. Every command and command group supports `-h` and `--help`.
 | `auth logout` | `server`, `--config` |
 | `tasks mine` | `--config`, `--server`, `--runs-dir`, `--output` |
 | `tasks approve` | `task_id`, `--config`, `--file` |
-| `replay-serve` | `--fixture`, `--server`, `--runs-dir`, `--raw-dir`, `--mutate` (also `tool_removal`, F-60, `tool_rename`, F-61, and `param_now_required`, F-62), `--seed` |
+| `replay-serve` | `--fixture`, `--server`, `--runs-dir`, `--raw-dir`, `--mutate` (also `tool_removal`, F-60, `tool_rename`, F-61, `param_now_required`, F-62, and `type_or_enum_change`, F-63), `--seed` |
 
 `run --force` is still accepted and prints a warning to stderr. Each run
 gets its own experiment directory. `init --force` and `fixture capture --force`
@@ -1747,4 +1747,11 @@ when*.
     `default`), so a value that changes the real response (`head=1` on a file read) gets the
     unparameterized response. And `--replay-discovered-values` hints are keyed on the call's
     arguments, so the supplying call gets none where the baseline call did. Configure task
-    assertions for this operator.
+    assertions for this operator. The same blind spot holds for `type_or_enum_change` (F-63): an
+    agent that keeps the old type or enum value is answered `-31003` but stays on its path, so
+    the report labels Behavior experimental for it too. Only `string_to_array` lets an adapting
+    agent be scored (a one-element array is unwrapped to the recorded string); an agent that moves
+    to another enum value or rounds a fraction sends a call the corpus may never have recorded, a
+    miss. A `string_to_array` call that sends more than one element, or a non-string, is not
+    unwrapped and misses; the semantic tier never unwraps; and `--replay-discovered-values` hints
+    are keyed on the wrapped call, so the unwrapped hit gets none.

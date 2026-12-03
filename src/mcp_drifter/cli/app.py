@@ -126,6 +126,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--operator",
         choices=[
             "description_update", "tool_addition", "parameter_rename", "tool_removal", "tool_rename", "param_now_required",
+            "type_or_enum_change",
         ],
         default="description_update",
     )
@@ -134,8 +135,8 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         metavar="TOOL.PARAM",
         help="With --operator parameter_rename: the one property to rename (default: each tool's alphabetically "
-        "first snake_case property); with param_now_required: the optional property to make required "
-        "(default: chosen by --seed)",
+        "first snake_case property); with param_now_required: the optional property to make required; with "
+        "type_or_enum_change: the property whose type or enum changes (default for both: chosen by --seed)",
     )
     run_parser.add_argument(
         "--tool",
@@ -248,6 +249,7 @@ def _build_parser() -> argparse.ArgumentParser:
         "--mutate",
         choices=[
             "description_update", "tool_addition", "parameter_rename", "tool_removal", "tool_rename", "param_now_required",
+            "type_or_enum_change",
         ],
         default=None,
         help="Apply a mutation operator before serving (omit for baseline)",

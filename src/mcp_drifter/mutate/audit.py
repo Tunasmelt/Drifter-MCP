@@ -75,7 +75,7 @@ def _target_for(entry: MutationLogEntry) -> str:
     so the target names it explicitly rather than leaving a reader to
     infer it from the operator.
     """
-    if entry.operator == "param_now_required":
+    if entry.operator in ("param_now_required", "type_or_enum_change"):
         return f"parameter:{entry.before}"
     if entry.operator == "parameter_rename":
         # `before is None` is parameter_rename's own "nothing was

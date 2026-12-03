@@ -694,3 +694,18 @@ def test_a_now_required_parameter_the_recording_lacked_is_dropped_for_an_inverse
     hit = store.lookup(call.server, "read_text_file", {**call.arguments, "head": 1}, inverse_param_map={"head": ""})
     assert hit is not None and (hit.match_tier, hit.result_shape) == ("inverse", call.result_shape)
     assert store.lookup(call.server, "read_text_file", {**call.arguments, "head": 1}) is None
+
+
+# --- F-63 (v1.5 P4): a string that became an array resolves by unwrapping it ----------------------------------------
+
+
+def test_a_one_element_array_for_a_string_that_became_an_array_is_unwrapped_for_an_inverse_hit():
+    from mcp_drifter.replay.replay_store import UNWRAP_ON_INVERSE, recorded_arguments
+
+    store = _golden_store()
+    call = next(c for c in _golden_calls() if c.tool_name == "list_directory")
+    wrapped = {**call.arguments, "path": [call.arguments["path"]]}
+    hit = store.lookup(call.server, "list_directory", wrapped, inverse_param_map={"path": UNWRAP_ON_INVERSE})
+    assert hit is not None and (hit.match_tier, hit.result_shape) == ("inverse", call.result_shape)
+    # only a one-element array of the recorded kind unwraps; anything else is left as sent (and misses)
+    assert recorded_arguments({"path": ["a", "b"]}, {"path": UNWRAP_ON_INVERSE}) == {"path": ["a", "b"]}
