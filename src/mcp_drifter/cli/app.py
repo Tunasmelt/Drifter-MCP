@@ -238,14 +238,24 @@ def _build_parser() -> argparse.ArgumentParser:
     approve_parser.add_argument("--config", type=Path, default=Path("drifter.yaml"), help="Path to drifter.yaml")
     approve_parser.add_argument("--file", type=Path, default=None, help="Candidates file (default: drifter.yaml's tasks_file)")
 
-    diff_parser = subparsers.add_parser("diff", help="Report which recorded workflows a tools/list change breaks (offline)")
+    diff_parser = subparsers.add_parser("diff", help="Report which recorded workflows a tools/list change breaks (offline unless --live)")
     diff_parser.add_argument("old", type=Path, help="The current manifest: a tools/list result JSON, a list of tools, or a session JSONL")
-    diff_parser.add_argument("new", type=Path, help="The changed manifest, in any of the same forms")
+    diff_parser.add_argument(
+        "new", type=Path, nargs="?", default=None, help="The changed manifest, in any of the same forms (omit with --live)",
+    )
     diff_parser.add_argument(
         "--fixture", type=Path, required=True, nargs="+",
         help="Recorded session JSONL(s) and/or directories of them: the workflows to check (DEC-027)",
     )
     diff_parser.add_argument("--server", required=True, help="Server name the corpus was recorded against")
+    diff_parser.add_argument(
+        "--live", action="store_true",
+        help="NEW is --server's live tools/list (drifter.yaml); the only request made, never a tool call",
+    )
+    diff_parser.add_argument(
+        "--config", type=Path, default=None, help="Path to drifter.yaml (with --live; default drifter.yaml)",
+    )
+    diff_parser.set_defaults(diff_parser=diff_parser)
 
     replay_serve_parser = subparsers.add_parser("replay-serve", help="Serve a replayed manifest over real stdio, for a real agent to connect to")
     replay_serve_parser.add_argument(
@@ -387,11 +397,24 @@ def main() -> None:
     elif args.command == "diff":
         from mcp_drifter.cli.diff import run_diff
 
+        # The subcommand's own parser, so a usage error reads as argparse's own for `diff` (found by audit).
+        if args.live and args.new is not None:
+            args.diff_parser.error("give NEW or --live, not both")
+        if not args.live and args.new is None:
+            args.diff_parser.error("the following arguments are required: new")
+        if not args.live and args.config is not None:
+            args.diff_parser.error("--config is used only with --live")
         try:
-            raise SystemExit(run_diff(args.old, args.new, args.fixture, args.server))
+            raise SystemExit(run_diff(
+                args.old, args.new, args.fixture, args.server,
+                live_config=(args.config or Path("drifter.yaml")) if args.live else None,
+            ))
         except ConfigError as e:
             print(f"drifter diff: {e}", file=sys.stderr)
             raise SystemExit(4) from None
+        except KeyboardInterrupt:
+            print("drifter diff: cancelled", file=sys.stderr)
+            raise SystemExit(130) from None  # 128 + SIGINT, as `drifter auth` exits
     elif args.command == "replay-serve":
         from mcp_drifter.cli.replay_serve import run_replay_serve
 

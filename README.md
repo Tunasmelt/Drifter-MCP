@@ -381,6 +381,15 @@ checked are counted but not blamed on the change; an error about a redacted valu
 A corpus with no recorded call to `--server` is an error, not a pass. Exit codes: `0` no
 workflow breaks, `1` at least one does, `4` an input could not be read.
 
+To check against the version you are about to ship, point drifter.yaml's server entry at it
+and pass `--live` in place of NEW:
+
+```
+drifter diff old-tools.json --live --fixture .drifter/runs --server my-server
+```
+
+Drifter connects, reads `tools/list` (every page), and disconnects. It never calls a tool.
+
 ### Telling Drifter what success looks like
 
 By default the TASK axis reports `UNKNOWN` — Drifter won't guess whether your agent

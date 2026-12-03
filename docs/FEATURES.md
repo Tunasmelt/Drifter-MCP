@@ -80,7 +80,7 @@ table and docs/PHASES.md for gate-level narrative.
 | F-63 | `type_or_enum_change` operator | ✅ Built (v1.5 P4) | Closed set: `enum_drop_last`, `number_to_integer`, `string_to_array` (inverse unwraps a one-element array); `--param TOOL.PARAM` |
 | F-64 | Content-aware replay (opt-in) | ✅ Built (v1.5 P5) | Review R5; gated on F-53 (DEC-035) |
 | F-65 | `drifter diff OLD NEW` | ✅ Built (v1.5 P6) | Server-author mode; no agent, no network |
-| F-66 | Next-real-version comparison | ❌ Not built (v1.5 P6) | Read-only `tools/list` only |
+| F-66 | Next-real-version comparison | ✅ Built (v1.5 P6) | `drifter diff OLD --live`; read-only `tools/list` only |
 | F-67 | GitHub Action | ❌ Not built (v1.5 P7) |  |
 
 **Priority order for what to build next**, per docs/PHASES.md's own v1 ordering and the
@@ -1634,6 +1634,18 @@ never a tool call.
 
 **Depends on:** F-65.
 **Done when:** the only live request is `tools/list`, proven by a request log.
+
+*Built (v1.5 P6).* `drifter diff OLD --live --fixture ... --server NAME [--config drifter.yaml]`:
+NEW is the `tools/list` of drifter.yaml's server `NAME`, every page followed by `nextCursor`, with
+the config's transport and credentials (`cli/upstream.py`). After the MCP handshake (`initialize`,
+`notifications/initialized`, the connection itself) the only requests are `tools/list`; no tool is
+called. The corpus is read first, so a corpus with no call to the server never connects. The fetch
+is bounded by `doctor.connectivity_timeout_seconds` (calibration.yaml) and a hung server is torn
+down: exit `4`, as for a server that cannot start, a repeated pagination cursor, or a result the
+MCP schema rejects; the step that failed is named. NEW together with `--live`, or neither, is a
+usage error (`2`). Test: `tests/cli/test_diff_live.py`, against a raw JSON-RPC server
+(`tests/fixtures/manifest_logging_server.py`) that logs every method it receives; the hang path is
+timed.
 
 ### F-67 GitHub Action (v1.5 P7)
 

@@ -6,6 +6,46 @@ not just a diff.
 
 ---
 
+## v1.5 P6: F-66 `drifter diff OLD --live`
+
+NEW fetched from the server about to ship (`cli/diff.py`). `--live` takes NEW's place: Drifter
+connects to drifter.yaml's server named by `--server` (`--config`, default `drifter.yaml`; the
+same transport and credentials `observe` uses), reads `tools/list` page by page until there is no
+`nextCursor`, and disconnects. No tool is ever called.
+
+"The only live request is `tools/list`" (the done-criterion) is read as: after the MCP handshake.
+`initialize` and `notifications/initialized` are the connection, not a question about the
+server's tools, and no MCP client can skip them. The test's request log is the server's own,
+written as each frame arrives by a raw JSON-RPC script built without the SDK, which also answers
+`tools/call`, so a stray call would be logged rather than fail first. It reads
+`initialize, notifications/initialized, tools/list, tools/list` (two pages).
+
+The corpus is read before connecting (`mutate/manifest_diff.py`'s new `corpus_calls`, now also
+the first step of `diff_manifests`), so a mistyped `--server` or an empty corpus never opens a
+live connection. The fetch is bounded by the existing `doctor.connectivity_timeout_seconds`
+(calibration.yaml; still a guess), not a new constant. A server that cannot start, refuses, or
+does not answer in time is exit `4`; the hung case is timed (CLAUDE.md's shutdown rule) and the
+server is torn down by the transport's own shutdown. NEW and `--live` together, or neither, is a
+usage error (`2`), with the `diff` subcommand's own usage line; so is `--config` without `--live`.
+All additive under F-49: `new` became optional only when `--live` is given, and the message for a
+missing NEW without `--live` is argparse's own, as before. The timeout bounds the whole fetch
+(start, handshake, every page), not each request.
+
+The request log's claim is about requests Drifter sends. Drifter also answers requests a server
+sends it (a `ping`; `roots/list` and `sampling/createMessage` are refused), as every MCP client
+does, and the SDK may send `notifications/cancelled` when the timeout abandons a request.
+
+Fixed before merge after a fresh-eyes audit, each with a red test. A server repeating the same
+`nextCursor` got about 9,000 `tools/list` requests in three seconds, then a false "did not answer"
+timeout: a repeated cursor now stops at once (exit `4`, naming the cursor). Errors raised inside
+the SDK's task groups printed as `ExceptionGroup: unhandled errors in a TaskGroup`: the innermost
+error is reported (a JSON-RPC error, a server that exits, an unreachable URL, and a rejected
+credential with `UpstreamAuthRejected`'s own advice). A `tools/list` result the SDK rejects
+against the MCP schema (a tool with no `inputSchema`, which the file loader reads as `{}`) is
+reported naming the field, not guessed at, since an SDK-based agent rejects it too. A timeout
+names the step that did not finish (`initialize`, `tools/list`, a later page), and Ctrl+C exits
+`130` without a traceback (as `drifter auth` does). The corpus is read once.
+
 ## v1.5 P6: F-65 `drifter diff OLD NEW`
 
 Server-author mode (`mutate/manifest_diff.py`, `cli/diff.py`). `drifter diff OLD NEW --fixture

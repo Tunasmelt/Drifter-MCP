@@ -2005,9 +2005,10 @@ not Drifter.
 - Kill: if any payload can be served without the flag, stop.
 
 **P6 — server-author mode (F-65, F-66)**
-- [ ] `drifter diff OLD NEW` needs no agent and no network for file inputs; F-66 makes a
+- [x] `drifter diff OLD NEW` needs no agent and no network for file inputs; F-66 makes a
       read-only `tools/list` request and nothing else. *F-65 built (the exit test passes,
-      offline); F-66 next.*
+      offline); F-66 built (`--live`; the request log shows only the handshake and
+      `tools/list`).*
 - Exit test: a renamed required parameter is reported against every recorded workflow
   that used it, offline.
 - Kill: if F-66 needs anything but `tools/list`, it waits.
