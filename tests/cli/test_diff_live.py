@@ -86,7 +86,9 @@ def test_a_server_that_cannot_start_exits_4(tmp_path, monkeypatch, capsys):
     missing = (tmp_path / "missing-binary").as_posix()
     err = capsys.readouterr().err
     assert err.startswith(f"drifter diff: could not fetch tools/list from server {SERVER!r}: FileNotFoundError: ")
-    assert missing in err and err.count("\n") == 1
+    assert err.count("\n") == 1  # one readable line, no traceback
+    # The OS's own wording: POSIX names the path, Windows says "[WinError 2] The system cannot find the file specified".
+    assert (missing in err) if sys.platform != "win32" else ("[WinError 2]" in err)
 
 
 def test_a_server_that_never_answers_tools_list_exits_4_promptly(tmp_path, monkeypatch, capsys):
