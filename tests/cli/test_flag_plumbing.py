@@ -198,3 +198,8 @@ def test_tool_reaches_run_run_for_tool_rename(monkeypatch):
 def test_param_reaches_run_run_for_param_now_required(monkeypatch):
     captured = _run_cli(monkeypatch, [*_BASE, "--operator", "param_now_required", "--param", "read_file.head"])
     assert (captured["operator"], captured["param"]) == ("param_now_required", "read_file.head")
+
+
+def test_param_reaches_run_run_for_type_or_enum_change(monkeypatch):
+    captured = _run_cli(monkeypatch, [*_BASE, "--operator", "type_or_enum_change", "--param", "ls.path"])
+    assert (captured["operator"], captured["param"]) == ("type_or_enum_change", "ls.path")

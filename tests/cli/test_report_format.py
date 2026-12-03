@@ -216,6 +216,14 @@ def test_a_param_now_required_behavior_verdict_is_labelled_experimental_too():
     ) in output
 
 
+def test_a_type_or_enum_change_behavior_verdict_is_labelled_experimental_too():
+    output = render_run_result(_scored("type_or_enum_change", "f54"))
+    assert "BEHAVIOR  NO_REGRESSION\n" + (
+        "          experimental for type_or_enum_change: an agent that keeps the old type or value keeps its\n"
+        "          tool path, so Behavior cannot see it (SPEC §15 limitation 29); rely on task assertions\n"
+    ) in output
+
+
 @pytest.mark.parametrize("operator, rule", [("description_update", "f54"), ("tool_addition", "f54"), ("parameter_rename", None)])
 def test_no_label_for_other_operators_or_for_reports_scored_before_f54(operator, rule):
     """Archived reports (no rule record) rebuild byte for byte; other operators were not found blind."""

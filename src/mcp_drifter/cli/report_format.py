@@ -232,6 +232,9 @@ def render_run_result(result: RunResult) -> str:
     if result.operator == "param_now_required" and result.effect.rule == "f54":
         lines.append("          experimental for param_now_required: an agent that omits the parameter keeps its tool path,")
         lines.append("          so Behavior cannot see it (SPEC §15 limitation 29); rely on task assertions")
+    if result.operator == "type_or_enum_change" and result.effect.rule == "f54":
+        lines.append("          experimental for type_or_enum_change: an agent that keeps the old type or value keeps its")
+        lines.append("          tool path, so Behavior cannot see it (SPEC §15 limitation 29); rely on task assertions")
     # docs/SPEC.md §15 limitation 16: an UNKNOWN with no stated cause is the
     # same "no visible signal to a cold reader" failure in a quieter form.
     # Wrapped rather than printed as one long line -- this is the sentence
@@ -325,6 +328,13 @@ def render_run_result(result: RunResult) -> str:
                 )
         else:
             lines.append("            no mutated call used the renamed tool's new name")
+    elif result.operator == "type_or_enum_change":
+        # F-63: the inverse tier is a call that sent the new type (a one-element array unwrapped to the recording).
+        if mutated_tiers.get("inverse"):
+            lines.append(
+                f"            {mutated_tiers['inverse']} of {mutated_hits} mutated call(s) sent the changed parameter "
+                f"in its new type (inverse tier)"
+            )
     elif result.operator == "param_now_required":
         # F-62: the inverse tier is a call that supplied the now-required parameter (dropped to match the recording).
         if mutated_tiers.get("inverse"):

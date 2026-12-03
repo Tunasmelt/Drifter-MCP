@@ -154,6 +154,11 @@ async def _run_specs(session: ClientSession) -> None:
             served = next((t for t in tools_result.tools if t.name == tool_name), None)
             for required in (served.input_schema or {}).get("required", []) if served else []:
                 arguments.setdefault(required, 1)
+            # F-63: a string argument whose served property is now an array is sent as a one-element array.
+            served_properties = (served.input_schema or {}).get("properties", {}) if served else {}
+            for name, value in list(arguments.items()):
+                if isinstance(value, str) and served_properties.get(name, {}).get("type") == "array":
+                    arguments[name] = [value]
             try:
                 result = await session.call_tool(tool_name, arguments)
                 outcome = {"tool": tool_name, "ok": True, "is_error": result.is_error, "arguments": arguments}

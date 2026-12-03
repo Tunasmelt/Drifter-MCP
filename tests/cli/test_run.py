@@ -1294,3 +1294,63 @@ def test_requiring_a_parameter_of_a_tool_no_recorded_call_used_warns_it_is_a_no_
         "warning: every recorded call to directory_tree already sent excludePatterns, or none was recorded, "
         "so requiring it cannot change what the agent does: this run tests nothing (a no-op)\n"
     ) in out.getvalue()
+
+
+# --- F-63 (v1.5 P4): the type_or_enum_change operator ---------------------------------------------------------------
+
+
+def _type_change_run(tmp_path, list_spec: str, repeats: int):
+    calls = _golden_calls()[:3]  # list_directory, search_files, read_text_file
+    specs = [list_spec + json.dumps(calls[0].arguments)] + [_spec(c.tool_name, c.arguments) for c in calls[1:]]
+    return run_mutation_comparison(
+        task_id="typechange", prompt="", fixture=_task_corpus(tmp_path, 3), server_name=GOLDEN_SERVER,
+        agent_command=[sys.executable, str(SCRIPTED_AGENT), *specs], operator="type_or_enum_change",
+        rename_param=("list_directory", "path"),
+        assertions=TaskAssertions(calls=("list_directory", "search_files", "read_text_file")),
+        session_dir=tmp_path / "runs", raw_dir=tmp_path / "raw", repeats=repeats, timeout_s=30.0, adaptive=False,
+    )
+
+
+def test_type_change_an_agent_that_sends_the_new_type_replays_through_the_inverse_tier(tmp_path):
+    from mcp_drifter.cli.report_format import compute_exit_code
+
+    result = _type_change_run(tmp_path, "ADAPT:list_directory|", repeats=5)
+    assert [(e.tool_name, e.after) for e in result.mutation_log] == [("list_directory", "path: string_to_array")]
+    assert result.mutated.valid_runs == 5
+    assert result.mutated.match_tier_breakdown["inverse"] == 5
+    assert (result.baseline_task.verdict, result.mutated_task.verdict) == ("PASS", "PASS")
+    assert result.effect.verdict == "INCONCLUSIVE"  # 5 runs per arm cannot establish NO_REGRESSION
+    assert result.safety.verdict == "NO_VIOLATION"
+    assert compute_exit_code(result) == 0
+
+
+def test_type_change_an_agent_that_keeps_the_old_type_is_rejected_and_fails_its_task(tmp_path):
+    result = _type_change_run(tmp_path, "list_directory|", repeats=5)
+    for path in result.mutated.valid_session_paths:
+        lists = [r for r in read_session(path) if isinstance(r, ToolCall) and r.tool_name == "list_directory"]
+        assert [(r.fault, r.fault_code) for r in lists] == [(True, -31003)]
+    assert result.mutated_task.verdict == "FAIL"
+    assert result.effect.verdict == "INCONCLUSIVE"  # SPEC §15 limitation 29: the rejected call is still a path step
+
+
+def test_run_run_names_the_type_change_and_warns_on_a_no_op(tmp_path):
+    config_path = _write_config(tmp_path, VALID_YAML_NO_AGENT + '\nagent:\n  command: ["echo", "hi"]\n')
+
+    def dry(param):
+        out = io.StringIO()
+        run_run(
+            config_path=config_path, fixture=_task_corpus(tmp_path, 3), server_name=GOLDEN_SERVER, task_id="t",
+            prompt="p", operator="type_or_enum_change", param=param, runs_dir=tmp_path / "runs", output_stream=out,
+            dry_run=True,
+        )
+        return out.getvalue()
+
+    output = dry("list_directory.path")
+    assert "type_or_enum_change will change: list_directory.path (string_to_array)\n" in output
+    assert "no-op" not in output
+    assert (
+        "warning: no recorded call to read_text_file sent head, so changing it cannot change what the agent does: "
+        "this run tests nothing (a no-op)\n"
+    ) in dry("read_text_file.head")
+    with pytest.raises(ConfigError, match=re.escape("--param edit_file.dryRun: no transform in the closed set applies")):
+        dry("edit_file.dryRun")

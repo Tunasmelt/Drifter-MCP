@@ -21,8 +21,7 @@ What replay does with it (no live call is ever made):
 
 from __future__ import annotations
 
-import jsonschema
-
+from mcp_drifter.mutate._schema import enforceable
 from mcp_drifter.mutate.description_update import MutationLogEntry
 from mcp_drifter.record.schema import ToolDescriptor
 
@@ -34,33 +33,9 @@ class ParamNowRequiredError(ValueError):
     """A property that cannot be made required. `cli/run.py` reports it as a ConfigError (exit 4)."""
 
 
-def _has_external_ref(node: object) -> bool:
-    if isinstance(node, dict):
-        ref = node.get("$ref")
-        if isinstance(ref, str) and not ref.startswith("#"):
-            return True
-        return any(_has_external_ref(v) for v in node.values())
-    if isinstance(node, list):
-        return any(_has_external_ref(v) for v in node)
-    return False
-
-
-def _enforceable(schema: dict) -> bool:
-    """Whether replay will actually enforce this schema (`replay_proxy._schema_violation` skips a schema with an external
-    `$ref` or one that is itself invalid). Found by audit: making a property required in a schema replay does not
-    enforce changes nothing, so the run would silently test nothing."""
-    if not isinstance(schema.get("properties"), dict) or _has_external_ref(schema):
-        return False
-    try:  # also rejects a `required` that is not a list of names
-        jsonschema.validators.validator_for(schema).check_schema(schema)
-    except jsonschema.SchemaError:
-        return False
-    return True
-
-
 def _optional_properties(tool: ToolDescriptor) -> list[str]:
     schema = tool.input_schema if isinstance(tool.input_schema, dict) else {}
-    if not _enforceable(schema):
+    if not enforceable(schema):
         return []
     required = schema.get("required", [])
     return sorted(p for p in schema["properties"] if p not in required)
@@ -75,7 +50,7 @@ def check_required_target(tools: list[ToolDescriptor], target: tuple[str, str]) 
     properties = schema.get("properties")
     if not isinstance(properties, dict) or target[1] not in properties:
         raise ParamNowRequiredError(f"tool {tool.name!r} has no parameter {target[1]!r}")
-    if not _enforceable(schema):
+    if not enforceable(schema):
         raise ParamNowRequiredError(
             f"replay cannot enforce tool {tool.name!r}'s schema (an external $ref, an invalid schema, or a `required` "
             "that is not a list), so requiring a parameter there would change nothing"

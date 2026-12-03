@@ -70,6 +70,7 @@ from mcp_drifter.mutate.description_update import mutate_tool_manifest
 from mcp_drifter.mutate.parameter_rename import inverse_map_from_log, rename_tool_parameters
 from mcp_drifter.mutate.param_now_required import ParamNowRequiredError, make_param_required
 from mcp_drifter.mutate.tool_removal import ToolRemovalError, remove_tool
+from mcp_drifter.mutate.type_or_enum_change import TypeOrEnumChangeError, change_type_or_enum
 from mcp_drifter.mutate.tool_rename import ToolRenameError, rename_tool, tool_aliases_from_log
 from mcp_drifter.mutate.tool_addition import add_tool
 from mcp_drifter.record.writer import SessionRecorder
@@ -77,7 +78,10 @@ from mcp_drifter.replay.corpus import load_corpus, render_corpus_summary
 from mcp_drifter.replay.replay_proxy import run_replay_proxy
 from mcp_drifter.replay.replay_store import ReplayStore
 
-OPERATORS = ("description_update", "tool_addition", "parameter_rename", "tool_removal", "tool_rename", "param_now_required")
+OPERATORS = (
+    "description_update", "tool_addition", "parameter_rename", "tool_removal", "tool_rename", "param_now_required",
+    "type_or_enum_change",
+)
 
 
 def mutation_note(operator: str | None, seed: int, log: list) -> str:
@@ -90,6 +94,8 @@ def mutation_note(operator: str | None, seed: int, log: list) -> str:
         note += f", removed {log[0].tool_name}"
     if operator == "tool_rename" and log:
         note += f", renamed {log[0].before} -> {log[0].after}"
+    if operator == "type_or_enum_change" and log:
+        note += f", {log[0].tool_name}.{log[0].after}"
     if operator == "param_now_required" and log:
         note += f", {log[0].tool_name}.{log[0].before} now required"
     return note
@@ -134,6 +140,12 @@ def run_replay_serve(
         try:
             tools_served, log = make_param_required(original_tools, seed=seed)
         except ParamNowRequiredError as exc:
+            raise ConfigError(str(exc)) from None
+        inverse_map = inverse_map_from_log(log) or None
+    elif operator == "type_or_enum_change":
+        try:
+            tools_served, log = change_type_or_enum(original_tools, seed=seed)
+        except TypeOrEnumChangeError as exc:
             raise ConfigError(str(exc)) from None
         inverse_map = inverse_map_from_log(log) or None
     elif operator == "tool_rename":
