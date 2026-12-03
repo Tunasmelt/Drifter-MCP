@@ -1991,7 +1991,7 @@ not Drifter.
 
 **P4 — mutations that bite (F-59–F-63)**
 - [ ] `parameter_rename --param`; `tool_removal`, `tool_rename`, `param_now_required`,
-      `type_or_enum_change`. *`--param` (F-59), `tool_removal` (F-60) and `tool_rename` (F-61) built; two operators not yet.* Closed-set and structural only (principle 7). Output-schema
+      `type_or_enum_change`. *`--param` (F-59), `tool_removal` (F-60), `tool_rename` (F-61) and `param_now_required` (F-62) built; `type_or_enum_change` not yet.* Closed-set and structural only (principle 7). Output-schema
       drift waits for P5; pagination is deferred.
 - Exit test: each operator has an exact before/after test and an inverse where one exists.
 - Kill: an operator that needs free text is dropped, not loosened.

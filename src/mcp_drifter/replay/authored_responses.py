@@ -16,7 +16,7 @@ from pydantic import TypeAdapter, ValidationError
 
 from mcp_drifter.record.reader import read_session
 from mcp_drifter.record.schema import ToolCall
-from mcp_drifter.replay.replay_store import replay_key
+from mcp_drifter.replay.replay_store import recorded_arguments, replay_key
 
 
 class AuthoredResponseError(ValueError):
@@ -36,7 +36,7 @@ class AuthoredResponses:
     ) -> types.CallToolResult | None:
         result = self.by_key.get(replay_key(self.server, tool_name, arguments))
         if result is None and inverse_param_map:
-            original = {inverse_param_map.get(k, k): v for k, v in arguments.items()}
+            original = recorded_arguments(arguments, inverse_param_map)
             result = self.by_key.get(replay_key(self.server, tool_name, original))
         return result.model_copy(deep=True) if result is not None else None
 

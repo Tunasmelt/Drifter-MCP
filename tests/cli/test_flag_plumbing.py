@@ -193,3 +193,8 @@ def test_tool_defaults_off(monkeypatch):
 def test_tool_reaches_run_run_for_tool_rename(monkeypatch):
     captured = _run_cli(monkeypatch, [*_BASE, "--operator", "tool_rename", "--tool", "read_file"])
     assert (captured["operator"], captured["tool"]) == ("tool_rename", "read_file")
+
+
+def test_param_reaches_run_run_for_param_now_required(monkeypatch):
+    captured = _run_cli(monkeypatch, [*_BASE, "--operator", "param_now_required", "--param", "read_file.head"])
+    assert (captured["operator"], captured["param"]) == ("param_now_required", "read_file.head")

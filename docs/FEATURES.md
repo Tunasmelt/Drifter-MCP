@@ -76,7 +76,7 @@ table and docs/PHASES.md for gate-level narrative.
 | F-59 | `parameter_rename --param` | ✅ Built (v1.5 P4) | Review R8. `drifter run --param TOOL.PARAM`; refused up front if it cannot be renamed; optional-and-unused warns as a no-op; default output unchanged |
 | F-60 | `tool_removal` operator | ✅ Built (v1.5 P4) | `--operator tool_removal [--tool NAME]`; seed picks from sorted names by default; no inverse; a call to the removed tool (-31004) no longer lowers replay fidelity |
 | F-61 | `tool_rename` operator | ✅ Built (v1.5 P4) | `--operator tool_rename [--tool NAME]`: snake_case -> camelCase tool name; inverse tier resolves the new name; mutated paths and assertions read in original names |
-| F-62 | `param_now_required` operator | ❌ Not built (v1.5 P4) |  |
+| F-62 | `param_now_required` operator | ✅ Built (v1.5 P4) | `--operator param_now_required [--param TOOL.PARAM]`; omitting it is -31003; supplying it replays via the inverse tier (the key is dropped) |
 | F-63 | `type_or_enum_change` operator | ❌ Not built (v1.5 P4) |  |
 | F-64 | Content-aware replay (opt-in) | ❌ Not built (v1.5 P5) | Review R5; gated on F-53 (DEC-035) |
 | F-65 | `drifter diff OLD NEW` | ❌ Not built (v1.5 P6) | Server-author mode; no agent, no network |
@@ -1552,6 +1552,14 @@ report` all apply the same `{new: old}` map, the report from the audit.
 
 **Depends on:** F-40.
 **Done when:** the mutated manifest lists the property in `required` and nothing else changes.
+**Met** (`tests/mutate/test_param_now_required.py`, exact before/after). Also end to end
+(`tests/cli/test_run.py`): an agent that omits the property is answered `-31003` and fails its
+task, and Behavior cannot see it (SPEC §15 limitation 29: the report labels Behavior
+experimental for this operator); an agent that reads the schema and supplies it replays through
+the inverse tier (the property is dropped to match the recording, which lacked it) and is
+unaffected on every axis in that test, with limitation 29's caveats on the response content.
+Found while building it: without that inverse, every agent that adapted would have missed in
+replay and been excluded as a replay gap.
 
 ### F-63 `type_or_enum_change` operator (v1.5 P4)
 

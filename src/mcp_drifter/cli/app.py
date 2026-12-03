@@ -124,7 +124,9 @@ def _build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--prompt", default="", help="Substituted into agent.command's {task.prompt} token")
     run_parser.add_argument(
         "--operator",
-        choices=["description_update", "tool_addition", "parameter_rename", "tool_removal", "tool_rename"],
+        choices=[
+            "description_update", "tool_addition", "parameter_rename", "tool_removal", "tool_rename", "param_now_required",
+        ],
         default="description_update",
     )
     run_parser.add_argument(
@@ -132,7 +134,8 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         metavar="TOOL.PARAM",
         help="With --operator parameter_rename: the one property to rename (default: each tool's alphabetically "
-        "first snake_case property)",
+        "first snake_case property); with param_now_required: the optional property to make required "
+        "(default: chosen by --seed)",
     )
     run_parser.add_argument(
         "--tool",
@@ -243,7 +246,9 @@ def _build_parser() -> argparse.ArgumentParser:
     replay_serve_parser.add_argument("--raw-dir", type=Path, default=None, help="Defaults to <runs-dir>/../raw")
     replay_serve_parser.add_argument(
         "--mutate",
-        choices=["description_update", "tool_addition", "parameter_rename", "tool_removal", "tool_rename"],
+        choices=[
+            "description_update", "tool_addition", "parameter_rename", "tool_removal", "tool_rename", "param_now_required",
+        ],
         default=None,
         help="Apply a mutation operator before serving (omit for baseline)",
     )

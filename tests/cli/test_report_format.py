@@ -206,6 +206,16 @@ def test_a_parameter_rename_behavior_verdict_is_labelled_experimental():
     assert "BEHAVIOR  NO_REGRESSION\n" + EXPERIMENTAL in output
 
 
+def test_a_param_now_required_behavior_verdict_is_labelled_experimental_too():
+    """F-62 (found by audit): an agent that omits the now-required parameter keeps its tool path (its calls are
+    rejected -31003, still path steps), so Behavior cannot see it either (SPEC §15 limitation 29)."""
+    output = render_run_result(_scored("param_now_required", "f54"))
+    assert "BEHAVIOR  NO_REGRESSION\n" + (
+        "          experimental for param_now_required: an agent that omits the parameter keeps its tool path,\n"
+        "          so Behavior cannot see it (SPEC §15 limitation 29); rely on task assertions\n"
+    ) in output
+
+
 @pytest.mark.parametrize("operator, rule", [("description_update", "f54"), ("tool_addition", "f54"), ("parameter_rename", None)])
 def test_no_label_for_other_operators_or_for_reports_scored_before_f54(operator, rule):
     """Archived reports (no rule record) rebuild byte for byte; other operators were not found blind."""

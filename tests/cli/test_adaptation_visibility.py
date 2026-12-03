@@ -161,3 +161,27 @@ def test_a_tool_rename_report_with_no_inverse_hit_does_not_claim_the_rename_was_
     output = _render_tool_rename({"exact": 4, "inverse": 0, "semantic": 0})
     assert "does not test the rename" not in output
     assert "no mutated call used the renamed tool's new name\n" in output
+
+
+def _render_now_required(mutated_tiers: dict[str, int]) -> str:
+    return render_run_result(RunResult(
+        task_id="t", operator="param_now_required",
+        baseline=_arm({"exact": 4, "inverse": 0, "semantic": 0}), mutated=_arm(mutated_tiers),
+        effect=EffectSizeResult(deviation_rate=0.0, effect_size=0.0, verdict="NO_REGRESSION"),
+        mutation_log=[MutationLogEntry(
+            tool_name="convert_time", operator="param_now_required", before="dst", after="dst (required)",
+            inverse={"dst": ""}, seed=42, injection_flagged=False,
+        )], safety=SafetyResult(verdict="NO_VIOLATION", findings=()),
+    ))
+
+
+def test_a_param_now_required_report_says_the_calls_supplied_the_parameter():
+    output = _render_now_required({"exact": 0, "inverse": 4, "semantic": 0})
+    assert "4 of 4 mutated call(s) supplied the now-required parameter (inverse tier)\n" in output
+    assert "renamed" not in output
+
+
+def test_a_param_now_required_report_with_no_inverse_hit_says_none_supplied_it():
+    output = _render_now_required({"exact": 4, "inverse": 0, "semantic": 0})
+    assert "no mutated call supplied the now-required parameter\n" in output
+    assert "does not test the rename" not in output

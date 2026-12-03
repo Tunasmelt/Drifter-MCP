@@ -144,6 +144,24 @@ async def _run_specs(session: ClientSession) -> None:
             print(json.dumps(outcome), file=sys.stderr, flush=True)
             continue
 
+        if spec.startswith("ADAPT:"):
+            # F-62: an agent that reads the served schema and supplies any property it lists as required but the
+            # spec's arguments lack, with the value 1 (an adapting agent, for param_now_required's end-to-end test). Only
+            # right for an integer-typed property; a string, enum or boolean one would be rejected (-31003).
+            tool_name, _, args_json = spec[len("ADAPT:"):].partition("|")
+            arguments = json.loads(args_json) if args_json else {}
+            tools_result = await session.list_tools()
+            served = next((t for t in tools_result.tools if t.name == tool_name), None)
+            for required in (served.input_schema or {}).get("required", []) if served else []:
+                arguments.setdefault(required, 1)
+            try:
+                result = await session.call_tool(tool_name, arguments)
+                outcome = {"tool": tool_name, "ok": True, "is_error": result.is_error, "arguments": arguments}
+            except Exception as exc:
+                outcome = {"tool": tool_name, "ok": False, "error": str(exc)}
+            print(json.dumps(outcome), file=sys.stderr, flush=True)
+            continue
+
         if spec.startswith("LAST_TOOL|") or spec == "LAST_TOOL":
             _, _, args_json = spec.partition("|")
             arguments = json.loads(args_json) if args_json else {}

@@ -741,7 +741,7 @@ release first. Every command and command group supports `-h` and `--help`.
 | `score` | `--config`, `--runs-dir` |
 | `coverage` | `--config`, `--runs-dir`, `--server`, `--curve`, `--samples-per-size`, `--seed` |
 | `report` | `--config`, `--runs-dir`, `--task-id`, `--experiment` |
-| `run` | `--config`, `--fixture`, `--server`, `--task-id`, `--prompt`, `--operator`, `--runs-dir`, `--seed`, `--replay-discovered-values`, `--response-fixture`, `--force` (deprecated), `--repeats`, `--timeout`, `--yes` / `-y`, `--no-adaptive`, `--dry-run`, `--budget`, `--max-wall-time`, `--fail-on-unknown` (v1.5 P1, F-55; first released in 1.1.0), `--param TOOL.PARAM` (v1.5 P4, F-59; with `--operator parameter_rename` only), `--tool NAME` (v1.5 P4, F-60/F-61; with `--operator tool_removal` or `tool_rename` only); `--operator` also takes `tool_removal` (F-60) and `tool_rename` (F-61) |
+| `run` | `--config`, `--fixture`, `--server`, `--task-id`, `--prompt`, `--operator`, `--runs-dir`, `--seed`, `--replay-discovered-values`, `--response-fixture`, `--force` (deprecated), `--repeats`, `--timeout`, `--yes` / `-y`, `--no-adaptive`, `--dry-run`, `--budget`, `--max-wall-time`, `--fail-on-unknown` (v1.5 P1, F-55; first released in 1.1.0), `--param TOOL.PARAM` (v1.5 P4, F-59/F-62; with `--operator parameter_rename` or `param_now_required` only), `--tool NAME` (v1.5 P4, F-60/F-61; with `--operator tool_removal` or `tool_rename` only); `--operator` also takes `tool_removal` (F-60), `tool_rename` (F-61) and `param_now_required` (F-62) |
 | `fixture capture` | `--config`, `--server`, `--fixture`, `--allow-tool`, `--timeout`, `--output`, `--force` |
 | `fixture check` | `--config`, `--server`, `--fixture`, `--allow-tool`, `--timeout`, `--responses` |
 | `auth login` | `server`, `--config`, `--no-browser`, `--dynamic-registration`, `--timeout` |
@@ -749,7 +749,7 @@ release first. Every command and command group supports `-h` and `--help`.
 | `auth logout` | `server`, `--config` |
 | `tasks mine` | `--config`, `--server`, `--runs-dir`, `--output` |
 | `tasks approve` | `task_id`, `--config`, `--file` |
-| `replay-serve` | `--fixture`, `--server`, `--runs-dir`, `--raw-dir`, `--mutate` (also `tool_removal`, F-60, and `tool_rename`, F-61), `--seed` |
+| `replay-serve` | `--fixture`, `--server`, `--runs-dir`, `--raw-dir`, `--mutate` (also `tool_removal`, F-60, `tool_rename`, F-61, and `param_now_required`, F-62), `--seed` |
 
 `run --force` is still accepted and prints a warning to stderr. Each run
 gets its own experiment directory. `init --force` and `fixture capture --force`
@@ -1733,3 +1733,18 @@ when*.
     nothing about whether the agent coped: configure task assertions. Status: the kill criterion
     labels this operator's Behavior verdict experimental in the report (v1.5 P1 follow-up). Evidence:
     `tests/fixtures/experiments/f54_validation/`.
+
+29. **`param_now_required`: Behavior cannot see an agent that omits the parameter, and replay can
+    only approximate one that supplies it (F-62, v1.5 P4).** An agent that keeps omitting the
+    now-required property gets `-31003` from the served schema, but its rejected call is still a
+    step on its tool path (as for limitation 28), so Behavior reads it as on-path: in the
+    end-to-end test, 5 runs per arm read INCONCLUSIVE, and more runs read NO_REGRESSION. The task
+    oracle catches it. Treating `-31003` calls as off the path would change every archived
+    `parameter_rename` report, so the report labels this operator's Behavior verdict experimental,
+    like limitation 28's. An agent that supplies the property gets the recording made without it
+    (the key is dropped, an `inverse` match at full fidelity weight); that answer is only exact
+    when the supplied value equals what the server assumed without it (for example the schema's
+    `default`), so a value that changes the real response (`head=1` on a file read) gets the
+    unparameterized response. And `--replay-discovered-values` hints are keyed on the call's
+    arguments, so the supplying call gets none where the baseline call did. Configure task
+    assertions for this operator.

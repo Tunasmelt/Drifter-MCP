@@ -107,7 +107,7 @@ from mcp_drifter.replay.corpus_facts import CorpusFacts, successor_values
 from mcp_drifter.replay.authored_responses import AuthoredResponses
 from mcp_drifter.replay.synthesis import synthesize_structured_content
 from mcp_drifter.record.schema import MATCH_TIER_MARKER_KEY, SYNTHETIC_RESULT_MARKER_KEY, ToolDescriptor, ToolsList
-from mcp_drifter.replay.replay_store import RecordedResponse, ReplayStore
+from mcp_drifter.replay.replay_store import DROP_ON_INVERSE, RecordedResponse, ReplayStore
 
 # Deliberately OUTSIDE JSON-RPC 2.0's entire reserved band (-32768..-32000
 # — "the remainder of the space is available for application defined
@@ -513,7 +513,8 @@ def build_replay_server(
         # knowledge of its own (see its own docstring), it just applies
         # whatever {new_name: old_name} mapping it's handed.
         param_map = inverse_map.get(params.name) if inverse_map else None
-        old_names = set(param_map.values()) if param_map else set()
+        # F-62: a DROP_ON_INVERSE ("") value is not a retired name, only a key the recording lacked.
+        old_names = {v for v in param_map.values() if v != DROP_ON_INVERSE} if param_map else set()
         retired = sorted(old_names.intersection(arguments))
         violation = (
             f"retired parameter name(s) are not part of the served contract: {', '.join(retired)}"
