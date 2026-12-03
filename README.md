@@ -390,6 +390,35 @@ drifter diff old-tools.json --live --fixture .drifter/runs --server my-server
 
 Drifter connects, reads `tools/list` (every page), and disconnects. It never calls a tool.
 
+### Running Drifter on pull requests (GitHub Action)
+
+The repository is also a GitHub Action. It runs `drifter run` or `drifter diff`, writes the
+report to the job summary, comments it on the pull request (one comment, edited on re-runs),
+and fails the job with Drifter's own exit code:
+
+```yaml
+permissions:
+  contents: read
+  pull-requests: write   # for the comment; nothing else
+
+steps:
+  - uses: actions/checkout@v7
+  - uses: Tunasmelt/Drifter-MCP@<tag>
+    with:
+      command: run
+      args: --fixture .drifter/runs --server my-server --task-id smoke --yes
+      fail-on-unknown: "true"     # fail on UNKNOWN instead of passing it (exit 6)
+      cache-path: .drifter        # keep the recorded corpus between runs
+```
+
+Inputs: `command` (`run` or `diff`), `args`, `fail-on-unknown`, `comment`, `comment-id` (to keep
+two Drifter steps' comments apart), `cache-path` and `cache-key`, `install` (a pip requirement;
+by default the Action installs the Drifter at its own ref) and `python-version`. Outputs:
+`exit-code` and `report-path`. Replay needs no network and no repository secret; the comment
+uses the job's own token. A pull request from a fork gets a read-only token, so its comment is
+skipped with a warning and the verdict still decides the job. Your agent's own key, if it needs
+one, is your agent's business, as it is outside CI.
+
 ### Telling Drifter what success looks like
 
 By default the TASK axis reports `UNKNOWN` — Drifter won't guess whether your agent

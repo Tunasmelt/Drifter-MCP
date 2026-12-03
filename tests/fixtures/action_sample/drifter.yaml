@@ -1,0 +1,10 @@
+# F-67's sample workflow (.github/workflows/drifter-action.yml) runs `drifter run` against the golden fixture with
+# the scripted test agent. No task assertion is configured, so TASK is UNKNOWN: with `fail-on-unknown` the job must
+# fail (exit 6), which is P7's exit test. Paths are relative to the repository root, where the workflow runs.
+version: 1
+servers:
+  - name: filesystem
+    command: [python, -c, "pass"]  # never started: `drifter run` replays the fixture
+agent:
+  mode: subprocess
+  command: [python, tests/fixtures/scripted_agent.py, "list_allowed_directories|{}"]

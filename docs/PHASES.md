@@ -2014,7 +2014,8 @@ not Drifter.
 - Kill: if F-66 needs anything but `tools/list`, it waits.
 
 **P7 — CI (F-67)**
-- [ ] GitHub Action: `fail-on-unknown` input, PR comment summary, cached corpus.
+- [x] GitHub Action: `fail-on-unknown` input, PR comment summary, cached corpus. *F-67 built;
+      `.github/workflows/drifter-action.yml` is the exit test, on every pull request.*
 - Exit test: a sample workflow posts the summary and fails on an opted-in UNKNOWN.
 - Kill: if the Action needs a secret in the repository to run replay, redesign.
 

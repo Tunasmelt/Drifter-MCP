@@ -780,6 +780,12 @@ request. With `--live` (F-66) its only requests after the handshake are `tools/l
 that cannot be reached, or does not answer within `doctor.connectivity_timeout_seconds`, is `4`. `score`
 exits `0` on success and `4` on config errors.
 
+The GitHub Action (v1.5 P7, F-67; `action.yml`, `action/drifter_action.py`) runs `run` or `diff`
+and ends with Drifter's exit code unchanged, so the codes above are the job's result. Its
+`fail-on-unknown` input adds `--fail-on-unknown` to `run` (exit `6`) and is ignored, with a
+warning, for `diff`. Its comment and job summary lead with the meaning of that exit code; an exit
+`0` with an UNKNOWN axis says so rather than reading as a clean pass.
+
 ## 13. Report format
 
 ```

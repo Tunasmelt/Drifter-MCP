@@ -6,6 +6,41 @@ not just a diff.
 
 ---
 
+## v1.5 P7: F-67 GitHub Action
+
+The repository is a composite GitHub Action (`action.yml`, `action/drifter_action.py`). It
+installs Drifter, restores a cached directory (`cache-path`, typically the recorded corpus), runs
+`drifter run` or `drifter diff`, writes the report to the job summary, comments it on the pull
+request, saves the cache, and fails the step with Drifter's exit code unchanged (docs/SPEC.md §12).
+`fail-on-unknown` adds `--fail-on-unknown` to `run` (F-55, exit `6`); `diff` has no UNKNOWN, so
+there it is ignored with a warning.
+
+Decisions:
+- **Installed from the Action's own checkout by default.** `uses: Tunasmelt/Drifter-MCP@<ref>`
+  then pins the Drifter version with the Action, and the Action works before a release reaches
+  PyPI (1.1.0, which first carries F-55, is not published yet). `install:` takes a pip
+  requirement instead.
+- **The report is posted as text, not re-derived.** `drifter run` has no machine-readable
+  output, and adding one would be a new public format (F-49). The comment quotes the verdict
+  lines (`BEHAVIOR`/`TASK`/`SAFETY`, or `diff`'s `WORKFLOWS`) and folds the full report under
+  them; the headline comes from the exit code alone, so it cannot claim a pass the job did not
+  have. An exit `0` with an UNKNOWN axis is headed as such, not as a clean pass.
+- **No repository secret (P7's kill criterion).** Replay is offline; the comment uses the job's
+  `GITHUB_TOKEN` (`pull-requests: write`). A fork's read-only token makes the comment a warning;
+  the verdict still decides the job. An agent that needs its own key is the user's agent's
+  concern, as it is outside CI; the sample workflow uses the scripted test agent.
+- **Inputs never reach a shell.** They are passed as environment variables and `args` is split
+  with `shlex`, so a crafted input cannot run a command.
+- **One comment per `comment-id`**, found by a hidden marker and edited on re-runs.
+- **The cache is saved even when the verdict fails the job** (`actions/cache/save` under
+  `always()`): a failing run's new recordings are still recordings.
+
+Exit test (docs/PHASES.md v1.5 P7): `.github/workflows/drifter-action.yml` runs the Action from
+this checkout on every pull request against `tests/fixtures/action_sample/` (the golden fixture,
+the scripted agent, no task assertion). It is green only if the `run` step fails with exit `6`
+under `fail-on-unknown`, `diff` passes, and both comments are on the pull request. Unit tests:
+`tests/action/test_drifter_action.py`.
+
 ## v1.5 P6: F-66 `drifter diff OLD --live`
 
 NEW fetched from the server about to ship (`cli/diff.py`). `--live` takes NEW's place: Drifter
