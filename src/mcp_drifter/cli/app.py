@@ -238,14 +238,21 @@ def _build_parser() -> argparse.ArgumentParser:
     approve_parser.add_argument("--config", type=Path, default=Path("drifter.yaml"), help="Path to drifter.yaml")
     approve_parser.add_argument("--file", type=Path, default=None, help="Candidates file (default: drifter.yaml's tasks_file)")
 
-    diff_parser = subparsers.add_parser("diff", help="Report which recorded workflows a tools/list change breaks (offline)")
+    diff_parser = subparsers.add_parser("diff", help="Report which recorded workflows a tools/list change breaks (offline unless --live)")
     diff_parser.add_argument("old", type=Path, help="The current manifest: a tools/list result JSON, a list of tools, or a session JSONL")
-    diff_parser.add_argument("new", type=Path, help="The changed manifest, in any of the same forms")
+    diff_parser.add_argument(
+        "new", type=Path, nargs="?", default=None, help="The changed manifest, in any of the same forms (omit with --live)",
+    )
     diff_parser.add_argument(
         "--fixture", type=Path, required=True, nargs="+",
         help="Recorded session JSONL(s) and/or directories of them: the workflows to check (DEC-027)",
     )
     diff_parser.add_argument("--server", required=True, help="Server name the corpus was recorded against")
+    diff_parser.add_argument(
+        "--live", action="store_true",
+        help="NEW is --server's live tools/list (drifter.yaml); the only request made, never a tool call",
+    )
+    diff_parser.add_argument("--config", type=Path, default=Path("drifter.yaml"), help="Path to drifter.yaml (with --live)")
 
     replay_serve_parser = subparsers.add_parser("replay-serve", help="Serve a replayed manifest over real stdio, for a real agent to connect to")
     replay_serve_parser.add_argument(
@@ -387,8 +394,14 @@ def main() -> None:
     elif args.command == "diff":
         from mcp_drifter.cli.diff import run_diff
 
+        if args.live and args.new is not None:
+            parser.error("diff: give NEW or --live, not both")
+        if not args.live and args.new is None:
+            parser.error("diff: NEW is required unless --live")
         try:
-            raise SystemExit(run_diff(args.old, args.new, args.fixture, args.server))
+            raise SystemExit(
+                run_diff(args.old, args.new, args.fixture, args.server, live_config=args.config if args.live else None)
+            )
         except ConfigError as e:
             print(f"drifter diff: {e}", file=sys.stderr)
             raise SystemExit(4) from None

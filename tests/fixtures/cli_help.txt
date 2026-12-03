@@ -23,7 +23,7 @@ positional arguments:
     tasks               Mine recurring workflows from your recordings into task
                         candidates, and approve them (F-28-F-30)
     diff                Report which recorded workflows a tools/list change breaks
-                        (offline)
+                        (offline unless --live)
     replay-serve        Serve a replayed manifest over real stdio, for a real agent to
                         connect to
 
@@ -308,12 +308,15 @@ options:
   --file FILE      Candidates file (default: drifter.yaml's tasks_file)
 
 $ drifter diff --help
-usage: drifter diff [-h] --fixture FIXTURE [FIXTURE ...] --server SERVER old new
+usage: drifter diff [-h] --fixture FIXTURE [FIXTURE ...] --server SERVER [--live]
+                    [--config CONFIG]
+                    old [new]
 
 positional arguments:
   old                   The current manifest: a tools/list result JSON, a list of
                         tools, or a session JSONL
-  new                   The changed manifest, in any of the same forms
+  new                   The changed manifest, in any of the same forms (omit with
+                        --live)
 
 options:
   -h, --help            show this help message and exit
@@ -321,6 +324,9 @@ options:
                         Recorded session JSONL(s) and/or directories of them: the
                         workflows to check (DEC-027)
   --server SERVER       Server name the corpus was recorded against
+  --live                NEW is --server's live tools/list (drifter.yaml); the only
+                        request made, never a tool call
+  --config CONFIG       Path to drifter.yaml (with --live)
 
 $ drifter replay-serve --help
 usage: drifter replay-serve [-h] --fixture FIXTURE [FIXTURE ...] --server SERVER

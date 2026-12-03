@@ -193,22 +193,33 @@ def _undeclared(tool: ToolDescriptor, arguments: dict) -> list[str]:
     return sorted(k for k in arguments if k not in declared and not any(re.search(p, k) for p in patterns))
 
 
-def diff_manifests(
-    old: Sequence[ToolDescriptor], new: Sequence[ToolDescriptor], session_paths: Sequence[Path], server: str
-) -> DiffResult:
-    """Raises `ManifestError` for an unreadable session, or a corpus with no recorded call to `server` (found by
-    audit: a mistyped `--server` reported nothing and exited 0, a clean pass)."""
-    old_by, new_by = {t.name: t for t in old}, {t.name: t for t in new}
-    workflows: list[WorkflowImpact] = []
-    sessions = checked = broken = at_risk = already = unchecked = not_in_old = not_observed = 0
+def corpus_calls(session_paths: Sequence[Path], server: str) -> list[tuple[Path, list[ToolCall]]]:
+    """Each session that recorded a call to `server` (a workflow), with those calls. Raises `ManifestError` for an
+    unreadable session, or a corpus with no recorded call to `server` (found by audit: a mistyped `--server` reported
+    nothing and exited 0, a clean pass). `drifter diff --live` calls it before connecting, so a corpus with nothing to
+    check never costs a live connection."""
+    corpus: list[tuple[Path, list[ToolCall]]] = []
     for path in session_paths:
         try:
             calls = [r for r in read_session(path) if isinstance(r, ToolCall) and r.server == server]
         except (OSError, ValueError) as exc:
             raise ManifestError(f"cannot read session {path}: {exc}") from exc
-        if not calls:
-            continue
-        sessions += 1
+        if calls:
+            corpus.append((path, calls))
+    if not corpus:
+        raise ManifestError(f"no recorded call to server {server!r} in the corpus (check --server)")
+    return corpus
+
+
+def diff_manifests(
+    old: Sequence[ToolDescriptor], new: Sequence[ToolDescriptor], session_paths: Sequence[Path], server: str
+) -> DiffResult:
+    """Raises `ManifestError` as `corpus_calls` does."""
+    old_by, new_by = {t.name: t for t in old}, {t.name: t for t in new}
+    workflows: list[WorkflowImpact] = []
+    checked = broken = at_risk = already = unchecked = not_in_old = not_observed = 0
+    corpus = corpus_calls(session_paths, server)
+    for path, calls in corpus:
         breaks: list[CallImpact] = []
         risks: list[CallImpact] = []
         for call in calls:
@@ -248,9 +259,7 @@ def diff_manifests(
         at_risk += len(risks)
         if breaks or risks:
             workflows.append(WorkflowImpact(path, breaks, risks))
-    if not sessions:
-        raise ManifestError(f"no recorded call to server {server!r} in the corpus (check --server)")
     return DiffResult(
-        manifest_changes(old, new), workflows, sessions, checked, broken, at_risk, already, unchecked, not_in_old,
+        manifest_changes(old, new), workflows, len(corpus), checked, broken, at_risk, already, unchecked, not_in_old,
         not_observed,
     )
