@@ -50,9 +50,14 @@ def test_live_and_a_new_file_together_or_neither_is_a_usage_error(tmp_path, monk
 
     assert _main(monkeypatch, ["diff", str(old), str(old), "--live", "--config", str(config),
                                "--fixture", str(corpus), "--server", SERVER]) == 2
-    assert "give NEW or --live, not both" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert err.startswith("usage: drifter diff ")  # the subcommand's own usage, as argparse gives it (audit)
+    assert err.endswith("drifter diff: error: give NEW or --live, not both\n")
     assert _main(monkeypatch, ["diff", str(old), "--fixture", str(corpus), "--server", SERVER]) == 2
-    assert "NEW is required unless --live" in capsys.readouterr().err
+    assert capsys.readouterr().err.endswith("drifter diff: error: the following arguments are required: new\n")
+    assert _main(monkeypatch, ["diff", str(old), str(old), "--config", str(config),
+                               "--fixture", str(corpus), "--server", SERVER]) == 2
+    assert capsys.readouterr().err.endswith("drifter diff: error: --config is used only with --live\n")
     assert not (tmp_path / "requests.log").exists()
 
 
@@ -78,7 +83,10 @@ def test_a_server_that_cannot_start_exits_4(tmp_path, monkeypatch, capsys):
 
     assert _main(monkeypatch, ["diff", str(old), "--live", "--config", str(config),
                                "--fixture", str(corpus), "--server", SERVER]) == 4
-    assert f"drifter diff: could not fetch tools/list from server {SERVER!r}:" in capsys.readouterr().err
+    missing = (tmp_path / "missing-binary").as_posix()
+    err = capsys.readouterr().err
+    assert err.startswith(f"drifter diff: could not fetch tools/list from server {SERVER!r}: FileNotFoundError: ")
+    assert missing in err and err.count("\n") == 1
 
 
 def test_a_server_that_never_answers_tools_list_exits_4_promptly(tmp_path, monkeypatch, capsys):
@@ -94,7 +102,7 @@ def test_a_server_that_never_answers_tools_list_exits_4_promptly(tmp_path, monke
     elapsed = time.monotonic() - started
 
     assert code == 4
-    assert f"drifter diff: server {SERVER!r} did not answer tools/list within 1.5s" in capsys.readouterr().err
+    assert capsys.readouterr().err == f"drifter diff: server {SERVER!r} did not answer tools/list within 1.5s\n"
     assert elapsed < 8, f"took {elapsed:.1f}s: the hung server was not torn down promptly"
     assert log.read_text(encoding="utf-8").splitlines() == ["initialize", "notifications/initialized", "tools/list"]
 
@@ -110,3 +118,70 @@ def test_an_empty_corpus_exits_4_without_a_live_connection(tmp_path, monkeypatch
     assert _main(monkeypatch, ["diff", str(old), "--live", "--config", str(config),
                                "--fixture", str(tmp_path / "empty"), "--server", SERVER]) == 4
     assert not log.exists()
+
+
+def test_a_repeated_cursor_stops_at_once_instead_of_flooding_the_server(tmp_path, monkeypatch, capsys):
+    """Found by audit: a server repeating `nextCursor` got ~9,000 tools/list requests in 3s, then a false timeout."""
+    corpus = _corpus(tmp_path)
+    log = tmp_path / "requests.log"
+    old = _manifest(tmp_path, "old.json", OLD_SCHEMA)
+    assert _main(monkeypatch, ["diff", str(old), "--live", "--config", str(_config(tmp_path, log, "samecursor")),
+                               "--fixture", str(corpus), "--server", SERVER]) == 4
+    assert capsys.readouterr().err == (
+        f"drifter diff: server {SERVER!r} repeated tools/list cursor 'page-2'; its pagination never ends\n"
+    )
+    assert log.read_text(encoding="utf-8").splitlines() == [
+        "initialize", "notifications/initialized", "tools/list", "tools/list",
+    ]
+
+
+def test_a_json_rpc_error_is_reported_readably(tmp_path, monkeypatch, capsys):
+    """Found by audit: errors inside the SDK's task group printed as 'ExceptionGroup: unhandled errors ...'."""
+    corpus = _corpus(tmp_path)
+    old = _manifest(tmp_path, "old.json", OLD_SCHEMA)
+    assert _main(monkeypatch, ["diff", str(old), "--live", "--config",
+                               str(_config(tmp_path, tmp_path / "requests.log", "errorresp")),
+                               "--fixture", str(corpus), "--server", SERVER]) == 4
+    assert capsys.readouterr().err == (
+        f"drifter diff: could not fetch tools/list from server {SERVER!r}: MCPError: manifest store offline\n"
+    )
+
+
+def test_a_tool_without_an_input_schema_is_reported_readably(tmp_path, monkeypatch, capsys):
+    """Found by audit: the SDK's schema check rejected the page and the user saw 'ExceptionGroup: ...'. The server
+    breaks the protocol (`inputSchema` is required), and an SDK-based agent rejects the manifest too, so it is not
+    guessed at: it is reported, naming the field."""
+    corpus = _corpus(tmp_path)
+    old = _manifest(tmp_path, "old.json", OLD_SCHEMA)
+    assert _main(monkeypatch, ["diff", str(old), "--live", "--config",
+                               str(_config(tmp_path, tmp_path / "requests.log", "noschema")),
+                               "--fixture", str(corpus), "--server", SERVER]) == 4
+    assert capsys.readouterr().err == (
+        f"drifter diff: server {SERVER!r} answered tools/list with a result the MCP schema rejects "
+        "(tools.0.inputSchema: Field required); an MCP client rejects it too\n"
+    )
+
+
+def test_a_server_that_never_finishes_initialize_names_initialize(tmp_path, monkeypatch, capsys):
+    """Timed. Found by audit: the message said tools/list when the handshake never finished."""
+    corpus = _corpus(tmp_path)
+    old = _manifest(tmp_path, "old.json", OLD_SCHEMA)
+    started = time.monotonic()
+    code = _main(monkeypatch, ["diff", str(old), "--live", "--config",
+                               str(_config(tmp_path, tmp_path / "requests.log", "hanginit", timeout=1.5)),
+                               "--fixture", str(corpus), "--server", SERVER])
+    elapsed = time.monotonic() - started
+    assert code == 4
+    assert capsys.readouterr().err == f"drifter diff: server {SERVER!r} did not answer initialize within 1.5s\n"
+    assert elapsed < 8, f"took {elapsed:.1f}s"
+
+
+def test_ctrl_c_exits_130_without_a_traceback(tmp_path, monkeypatch, capsys):
+    import mcp_drifter.cli.diff as diff_cli
+
+    def interrupted(*args, **kwargs):
+        raise KeyboardInterrupt
+    monkeypatch.setattr(diff_cli, "run_diff", interrupted)
+    old = _manifest(tmp_path, "old.json", OLD_SCHEMA)
+    assert _main(monkeypatch, ["diff", str(old), "--live", "--fixture", str(tmp_path), "--server", SERVER]) == 130
+    assert capsys.readouterr().err == "drifter diff: cancelled\n"

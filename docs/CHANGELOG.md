@@ -26,7 +26,25 @@ live connection. The fetch is bounded by the existing `doctor.connectivity_timeo
 (calibration.yaml; still a guess), not a new constant. A server that cannot start, refuses, or
 does not answer in time is exit `4`; the hung case is timed (CLAUDE.md's shutdown rule) and the
 server is torn down by the transport's own shutdown. NEW and `--live` together, or neither, is a
-usage error (`2`). All additive under F-49: `new` became optional only when `--live` is given.
+usage error (`2`), with the `diff` subcommand's own usage line; so is `--config` without `--live`.
+All additive under F-49: `new` became optional only when `--live` is given, and the message for a
+missing NEW without `--live` is argparse's own, as before. The timeout bounds the whole fetch
+(start, handshake, every page), not each request.
+
+The request log's claim is about requests Drifter sends. Drifter also answers requests a server
+sends it (a `ping`; `roots/list` and `sampling/createMessage` are refused), as every MCP client
+does, and the SDK may send `notifications/cancelled` when the timeout abandons a request.
+
+Fixed before merge after a fresh-eyes audit, each with a red test. A server repeating the same
+`nextCursor` got about 9,000 `tools/list` requests in three seconds, then a false "did not answer"
+timeout: a repeated cursor now stops at once (exit `4`, naming the cursor). Errors raised inside
+the SDK's task groups printed as `ExceptionGroup: unhandled errors in a TaskGroup`: the innermost
+error is reported (a JSON-RPC error, a server that exits, an unreachable URL, and a rejected
+credential with `UpstreamAuthRejected`'s own advice). A `tools/list` result the SDK rejects
+against the MCP schema (a tool with no `inputSchema`, which the file loader reads as `{}`) is
+reported naming the field, not guessed at, since an SDK-based agent rejects it too. A timeout
+names the step that did not finish (`initialize`, `tools/list`, a later page), and Ctrl+C exits
+`130` without a traceback (as `drifter auth` does). The corpus is read once.
 
 ## v1.5 P6: F-65 `drifter diff OLD NEW`
 

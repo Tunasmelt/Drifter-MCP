@@ -4,9 +4,11 @@ Standalone, and deliberately not built on the SDK, so nothing between the wire a
 serves a two-page `tools/list` (so a fetch must follow `nextCursor`), and answers `tools/call` too: if `drifter diff`
 ever called a tool, the log would show it rather than the call failing first.
 
-    python manifest_logging_server.py LOG_PATH [hang]
+    python manifest_logging_server.py LOG_PATH [MODE]
 
-`hang`: never answer `tools/list` (the timed shutdown test).
+MODE: `hang` never answers `tools/list`, `hanginit` never answers `initialize` (the timed shutdown tests);
+`samecursor` returns the same `nextCursor` on every page; `errorresp` answers `tools/list` with a JSON-RPC error;
+`noschema` serves `read_file` with no `inputSchema` at all (which the SDK rejects as off-protocol).
 """
 
 import json
@@ -14,7 +16,7 @@ import sys
 import time
 
 LOG = sys.argv[1]
-HANG = len(sys.argv) > 2 and sys.argv[2] == "hang"
+MODE = sys.argv[2] if len(sys.argv) > 2 else ""
 
 PAGES = [
     [{"name": "read_file", "description": "Read.", "inputSchema": {
@@ -39,18 +41,26 @@ for line in sys.stdin:
         log.write(f"{method}\n")
     if "id" not in message:
         continue  # a notification
+    if method == "initialize" and MODE == "hanginit":
+        time.sleep(3600)
     if method == "initialize":
         version = message.get("params", {}).get("protocolVersion", "2025-06-18")
         send({"jsonrpc": "2.0", "id": message["id"], "result": {
             "protocolVersion": version, "capabilities": {"tools": {}},
             "serverInfo": {"name": "manifest-logging-server", "version": "2.0.0"}}})
     elif method == "tools/list":
-        if HANG:
+        if MODE == "hang":
             time.sleep(3600)
+        if MODE == "errorresp":
+            send({"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32603, "message": "manifest store offline"}})
+            continue
         cursor = (message.get("params") or {}).get("cursor")
         page = 1 if cursor == "page-2" else 0
-        result: dict = {"tools": PAGES[page]}
-        if page == 0:
+        tools = PAGES[page]
+        if MODE == "noschema" and page == 0:
+            tools = [{"name": "read_file", "description": "Read."}]
+        result: dict = {"tools": tools}
+        if page == 0 or MODE == "samecursor":
             result["nextCursor"] = "page-2"
         send({"jsonrpc": "2.0", "id": message["id"], "result": result})
     elif method == "tools/call":

@@ -77,7 +77,7 @@ class DiffResult:
         return self.calls_broken > 0
 
 
-def _tool_from_wire(raw: object, source: Path) -> ToolDescriptor:
+def tool_from_wire(raw: object, source: Path) -> ToolDescriptor:
     if not isinstance(raw, dict) or not isinstance(raw.get("name"), str):
         raise ManifestError(f"{source}: every tool needs a name")
     schema = raw.get("inputSchema", raw.get("input_schema", {}))
@@ -110,7 +110,7 @@ def load_manifest(path: Path, server: str) -> list[ToolDescriptor]:
         tools = document.get("tools") if isinstance(document, dict) else document
         if not isinstance(tools, list):
             raise ManifestError(f"{path}: \"tools\" must be a list")
-        return [_tool_from_wire(t, path) for t in tools]
+        return [tool_from_wire(t, path) for t in tools]
     if document is None:  # a session has one JSON record per line; anything else is not readable as either
         try:
             json.loads(text.lstrip().splitlines()[0] if text.strip() else "")
@@ -212,13 +212,20 @@ def corpus_calls(session_paths: Sequence[Path], server: str) -> list[tuple[Path,
 
 
 def diff_manifests(
-    old: Sequence[ToolDescriptor], new: Sequence[ToolDescriptor], session_paths: Sequence[Path], server: str
+    old: Sequence[ToolDescriptor],
+    new: Sequence[ToolDescriptor],
+    session_paths: Sequence[Path],
+    server: str,
+    *,
+    corpus: list[tuple[Path, list[ToolCall]]] | None = None,
 ) -> DiffResult:
-    """Raises `ManifestError` as `corpus_calls` does."""
+    """Raises `ManifestError` as `corpus_calls` does. `corpus`: `corpus_calls`' result when the caller already read
+    it (`drifter diff --live` reads it before connecting), so it is not read twice."""
     old_by, new_by = {t.name: t for t in old}, {t.name: t for t in new}
     workflows: list[WorkflowImpact] = []
     checked = broken = at_risk = already = unchecked = not_in_old = not_observed = 0
-    corpus = corpus_calls(session_paths, server)
+    if corpus is None:
+        corpus = corpus_calls(session_paths, server)
     for path, calls in corpus:
         breaks: list[CallImpact] = []
         risks: list[CallImpact] = []

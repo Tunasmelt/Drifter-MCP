@@ -1641,7 +1641,8 @@ the config's transport and credentials (`cli/upstream.py`). After the MCP handsh
 `notifications/initialized`, the connection itself) the only requests are `tools/list`; no tool is
 called. The corpus is read first, so a corpus with no call to the server never connects. The fetch
 is bounded by `doctor.connectivity_timeout_seconds` (calibration.yaml) and a hung server is torn
-down: exit `4`, as for a server that cannot start. NEW together with `--live`, or neither, is a
+down: exit `4`, as for a server that cannot start, a repeated pagination cursor, or a result the
+MCP schema rejects; the step that failed is named. NEW together with `--live`, or neither, is a
 usage error (`2`). Test: `tests/cli/test_diff_live.py`, against a raw JSON-RPC server
 (`tests/fixtures/manifest_logging_server.py`) that logs every method it receives; the hang path is
 timed.

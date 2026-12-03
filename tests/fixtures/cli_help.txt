@@ -326,7 +326,7 @@ options:
   --server SERVER       Server name the corpus was recorded against
   --live                NEW is --server's live tools/list (drifter.yaml); the only
                         request made, never a tool call
-  --config CONFIG       Path to drifter.yaml (with --live)
+  --config CONFIG       Path to drifter.yaml (with --live; default drifter.yaml)
 
 $ drifter replay-serve --help
 usage: drifter replay-serve [-h] --fixture FIXTURE [FIXTURE ...] --server SERVER
