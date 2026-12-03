@@ -1618,8 +1618,10 @@ that used it, offline.
 `cli/diff.py`. OLD and NEW are a `tools/list` result, a list of tools, or a recorded session. A
 workflow is a recorded session; each recorded call valid under OLD is checked against NEW: a
 missing tool or a schema violation BREAKS it (a `required` error is reported first), a parameter
-NEW no longer declares but still accepts puts it AT RISK. Calls already invalid under OLD, and
-calls whose NEW schema cannot be enforced, are counted and never blamed. The structural changes
+NEW no longer declares but still accepts puts it AT RISK. Only calls the real server answered are
+judged; calls already invalid under OLD, to a tool OLD lacks, or whose NEW schema cannot be
+enforced are counted and never blamed, and errors about a redacted value are ignored. No call
+to the server in the corpus, or an unreadable session, is exit `4`. The structural changes
 are listed too. Exit `0` clean, `1` breaking, `4` unreadable input. Tests:
 `tests/mutate/test_manifest_diff.py`, `tests/cli/test_diff_cli.py` (with sockets blocked).
 

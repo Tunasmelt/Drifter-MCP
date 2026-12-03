@@ -36,6 +36,10 @@ def render_diff(result: DiffResult, old: Path, new: Path, server: str) -> str:
         lines += [f"    BREAKS   #{c.seq} {c.tool}: {c.reason}" for c in workflow.breaks]
         lines += [f"    AT RISK  #{c.seq} {c.tool}: {c.reason}" for c in workflow.at_risk]
     skipped = []
+    if result.calls_not_in_old:
+        skipped.append(f"{result.calls_not_in_old} call(s) to a tool OLD does not serve (is OLD the right manifest?)")
+    if result.calls_not_observed:
+        skipped.append(f"{result.calls_not_observed} call(s) not answered by the real server (replayed, faulted or unanswered)")
     if result.calls_already_invalid:
         skipped.append(f"{result.calls_already_invalid} call(s) already invalid under OLD")
     if result.calls_unchecked:
@@ -50,8 +54,8 @@ def run_diff(old: Path, new: Path, fixture: Sequence[Path], server: str, output_
         old_tools = load_manifest(old, server)
         new_tools = load_manifest(new, server)
         sessions = resolve_session_paths(list(fixture))
+        result = diff_manifests(old_tools, new_tools, sessions, server)
     except (ManifestError, CorpusError) as exc:
         raise ConfigError(str(exc)) from None
-    result = diff_manifests(old_tools, new_tools, sessions, server)
     (output_stream or sys.stdout).write(render_diff(result, old, new, server))
     return 1 if result.breaking else 0

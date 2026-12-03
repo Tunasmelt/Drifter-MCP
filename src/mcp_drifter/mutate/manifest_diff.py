@@ -3,17 +3,22 @@
 Server-author mode. No agent runs, nothing is replayed and nothing is fetched: every recorded call in the corpus is
 checked against the OLD and the NEW manifest's input schemas, offline. A workflow is one recorded session.
 
-For each recorded call to the server:
+For each recorded call to the server the real server answered (a replayed or synthesized result, a protocol fault and
+an unanswered call are counted as not observed and skipped):
+- its tool is not in OLD: counted apart (OLD is partial, or the wrong manifest);
 - already invalid under OLD (it would have been rejected before the change too): counted, never blamed on the change;
 - its tool is not in NEW: it BREAKS;
 - NEW's schema for the tool is not enforceable (an external `$ref`, or an invalid schema; `mutate._schema`): it is
   counted as unchecked, never guessed at;
 - its arguments violate NEW's schema: it BREAKS, with the validator's own message (a `required` error first, so a
   renamed required parameter reads as the new name being missing);
-- it sends a parameter NEW no longer declares, but NEW still accepts it: it is AT RISK (a server that ignores an unknown
+- an error about a redacted value (`record/redact.py`'s marker) is ignored: the real value is unknown;
+- it sends a parameter NEW neither declares nor matches by `patternProperties`, let through only because
+  `additionalProperties` is open: it is AT RISK (a server that ignores an unknown
   parameter changes behaviour silently, which no schema check can see).
 
-An OLD schema replay cannot enforce counts every call as valid under OLD: the check cannot say otherwise.
+An OLD schema replay cannot enforce counts every call as valid under OLD: the check cannot say otherwise. A corpus with
+no recorded call to the server, or an unreadable session, is an error (exit 4), never a clean pass.
 
 `manifest_changes` lists the structural differences themselves (tools removed and added; per tool, parameters removed,
 added, retyped, newly required or no longer required, and enum changes), so the author sees the cause beside the effect.
@@ -22,6 +27,7 @@ added, retyped, newly required or no longer required, and enum changes), so the 
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -31,6 +37,7 @@ from referencing.exceptions import Unresolvable, Unretrievable
 
 from mcp_drifter.mutate._schema import enforceable
 from mcp_drifter.record.reader import read_session
+from mcp_drifter.record.redact import is_redaction_marker
 from mcp_drifter.record.schema import ToolCall, ToolDescriptor, ToolsList
 
 
@@ -62,6 +69,8 @@ class DiffResult:
     calls_at_risk: int
     calls_already_invalid: int
     calls_unchecked: int
+    calls_not_in_old: int = 0
+    calls_not_observed: int = 0
 
     @property
     def breaking(self) -> bool:
@@ -75,25 +84,41 @@ def _tool_from_wire(raw: object, source: Path) -> ToolDescriptor:
     return ToolDescriptor(name=raw["name"], description=str(raw.get("description") or ""), input_schema=schema if isinstance(schema, dict) else {})
 
 
-def load_manifest(path: Path, server: str) -> list[ToolDescriptor]:
-    """A `tools/list` result (`{"tools": [...]}`), a bare list of tools, or a recorded session (its latest `tools/list`
-    for `server`)."""
-    if path.suffix == ".jsonl":
-        try:
-            lists = [r for r in read_session(path) if isinstance(r, ToolsList) and r.server == server]
-        except (OSError, ValueError) as exc:
-            raise ManifestError(f"cannot read session {path}: {exc}") from exc
-        if not lists:
-            raise ManifestError(f"{path} recorded no tools/list for server {server!r}")
-        return list(lists[-1].tools_served)
+def _session_tools(path: Path, server: str) -> list[ToolDescriptor]:
     try:
-        document = json.loads(path.read_text(encoding="utf-8"))
+        lists = [r for r in read_session(path) if isinstance(r, ToolsList) and r.server == server]
     except (OSError, ValueError) as exc:
+        raise ManifestError(f"cannot read session {path}: {exc}") from exc
+    if not lists:
+        raise ManifestError(f"{path} recorded no tools/list for server {server!r}")
+    # What the server declared, not what the agent was served: a mutated run's session serves the mutated manifest.
+    return list(lists[-1].tools_raw)
+
+
+def load_manifest(path: Path, server: str) -> list[ToolDescriptor]:
+    """A `tools/list` result (`{"tools": [...]}`), a bare list of tools, or a recorded session (the latest `tools/list`
+    it recorded for `server`, as the server declared it). Told apart by content, not by the file's suffix."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
         raise ManifestError(f"cannot read manifest {path}: {exc}") from exc
-    tools = document.get("tools") if isinstance(document, dict) else document
-    if not isinstance(tools, list):
-        raise ManifestError(f"{path}: expected a tools/list result ({{\"tools\": [...]}}) or a list of tools")
-    return [_tool_from_wire(t, path) for t in tools]
+    try:
+        document = json.loads(text)
+    except ValueError:
+        document = None
+    if isinstance(document, list) or (isinstance(document, dict) and "tools" in document):
+        tools = document.get("tools") if isinstance(document, dict) else document
+        if not isinstance(tools, list):
+            raise ManifestError(f"{path}: \"tools\" must be a list")
+        return [_tool_from_wire(t, path) for t in tools]
+    if document is None:  # a session has one JSON record per line; anything else is not readable as either
+        try:
+            json.loads(text.lstrip().splitlines()[0] if text.strip() else "")
+        except ValueError as exc:
+            raise ManifestError(f"cannot read manifest {path}: {exc}") from exc
+    if isinstance(document, dict) and "record_type" not in document:
+        raise ManifestError(f"{path}: expected a tools/list result ({{\"tools\": [...]}}), a list of tools, or a session")
+    return _session_tools(path, server)
 
 
 def _properties(tool: ToolDescriptor) -> dict:
@@ -139,34 +164,66 @@ def manifest_changes(old: Sequence[ToolDescriptor], new: Sequence[ToolDescriptor
 
 
 def _violation(schema: dict, arguments: dict) -> str | None:
-    """Why `arguments` violate `schema` (a `required` error first), or None. Only called on an enforceable schema."""
+    """Why `arguments` violate `schema` (a `required` error first), or None. Only called on an enforceable schema.
+
+    An error about a redaction marker is ignored: the recorder replaced that value (`record/redact.py`), so whether
+    the real value met a pattern or a length is unknown, and judging the marker would invent breaks (found by audit:
+    a pattern on `api_key` broke every recorded call, and one already there hid a real break in the same call)."""
     try:
         validator = jsonschema.validators.validator_for(schema)(schema)
-        errors = sorted(validator.iter_errors(arguments), key=lambda e: (e.validator != "required", list(e.path), e.message))
+        errors = sorted(
+            (e for e in validator.iter_errors(arguments) if not is_redaction_marker(e.instance)),
+            key=lambda e: (e.validator != "required", [str(p) for p in e.path], e.message),
+        )
     except (jsonschema.SchemaError, Unresolvable, Unretrievable):
         return None
     return errors[0].message if errors else None
 
 
+def _undeclared(tool: ToolDescriptor, arguments: dict) -> list[str]:
+    """Argument names NEW neither declares nor explicitly accepts: not a property, not matched by `patternProperties`,
+    and only let through because `additionalProperties` is left open (absent or true)."""
+    schema = tool.input_schema
+    additional = schema.get("additionalProperties", True)
+    if additional is not True:
+        return []  # false rejects them (a break, found above); a schema declares them
+    raw_patterns = schema.get("patternProperties")
+    patterns: dict = raw_patterns if isinstance(raw_patterns, dict) else {}
+    declared = _properties(tool)
+    return sorted(k for k in arguments if k not in declared and not any(re.search(p, k) for p in patterns))
+
+
 def diff_manifests(
     old: Sequence[ToolDescriptor], new: Sequence[ToolDescriptor], session_paths: Sequence[Path], server: str
 ) -> DiffResult:
+    """Raises `ManifestError` for an unreadable session, or a corpus with no recorded call to `server` (found by
+    audit: a mistyped `--server` reported nothing and exited 0, a clean pass)."""
     old_by, new_by = {t.name: t for t in old}, {t.name: t for t in new}
     workflows: list[WorkflowImpact] = []
-    sessions = checked = broken = at_risk = already = unchecked = 0
+    sessions = checked = broken = at_risk = already = unchecked = not_in_old = not_observed = 0
     for path in session_paths:
-        calls = [r for r in read_session(path) if isinstance(r, ToolCall) and r.server == server]
+        try:
+            calls = [r for r in read_session(path) if isinstance(r, ToolCall) and r.server == server]
+        except (OSError, ValueError) as exc:
+            raise ManifestError(f"cannot read session {path}: {exc}") from exc
         if not calls:
             continue
         sessions += 1
         breaks: list[CallImpact] = []
         risks: list[CallImpact] = []
         for call in calls:
+            # Only what the real server answered: a replayed or synthesized result, and a protocol fault or an
+            # unanswered call, say nothing about whether the server accepted these arguments (found by audit; the
+            # replay store applies the same filter).
+            if call.result_provenance != "real" or call.fault or call.unanswered:
+                not_observed += 1
+                continue
             before = old_by.get(call.tool_name)
-            if before is None or (
-                enforceable(before.input_schema) and _violation(before.input_schema, call.arguments) is not None
-            ):
-                already += 1  # rejected before the change too (or a tool OLD never served)
+            if before is None:
+                not_in_old += 1  # OLD is partial or the wrong manifest: counted apart, never "already invalid"
+                continue
+            if enforceable(before.input_schema) and _violation(before.input_schema, call.arguments) is not None:
+                already += 1  # rejected before the change too
                 continue
             checked += 1
             after = new_by.get(call.tool_name)
@@ -180,7 +237,7 @@ def diff_manifests(
             if reason is not None:
                 breaks.append(CallImpact(call.seq, call.tool_name, reason))
                 continue
-            undeclared = sorted(set(call.arguments) - _properties(after).keys())
+            undeclared = _undeclared(after, call.arguments)
             if undeclared:
                 names = ", ".join(repr(p) for p in undeclared)
                 risks.append(CallImpact(
@@ -191,4 +248,9 @@ def diff_manifests(
         at_risk += len(risks)
         if breaks or risks:
             workflows.append(WorkflowImpact(path, breaks, risks))
-    return DiffResult(manifest_changes(old, new), workflows, sessions, checked, broken, at_risk, already, unchecked)
+    if not sessions:
+        raise ManifestError(f"no recorded call to server {server!r} in the corpus (check --server)")
+    return DiffResult(
+        manifest_changes(old, new), workflows, sessions, checked, broken, at_risk, already, unchecked, not_in_old,
+        not_observed,
+    )

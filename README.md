@@ -375,8 +375,10 @@ OLD and NEW can each be a `tools/list` result (`{"tools": [...]}`), a plain list
 or a recorded session. Every recorded call that was valid against OLD is checked against
 NEW. A call to a removed tool, or one NEW's input schema rejects (for example a renamed
 required parameter), BREAKS its workflow. A call that sends a parameter NEW no longer
-declares, but still accepts, is AT RISK. Calls that were already invalid, and calls whose
-new schema cannot be checked, are counted but not blamed on the change. Exit codes: `0` no
+declares, but still accepts, is AT RISK. Calls that were already invalid, calls to a tool OLD
+does not serve, calls the real server did not answer, and calls whose new schema cannot be
+checked are counted but not blamed on the change; an error about a redacted value is ignored.
+A corpus with no recorded call to `--server` is an error, not a pass. Exit codes: `0` no
 workflow breaks, `1` at least one does, `4` an input could not be read.
 
 ### Telling Drifter what success looks like
