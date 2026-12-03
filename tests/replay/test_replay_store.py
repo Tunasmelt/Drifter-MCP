@@ -683,3 +683,14 @@ def test_the_semantic_tier_also_resolves_a_renamed_tool_under_its_old_name():
     )
     hit = store.lookup("srv", "newName", {"b": 1}, inverse_tool_name="old_name")
     assert hit is not None and hit.match_tier == "semantic"
+
+
+# --- F-62 (v1.5 P4): a parameter made required resolves by dropping it ----------------------------------------------
+
+
+def test_a_now_required_parameter_the_recording_lacked_is_dropped_for_an_inverse_hit():
+    store = _golden_store()
+    call = next(c for c in _golden_calls() if c.tool_name == "read_text_file")
+    hit = store.lookup(call.server, "read_text_file", {**call.arguments, "head": 1}, inverse_param_map={"head": ""})
+    assert hit is not None and (hit.match_tier, hit.result_shape) == ("inverse", call.result_shape)
+    assert store.lookup(call.server, "read_text_file", {**call.arguments, "head": 1}) is None

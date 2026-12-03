@@ -321,6 +321,15 @@ def render_run_result(result: RunResult) -> str:
                 )
         else:
             lines.append("            no mutated call used the renamed tool's new name")
+    elif result.operator == "param_now_required":
+        # F-62: the inverse tier is a call that supplied the now-required parameter (dropped to match the recording).
+        if mutated_tiers.get("inverse"):
+            lines.append(
+                f"            {mutated_tiers['inverse']} of {mutated_hits} mutated call(s) supplied the now-required "
+                f"parameter (inverse tier)"
+            )
+        else:
+            lines.append("            no mutated call supplied the now-required parameter")
     elif mutated_tiers.get("inverse"):
         lines.append(
             f"            {mutated_tiers['inverse']} of {mutated_hits} mutated call(s) used the mutation's "

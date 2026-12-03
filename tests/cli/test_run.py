@@ -1212,3 +1212,81 @@ def test_run_run_names_the_rename_warns_on_a_no_op_and_refuses_a_bad_tool(tmp_pa
         dry("nope")
     with pytest.raises(ConfigError, match=re.escape("--tool only applies to --operator tool_removal or tool_rename")):
         dry("write_file", operator="parameter_rename")
+
+
+# --- F-62 (v1.5 P4): the param_now_required operator ----------------------------------------------------------------
+
+
+def _required_run(tmp_path, read_spec: str, repeats: int):
+    calls = _golden_calls()[:3]  # list_directory, search_files, read_text_file
+    specs = [_spec(c.tool_name, c.arguments) for c in calls[:2]] + [read_spec + json.dumps(calls[2].arguments)]
+    return run_mutation_comparison(
+        task_id="required", prompt="", fixture=_task_corpus(tmp_path, 3), server_name=GOLDEN_SERVER,
+        agent_command=[sys.executable, str(SCRIPTED_AGENT), *specs], operator="param_now_required",
+        rename_param=("read_text_file", "head"),
+        assertions=TaskAssertions(calls=("list_directory", "search_files", "read_text_file")),
+        session_dir=tmp_path / "runs", raw_dir=tmp_path / "raw", repeats=repeats, timeout_s=30.0, adaptive=False,
+    )
+
+
+def test_param_now_required_an_agent_that_supplies_the_parameter_replays_through_the_inverse_tier(tmp_path):
+    """The adapting agent reads the served schema and supplies `head`, which the corpus never recorded: replay drops it
+    and answers from the recording (inverse tier), so the adaptation is scored, and is unaffected on every axis."""
+    from mcp_drifter.cli.report_format import compute_exit_code
+
+    result = _required_run(tmp_path, "ADAPT:read_text_file|", repeats=5)
+    assert [(e.tool_name, e.before, e.after) for e in result.mutation_log] == [("read_text_file", "head", "head (required)")]
+    assert result.mutated.valid_runs == 5
+    assert result.mutated.match_tier_breakdown["inverse"] == 5
+    assert result.mutated.dominant_path == result.baseline.dominant_path
+    assert (result.baseline_task.verdict, result.mutated_task.verdict) == ("PASS", "PASS")
+    assert result.effect.verdict in ("NO_REGRESSION", "INCONCLUSIVE")
+    assert result.safety.verdict == "NO_VIOLATION"
+    assert compute_exit_code(result) == 0
+
+
+def test_param_now_required_an_agent_that_omits_the_parameter_is_rejected_and_fails_its_task(tmp_path):
+    result = _required_run(tmp_path, "read_text_file|", repeats=3)
+    for path in result.mutated.valid_session_paths:
+        reads = [r for r in read_session(path) if isinstance(r, ToolCall) and r.tool_name == "read_text_file"]
+        assert [(r.fault, r.fault_code) for r in reads] == [(True, -31003)]
+    assert result.mutated_task.verdict == "FAIL"
+
+
+def test_param_flag_names_the_property_for_param_now_required_too(tmp_path):
+    config_path = _write_config(tmp_path, VALID_YAML_NO_AGENT + '\nagent:\n  command: ["echo", "hi"]\n')
+    out = io.StringIO()
+    run_run(
+        config_path=config_path, fixture=_task_corpus(tmp_path, 3), server_name=GOLDEN_SERVER, task_id="t",
+        prompt="p", operator="param_now_required", param="read_text_file.head", runs_dir=tmp_path / "runs",
+        output_stream=out, dry_run=True,
+    )
+    assert "param_now_required will require: read_text_file.head\n" in out.getvalue()
+    out = io.StringIO()
+    run_run(
+        config_path=config_path, fixture=_task_corpus(tmp_path, 3), server_name=GOLDEN_SERVER, task_id="t",
+        prompt="p", operator="param_now_required", param="search_files.excludePatterns", runs_dir=tmp_path / "runs",
+        output_stream=out, dry_run=True,
+    )
+    # search_files was recorded WITHOUT excludePatterns, so requiring it is a real change: no no-op warning.
+    assert "no-op" not in out.getvalue()
+    with pytest.raises(ConfigError, match=re.escape("--param read_text_file.path: 'read_text_file.path' is already required")):
+        run_run(
+            config_path=config_path, fixture=_task_corpus(tmp_path, 3), server_name=GOLDEN_SERVER, task_id="t",
+            prompt="p", operator="param_now_required", param="read_text_file.path", runs_dir=tmp_path / "runs",
+            output_stream=io.StringIO(), dry_run=True,
+        )
+
+
+def test_requiring_a_parameter_of_a_tool_no_recorded_call_used_warns_it_is_a_no_op(tmp_path):
+    config_path = _write_config(tmp_path, VALID_YAML_NO_AGENT + '\nagent:\n  command: ["echo", "hi"]\n')
+    out = io.StringIO()
+    run_run(
+        config_path=config_path, fixture=_task_corpus(tmp_path, 3), server_name=GOLDEN_SERVER, task_id="t",
+        prompt="p", operator="param_now_required", param="directory_tree.excludePatterns",
+        runs_dir=tmp_path / "runs", output_stream=out, dry_run=True,
+    )
+    assert (
+        "warning: every recorded call to directory_tree already sent excludePatterns, or none was recorded, "
+        "so requiring it cannot change what the agent does: this run tests nothing (a no-op)\n"
+    ) in out.getvalue()

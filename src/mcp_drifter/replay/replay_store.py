@@ -59,6 +59,11 @@ class RecordedResponse:
     match_tier: MatchTier
 
 
+# F-62: an inverse_param_map value meaning "drop this key" (a property param_now_required made required, which the
+# recorded call did not send). No JSON-Schema property is named "".
+DROP_ON_INVERSE = ""
+
+
 def replay_key(server: str, tool_name: str, arguments: dict) -> str:
     """`sha256(server + tool + canonical_json(args))` — docs/SPEC.md §7 tier 1.
 
@@ -237,7 +242,13 @@ class ReplayStore:
         if exact_hit is not None:
             return exact_hit
         if inverse_param_map:
-            de_mutated_args = {inverse_param_map.get(k, k): v for k, v in arguments.items()}
+            # F-62: a parameter mapped to DROP_ON_INVERSE ("") was made required by param_now_required; the recorded
+            # call lacked it, so it is dropped rather than renamed.
+            de_mutated_args = {
+                inverse_param_map.get(k, k): v
+                for k, v in arguments.items()
+                if inverse_param_map.get(k, k) != DROP_ON_INVERSE
+            }
             inverse_hit = self._index.get(replay_key(server, tool_name, de_mutated_args))
             if inverse_hit is not None:
                 return replace(inverse_hit, match_tier="inverse")
