@@ -720,6 +720,7 @@ drifter coverage        corpus coverage and optional coverage curve
 drifter fixture capture capture approved read-only response fixtures
 drifter fixture check   check response fixtures against the real server
 drifter replay-serve    serve a recorded manifest over stdio
+drifter diff OLD NEW    recorded workflows a tools/list change breaks   [v1.5 P6, F-65; offline]
 drifter auth login      interactive OAuth login for one url server      [0.3.0, F-43]
 drifter auth status     stored-token state per server (never the token) [0.3.0, F-43]
 drifter auth logout     delete stored tokens for one server             [0.3.0, F-43]
@@ -749,6 +750,7 @@ release first. Every command and command group supports `-h` and `--help`.
 | `auth logout` | `server`, `--config` |
 | `tasks mine` | `--config`, `--server`, `--runs-dir`, `--output` |
 | `tasks approve` | `task_id`, `--config`, `--file` |
+| `diff` (v1.5 P6, F-65) | `old`, `new`, `--fixture`, `--server` |
 | `replay-serve` | `--fixture`, `--server`, `--runs-dir`, `--raw-dir`, `--mutate` (also `tool_removal`, F-60, `tool_rename`, F-61, `param_now_required`, F-62, and `type_or_enum_change`, F-63), `--seed` |
 
 `run --force` is still accepted and prints a warning to stderr. Each run
@@ -770,7 +772,9 @@ that status from the recorded exclusions.
 Argument parsing errors exit `2`. `fixture capture` and `fixture check` apply
 `policy.destructive` before making live tool calls. Capture exits `1` if it
 captures no entries or encounters any live errors and still writes entries it
-captured successfully. Check exits `1` when a fixture needs attention. `score`
+captured successfully. Check exits `1` when a fixture needs attention. `diff` (F-65) exits `0` when no recorded workflow
+breaks, `1` when one does, and `4` on an unreadable manifest or corpus; it makes no network
+request. `score`
 exits `0` on success and `4` on config errors.
 
 ## 13. Report format
