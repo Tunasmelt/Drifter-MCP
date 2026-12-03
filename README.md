@@ -17,6 +17,10 @@ offers **experimental** structural mutation and offline replay of the tool inter
 > ([limitation 20](https://github.com/Tunasmelt/Drifter-MCP/blob/master/docs/SPEC.md)).
 > That is one task, one operator, 4 runs per arm, and it shows capability preservation
 > being measured correctly — not yet that a real breaking change is detected.
+>
+> `--replay-recorded-payloads` (experimental, opt-in) serves the responses you already
+> recorded, read from `.drifter/raw/*.frames`, instead of authored ones. See
+> [Content-aware replay](#content-aware-replay).
 
 Console command: `drifter`. Install with `uv tool install mcp-drifter` — see
 [Install](#install).
@@ -305,6 +309,22 @@ supported, while semantic matches deliberately receive no authored payload. The 
 may contain sensitive test data, so keep it synthetic or sanitized and review it before
 committing. Calls served this way are recorded with `authored_fixture` provenance and
 cannot later be indexed as observed server responses.
+
+### Content-aware replay
+
+`--replay-recorded-payloads` (experimental, off by default) serves each recorded call's
+real response, read from the `.frames` file `drifter observe` wrote beside its session
+(`.drifter/raw/`, `$DRIFTER_RAW_DIR`, or next to the session file). Nothing new is
+recorded. Each payload is redacted again as it is loaded, with the current rules, so a
+recording made before 1.0.1 gets the key-name and token rules too. A frame that does not
+match its recorded call, or that holds image, audio or other binary content, is not used,
+and that call stays shape-only. When a request was recorded more than once, the latest
+recording is served. Before running,
+`drifter run` prints a warning and how many recorded calls it can serve with content.
+Authored fixtures take precedence. The agent under test sees what your tools returned, so
+keep the run, its experiment directory and its recordings on your machine.
+`--replay-discovered-values` is deprecated in favour of this flag and will be removed in the
+next minor release.
 
 `--fixture` takes as many recorded sessions as you have — individual files,
 directories of them, or a mix — and replays from all of them at once. **Point it at

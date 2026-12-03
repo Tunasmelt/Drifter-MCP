@@ -109,9 +109,10 @@ usage: drifter run [-h] [--config CONFIG] --fixture FIXTURE [FIXTURE ...] --serv
                    [--operator {description_update,tool_addition,parameter_rename,tool_removal,tool_rename,param_now_required,type_or_enum_change}]
                    [--param TOOL.PARAM] [--tool NAME] [--runs-dir RUNS_DIR]
                    [--seed SEED] [--replay-discovered-values]
-                   [--response-fixture RESPONSE_FIXTURE] [--force] [--repeats REPEATS]
-                   [--timeout TIMEOUT] [--yes] [--no-adaptive] [--fail-on-unknown]
-                   [--dry-run] [--budget BUDGET] [--max-wall-time MAX_WALL_TIME_S]
+                   [--replay-recorded-payloads] [--response-fixture RESPONSE_FIXTURE]
+                   [--force] [--repeats REPEATS] [--timeout TIMEOUT] [--yes]
+                   [--no-adaptive] [--fail-on-unknown] [--dry-run] [--budget BUDGET]
+                   [--max-wall-time MAX_WALL_TIME_S]
 
 options:
   -h, --help            show this help message and exit
@@ -135,9 +136,15 @@ options:
   --runs-dir RUNS_DIR   Where to write new session JSONL, bypassing drifter.yaml
   --seed SEED           Mutation seed (reproducible)
   --replay-discovered-values
-                        R0/limitation 17: replay hands back the argument values this
-                        corpus witnessed being used after each call, so a replayed
-                        agent can rebuild the arguments it built live (experimental)
+                        Deprecated (removed in the next minor release; use --replay-
+                        recorded-payloads). R0/limitation 17: replay hands back the
+                        argument values this corpus witnessed being used after each
+                        call (experimental)
+  --replay-recorded-payloads
+                        Serve each recorded response's payload, read from the corpus's
+                        local .frames files, so an agent that reads results stays on
+                        its recorded path (experimental; payloads may hold sensitive
+                        data, keep the run local)
   --response-fixture RESPONSE_FIXTURE
                         Explicit YAML CallToolResult payloads for exact recorded
                         requests (experimental; may contain sensitive test data)

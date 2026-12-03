@@ -6,6 +6,52 @@ not just a diff.
 
 ---
 
+## v1.5 P5: F-64 content-aware replay, opt-in
+
+`drifter run --replay-recorded-payloads` serves each recorded `tools/call` response's real
+payload, read from the corpus's existing `.frames` files (`replay/recorded_payloads.py`), so an
+agent that builds its next call from what a tool returned stays on its recorded path (SPEC §15
+limitation 17). No new recording mode (DEC-035).
+
+The DEC-035 gate reads "only after 1.0.1's redaction fix". That fix (F-53) is merged, so this is
+built now; 1.0.1 itself is not yet published, so F-64 ships no earlier than 1.0.1. Frames written
+by 1.0.0 predate the fix, so every payload is redacted again with the current rule as it is
+loaded: the gate then holds for older recordings too, without rewriting them.
+
+How a payload is chosen: `ToolCall.raw_frame_offset` is the response frame's byte offset. The
+frame there must be a response with a `result`, parse as a `CallToolResult`, and have exactly the
+record's `result_shape`; otherwise the call is counted as unusable and stays shape-only. Only real,
+non-fault calls to the named server are read. Frames are looked for beside the session, then in
+`$DRIFTER_RAW_DIR`, then in observe's `<runs>/../raw`. Authored fixtures (`--response-fixture`)
+win (`AuthoredResponses.lookup_source`); a served recorded payload stays an ordinary `real` HIT,
+because the frozen record schema's `ResultProvenance` cannot take a new value in 1.x.
+
+Opt-in and visible: the preview prints a startup warning and "recorded payloads: N of M recorded
+call(s) can be served with their content", naming calls with no frames file or a mismatched
+frame. `experiment.json` gains a `recorded_payloads` key (paths and sha256) only when the flag is
+on, so other experiments and archived reports are unchanged. Kill criterion: loading happens in
+one place, behind the flag; a test asserts no payload is served without it, and fails if the gate
+is removed.
+
+Fixed before merge after a fresh-eyes audit, each with a red test. A repeated request served the
+first recording in file-name order while the replay HIT came from the latest one, so a call that
+failed and then succeeded replayed the stale error: payloads now follow `ReplayStore`'s rule
+(sessions by `started_at`, last writer wins). The shape check alone accepted a same-shaped response
+from another session's frames: the frame must now answer a `tools/call` request naming the record's
+tool with its redacted arguments. An authored fixture on the inverse-mapped key lost to a recorded
+payload on the exact key: authored keys are now tried on both first. Payloads with image, audio or
+blob content are not served (redaction's entropy rule corrupts base64), and are counted in the
+preview. `.frames` paths are resolved before `experiment.json` records them. Known, not changed:
+`$DRIFTER_RAW_DIR` is read relative to the current directory (observe anchors it to drifter.yaml),
+and `drifter replay-serve` has no such flag yet.
+
+Corpus facts (`--replay-discovered-values`) are deprecated under F-49: the flag still works and
+now prints a deprecation warning; it is removed in the next minor release.
+
+Exit test: `tests/cli/test_recorded_payloads_e2e.py`. Against a corpus written by
+`SessionRecorder`, the content-dependent agent passes both arms at fidelity 1.0 with the flag;
+without it, it receives empty content, misses, and fails.
+
 ## v1.5 P4: F-63 `type_or_enum_change` operator (P4's operators complete)
 
 `--operator type_or_enum_change [--param TOOL.PARAM]` (also `replay-serve --mutate

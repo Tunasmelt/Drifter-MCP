@@ -34,6 +34,9 @@ filesystem and network access. The relevant boundaries are:
   annotation values, schema values, and raw payload values. Ordinary values such
   as a customer name in a tool result or a path in an argument remain visible.
   Treat `.drifter/raw/` as holding everything your tools returned, and don't share it.
+  `drifter run --replay-recorded-payloads` (opt-in, off by default) reads these payloads
+  back and serves them to the agent under test, locally. It redacts each payload again on
+  load and warns before running; it never sends them anywhere else.
   **Fixed in 1.0.1 (F-53):** in 1.0.0, redaction did not look at key names, so a value
   under `password`, `api_key` or `client_secret` was written as-is, and AWS access key ids,
   GitHub and Slack tokens and Google API keys were not recognized. 1.0.1 redacts both.

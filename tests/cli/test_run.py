@@ -1354,3 +1354,28 @@ def test_run_run_names_the_type_change_and_warns_on_a_no_op(tmp_path):
     ) in dry("read_text_file.head")
     with pytest.raises(ConfigError, match=re.escape("--param edit_file.dryRun: no transform in the closed set applies")):
         dry("edit_file.dryRun")
+
+
+def test_run_run_warns_before_serving_recorded_payloads_and_says_how_many_it_can(tmp_path):
+    """F-64: the startup warning and the coverage line come before anything runs; the deprecated flag says so."""
+    config_path = _write_config(tmp_path, VALID_YAML_NO_AGENT + '\nagent:\n  command: ["echo", "hi"]\n')
+
+    def dry(**flags):
+        out = io.StringIO()
+        run_run(
+            config_path=config_path, fixture=_task_corpus(tmp_path, 3), server_name=GOLDEN_SERVER, task_id="t",
+            prompt="p", operator="description_update", runs_dir=tmp_path / "runs", output_stream=out, dry_run=True,
+            **flags,
+        )
+        return out.getvalue()
+
+    output = dry(replay_recorded_payloads=True)
+    assert "warning: --replay-recorded-payloads serves the agent the response payloads recorded in this corpus's " in output
+    # The golden corpus was committed without its raw mirror, so nothing can be served with content.
+    assert "recorded payloads: 0 of 3 recorded call(s) can be served with their content (3 have no .frames file: served shape-only)\n" in output
+    assert "--replay-recorded-payloads" not in dry()
+    assert "deprecated" not in dry()
+    assert (
+        "warning: --replay-discovered-values (corpus facts) is deprecated and will be removed in the next minor release; "
+        "use --replay-recorded-payloads, which serves the recorded responses themselves\n"
+    ) in dry(replay_discovered_values=True)

@@ -79,6 +79,7 @@ def write_experiment_settings(
     replay_discovered_values: bool,
     param: str | None = None,
     tool: str | None = None,
+    recorded_payloads: Sequence[Path] | None = None,
 ) -> dict:
     settings = {
         "experiment_id": experiment_dir.name,
@@ -114,6 +115,9 @@ def write_experiment_settings(
     # it either way).
     if tool is not None:
         settings["tool"] = tool
+    # F-64: the .frames files whose payloads `--replay-recorded-payloads` served. Written only when the flag was on.
+    if recorded_payloads is not None:
+        settings["recorded_payloads"] = [{"path": str(p), "sha256": _sha256(p)} for p in recorded_payloads]
     experiment_dir.mkdir(parents=True, exist_ok=True)
     (experiment_dir / EXPERIMENT_FILE).write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
     return settings

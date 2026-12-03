@@ -1997,8 +1997,10 @@ not Drifter.
 - Kill: an operator that needs free text is dropped, not loosened.
 
 **P5 — content-aware replay, opt-in (F-64)**
-- [ ] Gated on F-53 having shipped (DEC-035). Payloads from existing `.frames`; opt-in;
-      local only; startup warning. Corpus facts deprecated for one minor release.
+- [x] Gated on F-53 having shipped (DEC-035). Payloads from existing `.frames`; opt-in;
+      local only; startup warning. Corpus facts deprecated for one minor release. *Built:
+      F-64, `--replay-recorded-payloads`. F-53 is merged but 1.0.1 is not yet published, so
+      this ships no earlier than 1.0.1; payloads are re-redacted on load for older frames.*
 - Exit test: a content-dependent task stays on path with the flag and not without it.
 - Kill: if any payload can be served without the flag, stop.
 

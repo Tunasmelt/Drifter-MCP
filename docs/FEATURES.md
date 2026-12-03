@@ -78,7 +78,7 @@ table and docs/PHASES.md for gate-level narrative.
 | F-61 | `tool_rename` operator | ✅ Built (v1.5 P4) | `--operator tool_rename [--tool NAME]`: snake_case -> camelCase tool name; inverse tier resolves the new name; mutated paths and assertions read in original names |
 | F-62 | `param_now_required` operator | ✅ Built (v1.5 P4) | `--operator param_now_required [--param TOOL.PARAM]`; omitting it is -31003; supplying it replays via the inverse tier (the key is dropped) |
 | F-63 | `type_or_enum_change` operator | ✅ Built (v1.5 P4) | Closed set: `enum_drop_last`, `number_to_integer`, `string_to_array` (inverse unwraps a one-element array); `--param TOOL.PARAM` |
-| F-64 | Content-aware replay (opt-in) | ❌ Not built (v1.5 P5) | Review R5; gated on F-53 (DEC-035) |
+| F-64 | Content-aware replay (opt-in) | ✅ Built (v1.5 P5) | Review R5; gated on F-53 (DEC-035) |
 | F-65 | `drifter diff OLD NEW` | ❌ Not built (v1.5 P6) | Server-author mode; no agent, no network |
 | F-66 | Next-real-version comparison | ❌ Not built (v1.5 P6) | Read-only `tools/list` only |
 | F-67 | GitHub Action | ❌ Not built (v1.5 P7) |  |
@@ -1591,6 +1591,16 @@ already recorded.
 **Depends on:** F-53.
 **Done when:** a content-dependent task stays on the recorded path with the flag and not
 without it; no payload is served without the flag.
+
+*Built (v1.5 P5).* `drifter run --replay-recorded-payloads`; `replay/recorded_payloads.py`.
+The frame at a call's `raw_frame_offset` (its response) is served only if it answers a
+`tools/call` for the record's tool and arguments with the record's `result_shape`, holds no
+binary content, and is redacted again on load (a 1.0.0 frame predates F-53). A repeated request
+serves its latest recording, as the replay HIT does.
+Authored fixtures win; a served payload stays a `real` HIT (the record schema is frozen).
+The preview warns and counts servable calls; `experiment.json` lists the `.frames` files
+used, with hashes. `--replay-discovered-values` warns that it is deprecated. Tests:
+`tests/replay/test_recorded_payloads.py`, `tests/cli/test_recorded_payloads_e2e.py`.
 
 ### F-65 `drifter diff OLD NEW` (v1.5 P6)
 
