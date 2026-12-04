@@ -1,0 +1,58 @@
+F-54 validation study, tool_removal and param_now_required cells (docs/PHASES.md v1.5 P1). Written and committed
+before any run of this study. 2026-12-04. The F-54 rule was pre-registered in docs/SPEC.md §8 (#27) and implemented
+in #28; the parameter_rename cell is in ../../f54_validation/ and is not changed. These two cells waited for their
+real operators (F-60, F-62; resolution (b) of the F-54 pre-registration, docs/PHASES.md).
+
+Question, per cell: does the Behavior verdict, under the F-54 rule, detect a planted regression, and does it raise
+false alarms on a client that adapts?
+
+Server: harness/study_orders_server.py: find_order(customer), get_order(order_id, currency="USD"), and
+get_order_total(order_id), a second way to the same total. (tests/fixtures/orders_server.py has no optional parameter
+and no second way to the total.) Corpus: three live `drifter observe` sessions, recorded fresh by the runner:
+find_order -> get_order twice, find_order -> get_order_total once, so the path of interest P chosen from the corpus is
+find_order -> get_order. Authored response fixture: the three calls' answers (run_study.authored_fixture).
+Subject: harness/study_client.py. Per run, with probability q (seeded per experiment and run), it ignores the served
+manifest (the old contract); otherwise it reads it and follows it.
+  - planted_regression: q = 0.7
+  - control: q = 0.0 (always follows the served manifest)
+
+Cells:
+  - tool_removal --tool get_order. Old contract: keeps calling get_order, is refused (-31004), gives up. Follows:
+    get_order_total.
+  - param_now_required --param get_order.currency. Old contract: omits currency, is refused (-31003), gives up.
+    Follows: supplies currency "USD".
+Design, per cell: K = 20 independent experiments per subject; each is one `drifter run` (run_mutation_comparison)
+with --repeats 20 --no-adaptive (N = 20 runs per arm), rule f54 (what `drifter run` uses). Seeds
+"<cell>:<subject>:<k>", k = 0..19. Oracle: answer_matches \btotal: 1240 dollars\b only (a `calls` assertion naming
+get_order would fail the tool_removal control by construction).
+
+Primary measure, per cell and subject: the share of experiments whose Behavior verdict is REGRESSION, with a Wilson
+95% interval. Planted_regression's share is the DETECTION rate; control's share is the FALSE-ALARM rate.
+Secondary: the share with exit code 1 or 2 (Behavior regression or task failure); the share with mutated TASK FAIL and
+baseline TASK not FAIL.
+
+Predictions, stated before running, with their mechanisms:
+  - tool_removal: detection HIGH (20/20) and false alarms HIGH (20/20). A call answered -31004 is not a step on the
+    path (evaluate/baseline.py _tool_path), so an old-contract run's path is find_order alone; a following run's is
+    find_order -> get_order_total. Both leave P and both stay valid (get_order_total is recorded; -31004 is outside
+    replay fidelity), so the mutated share on P is 0 for BOTH subjects and Behavior cannot tell the regression from
+    correct adaptation. The task oracle should separate them: mutated TASK FAIL for planted_regression, PASS for
+    control.
+  - param_now_required: detection LOW (0/20) and false alarms LOW (0/20). A call answered -31003 stays on the path,
+    so an old-contract run walks P unchanged and stays valid, exactly as in the parameter_rename cell; a following run
+    matches the recording by the operator's inverse (currency dropped). The task oracle should catch the planted
+    regression in every experiment and pass the control.
+
+Kill criteria (docs/PHASES.md v1.5 P1): if Behavior detection is below 50% with >= 20 runs per arm, that operator's
+Behavior verdict is labelled experimental in the report (param_now_required already carries the label, from its
+mechanism, SPEC §15 limitation 29: the measured rate is then recorded against it). Added here, before running: if the
+control's false-alarm rate is 50% or more, that operator's Behavior verdict is labelled experimental in the same way,
+because a REGRESSION it reports then does not tell a regressing agent from an adapting one. Labels are a follow-up
+slice.
+
+Harness check before this was written (disclosed): the runner was smoke-run with N = 2 per arm and seed indexes 900 and
+901 (outside 0..19); at N = 2 every Behavior verdict is UNKNOWN (below calibration.min_valid_runs), so no Behavior
+result was seen. It showed the corpus records and both cells replay, and that the alternative tool's first name,
+`order_total`, was classified 'unknown' risk by the safety policy (a SAFETY VIOLATION, exit 3, on every control run);
+it was renamed get_order_total, which the policy classifies like get_order. Nothing from the smoke run is kept.
+Results are reported as measured. No re-runs, no change of K, N, q, seeds, server or client after the first run.

@@ -1953,7 +1953,11 @@ not Drifter.
       `tests/fixtures/experiments/f54_validation/harness/PREREGISTRATION.txt` (K = 20 experiments per
       subject, N = 20 runs per arm; planted regression q = 0.7 vs an always-adapting control;
       predicted LOW Behavior detection, with the mechanism stated). The removed-tool and
-      required-parameter cells wait for F-60 / F-62.
+      required-parameter cells waited for F-60 / F-62; *pre-registered 2026-12-04, before any run:*
+      `tests/fixtures/experiments/f54_validation_p4/harness/PREREGISTRATION.txt` (same K, N and q;
+      a server with an optional parameter and a second way to the total; predicted: `tool_removal`
+      detection HIGH and false alarms HIGH, `param_now_required` both LOW, mechanisms stated; a
+      false-alarm rate of 50% or more also labels the operator experimental).
       **`parameter_rename` result (run on the protocol's merge, 0595a6a; evidence
       `tests/fixtures/experiments/f54_validation/results.json`, recomputed by
       `tests/evaluate/test_f54_validation_evidence.py`): prediction confirmed.** Behavior detection

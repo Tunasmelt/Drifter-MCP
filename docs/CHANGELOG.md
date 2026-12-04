@@ -6,6 +6,31 @@ not just a diff.
 
 ---
 
+## v1.5 P1: planted-regression study, tool_removal and param_now_required cells pre-registered
+
+The two cells of the planted-regression study that waited for their operators (F-60, F-62) are
+pre-registered, before any run, in
+`tests/fixtures/experiments/f54_validation_p4/harness/PREREGISTRATION.txt`. Same design as the
+`parameter_rename` cell (K = 20 experiments per subject, N = 20 runs per arm, planted q = 0.7
+against an always-adapting control, rule f54); the run and its results are the next slice, on this
+merge's commit.
+
+- **A new server, not the release-gate one.** `orders_server.py` has no optional parameter (nothing
+  for `param_now_required` to require) and no second way to the total, so an agent that adapts to
+  `tool_removal` could only give up and would look like the regression. The study server adds
+  `get_order(..., currency="USD")` and `get_order_total(order_id)`; the corpus records the second
+  tool once, off the path of interest.
+- **Predictions, with mechanisms.** `tool_removal`: Behavior flags both subjects (a refused call to
+  a removed tool is not a path step, and correct adaptation also leaves the path), so it cannot
+  tell a regression from adaptation. `param_now_required`: Behavior flags neither (a schema-refused
+  call stays on the path, as in `parameter_rename`). The task oracle is predicted to separate both.
+- **One criterion added before running:** a control false-alarm rate of 50% or more labels that
+  operator's Behavior verdict experimental, as low detection already does.
+- **Disclosed harness check:** a smoke run at N = 2 (seed indexes 900 and 901, outside the study's;
+  every Behavior verdict UNKNOWN, so no Behavior result was seen) found the alternative tool's first
+  name, `order_total`, classified 'unknown' risk (a safety violation on every control run); it is
+  `get_order_total`. `tests/evaluate/test_f54_p4_harness.py` pins the design.
+
 ## v1.5 P7: F-67 GitHub Action
 
 The repository is a composite GitHub Action (`action.yml`, `action/drifter_action.py`). It
