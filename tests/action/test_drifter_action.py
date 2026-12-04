@@ -250,7 +250,8 @@ def test_unknown_axes_are_named_once_each():
     "TASK      PASS\n" + "`" * 40_000 + "\n" + "x" * 30_000 + "\n",  # the fence itself is huge
     "TASK      PASS\n" + ("→ é 漢 \n" * 30_000),  # multi-byte: a character count would undercount
     "TASK      PASS\n" + "x" * 100_000,  # no newline to cut at
-])
+], ids=["many-verdicts", "huge-fence", "multi-byte", "one-long-line"])  # short ids: Windows caps an env var (and so
+# PYTEST_CURRENT_TEST, which carries the id) at 32,767 characters
 def test_the_comment_never_exceeds_the_byte_limit(output):
     """Found by audit: a large frame made the room negative and the body ballooned past GitHub's limit."""
     body = action.render_comment("run", 0, output, comment_id="x", fail_on_unknown=False)
