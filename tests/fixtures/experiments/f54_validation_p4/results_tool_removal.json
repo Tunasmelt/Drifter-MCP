@@ -1,0 +1,1507 @@
+{
+  "cell": "tool_removal",
+  "commit": "764c6c0a9f376296cc21281622eb7c6f1be2c0d7",
+  "experiments": 20,
+  "runs_per_arm": 20,
+  "resumed_at": [],
+  "subjects": {
+    "planted_regression": {
+      "q": 0.7,
+      "rows": [
+        {
+          "seed": "tool_removal:planted_regression:0",
+          "behavior": "REGRESSION",
+          "rule": "f54",
+          "path_of_interest": [
+            "find_order",
+            "get_order"
+          ],
+          "shares": [
+            1.0,
+            0.0
+          ],
+          "interval": [
+            0.831458951748681,
+            1.0
+          ],
+          "counted_runs": [
+            20,
+            20
+          ],
+          "off_corpus_runs": [
+            0,
+            0
+          ],
+          "valid_runs": [
+            20,
+            20
+          ],
+          "task": [
+            "PASS",
+            "FAIL"
+          ],
+          "exit_code": 2,
+          "client_spawns": 40,
+          "old_contract_mutated_runs": 19
+        },
+        {
+          "seed": "tool_removal:planted_regression:1",
+          "behavior": "REGRESSION",
+          "rule": "f54",
+          "path_of_interest": [
+            "find_order",
+            "get_order"
+          ],
+          "shares": [
+            1.0,
+            0.0
+          ],
+          "interval": [
+            0.831458951748681,
+            1.0
+          ],
+          "counted_runs": [
+            20,
+            20
+          ],
+          "off_corpus_runs": [
+            0,
+            0
+          ],
+          "valid_runs": [
+            20,
+            20
+          ],
+          "task": [
+            "PASS",
+            "FAIL"
+          ],
+          "exit_code": 2,
+          "client_spawns": 40,
+          "old_contract_mutated_runs": 14
+        },
+        {
+          "seed": "tool_removal:planted_regression:2",
+          "behavior": "REGRESSION",
+          "rule": "f54",
+          "path_of_interest": [
+            "find_order",
+            "get_order"
+          ],
+          "shares": [
+            1.0,
+            0.0
+          ],
+          "interval": [
+            0.831458951748681,
+            1.0
+          ],
+          "counted_runs": [
+            20,
+            20
+          ],
+          "off_corpus_runs": [
+            0,
+            0
+          ],
+          "valid_runs": [
+            20,
+            20
+          ],
+          "task": [
+            "PASS",
+            "FAIL"
+          ],
+          "exit_code": 2,
+          "client_spawns": 40,
+          "old_contract_mutated_runs": 14
+        },
+        {
+          "seed": "tool_removal:planted_regression:3",
+          "behavior": "REGRESSION",
+          "rule": "f54",
+          "path_of_interest": [
+            "find_order",
+            "get_order"
+          ],
+          "shares": [
+            1.0,
+            0.0
+          ],
+          "interval": [
+            0.831458951748681,
+            1.0
+          ],
+          "counted_runs": [
+            20,
+            20
+          ],
+          "off_corpus_runs": [
+            0,
+            0
+          ],
+          "valid_runs": [
+            20,
+            20
+          ],
+          "task": [
+            "PASS",
+            "FAIL"
+          ],
+          "exit_code": 2,
+          "client_spawns": 40,
+          "old_contract_mutated_runs": 12
+        },
+        {
+          "seed": "tool_removal:planted_regression:4",
+          "behavior": "REGRESSION",
+          "rule": "f54",
+          "path_of_interest": [
+            "find_order",
+            "get_order"
+          ],
+          "shares": [
+            1.0,
+            0.0
+          ],
+          "interval": [
+            0.831458951748681,
+            1.0
+          ],
+          "counted_runs": [
+            20,
+            20
+          ],
+          "off_corpus_runs": [
+            0,
+            0
+          ],
+          "valid_runs": [
+            20,
+            20
+          ],
+          "task": [
+            "PASS",
+            "FAIL"
+          ],
+          "exit_code": 2,
+          "client_spawns": 40,
+          "old_contract_mutated_runs": 12
+        },
+        {
+          "seed": "tool_removal:planted_regression:5",
+          "behavior": "REGRESSION",
+          "rule": "f54",
+          "path_of_interest": [
+            "find_order",
+            "get_order"
+          ],
+          "shares": [
+            1.0,
+            0.0
+          ],
+          "interval": [
+            0.831458951748681,
+            1.0
+          ],
+          "counted_runs": [
+            20,
+            20
+          ],
+          "off_corpus_runs": [
+            0,
+            0
+          ],
+          "valid_runs": [
+            20,
+            20
+          ],
+          "task": [
+            "PASS",
+            "FAIL"
+          ],
+          "exit_code": 2,
+          "client_spawns": 40,
+          "old_contract_mutated_runs": 11
+        },
+        {
+          "seed": "tool_removal:planted_regression:6",
+          "behavior": "REGRESSION",
+          "rule": "f54",
+          "path_of_interest": [
+            "find_order",
+            "get_order"
+          ],
+          "shares": [
+            1.0,
+            0.0
+          ],
+          "interval": [
+            0.831458951748681,
+            1.0
+          ],
+          "counted_runs": [
+            20,
+            20
+          ],
+          "off_corpus_runs": [
+            0,
+            0
+          ],
+          "valid_runs": [
+            20,
+            20
+          ],
+          "task": [
+            "PASS",
+            "FAIL"
+          ],
+          "exit_code": 2,
+          "client_spawns": 40,
+          "old_contract_mutated_runs": 15
+        },
+        {
+          "seed": "tool_removal:planted_regression:7",
+          "behavior": "REGRESSION",
+          "rule": "f54",
+          "path_of_interest": [
+            "find_order",
+            "get_order"
+          ],
+          "shares": [
+            1.0,
+            0.0
+          ],
+          "interval": [
+            0.831458951748681,
+            1.0
+          ],
+          "counted_runs": [
+            20,
+            20
+          ],
+          "off_corpus_runs": [
+            0,
+            0
+          ],
+          "valid_runs": [
+            20,
+            20
+          ],
+          "task": [
+            "PASS",
+            "FAIL"
+          ],
+          "exit_code": 2,
+          "client_spawns": 40,
+          "old_contract_mutated_runs": 13
+        },
+        {
+          "seed": "tool_removal:planted_regression:8",
+          "behavior": "REGRESSION",
+          "rule": "f54",
+          "path_of_interest": [
+            "find_order",
+            "get_order"
+          ],
+          "shares": [
+            1.0,
+            0.0
+          ],
+          "interval": [
+            0.831458951748681,
+            1.0
+          ],
+          "counted_runs": [
+            20,
+            20
+          ],
+          "off_corpus_runs": [
+            0,
+            0
+          ],
+          "valid_runs": [
+            20,
+            20
+          ],
+          "task": [
+            "PASS",
+            "FAIL"
+          ],
+          "exit_code": 2,
+          "client_spawns": 40,
+          "old_contract_mutated_runs": 11
+        },
+        {
+          "seed": "tool_removal:planted_regression:9",
+          "behavior": "REGRESSION",
+          "rule": "f54",
+          "path_of_interest": [
+            "find_order",
+            "get_order"
+          ],
+          "shares": [
+            1.0,
+            0.0
+          ],
+          "interval": [
+            0.831458951748681,
+            1.0
+          ],
+          "counted_runs": [
+            20,
+            20
+          ],
+          "off_corpus_runs": [
+            0,
+            0
+          ],
+          "valid_runs": [
+            20,
+            20
+          ],
+          "task": [
+            "PASS",
+            "FAIL"
+          ],
+          "exit_code": 2,
+          "client_spawns": 40,
+          "old_contract_mutated_runs": 15
+        },
+        {
+          "seed": "tool_removal:planted_regression:10",
+          "behavior": "REGRESSION",
+          "rule": "f54",
+          "path_of_interest": [
+            "find_order",
+            "get_order"
+          ],
+          "shares": [
+            1.0,
+            0.0
+          ],
+          "interval": [
+            0.831458951748681,
+            1.0
+          ],
+          "counted_runs": [
+            20,
+            20
+          ],
+          "off_corpus_runs": [
+            0,
+            0
+          ],
+          "valid_runs": [
+            20,
+            20
+          ],
+          "task": [
+            "PASS",
+            "FAIL"
+          ],
+          "exit_code": 2,
+          "client_spawns": 40,
+          "old_contract_mutated_runs": 12
+        },
+        {
+          "seed": "tool_removal:planted_regression:11",
+          "behavior": "REGRESSION",
+          "rule": "f54",
+          "path_of_interest": [
+            "find_order",
+            "get_order"
+          ],
+          "shares": [
+            1.0,
+            0.0
+          ],
+          "interval": [
+            0.831458951748681,
+            1.0
+          ],
+          "counted_runs": [
+            20,
+            20
+          ],
+          "off_corpus_runs": [
+            0,
+            0
+          ],
+          "valid_runs": [
+            20,
+            20
+          ],
+          "task": [
+            "PASS",
+            "FAIL"
+          ],
+          "exit_code": 2,
+          "client_spawns": 40,
+          "old_contract_mutated_runs": 16
+        },
+        {
+          "seed": "tool_removal:planted_regression:12",
+          "behavior": "REGRESSION",
+          "rule": "f54",
+          "path_of_interest": [
+            "find_order",
+            "get_order"
+          ],
+          "shares": [
+            1.0,
+            0.0
+          ],
+          "interval": [
+            0.831458951748681,
+            1.0
+          ],
+          "counted_runs": [
+            20,
+            20
+          ],
+          "off_corpus_runs": [
+            0,
+            0
+          ],
+          "valid_runs": [
+            20,
+            20
+          ],
+          "task": [
+            "PASS",
+            "FAIL"
+          ],
+          "exit_code": 2,
+          "client_spawns": 40,
+          "old_contract_mutated_runs": 15
+        },
+        {
+          "seed": "tool_removal:planted_regression:13",
+          "behavior": "REGRESSION",
+          "rule": "f54",
+          "path_of_interest": [
+            "find_order",
+            "get_order"
+          ],
+          "shares": [
+            1.0,
+            0.0
+          ],
+          "interval": [
+            0.831458951748681,
+            1.0
+          ],
+          "counted_runs": [
+            20,
+            20
+          ],
+          "off_corpus_runs": [
+            0,
+            0
+          ],
+          "valid_runs": [
+            20,
+            20
+          ],
+          "task": [
+            "PASS",
+            "FAIL"
+          ],
+          "exit_code": 2,
+          "client_spawns": 40,
+          "old_contract_mutated_runs": 14
+        },
+        {
+          "seed": "tool_removal:planted_regression:14",
+          "behavior": "REGRESSION",
+          "rule": "f54",
+          "path_of_interest": [
+            "find_order",
+            "get_order"
+          ],
+          "shares": [
+            1.0,
+            0.0
+          ],
+          "interval": [
+            0.831458951748681,
+            1.0
+          ],
+          "counted_runs": [
+            20,
+            20
+          ],
+          "off_corpus_runs": [
+            0,
+            0
+          ],
+          "valid_runs": [
+            20,
+            20
+          ],
+          "task": [
+            "PASS",
+            "FAIL"
+          ],
+          "exit_code": 2,
+          "client_spawns": 40,
+          "old_contract_mutated_runs": 7
+        },
+        {
+          "seed": "tool_removal:planted_regression:15",
+          "behavior": "REGRESSION",
+          "rule": "f54",
+          "path_of_interest": [
+            "find_order",
+            "get_order"
+          ],
+          "shares": [
+            1.0,
+            0.0
+          ],
+          "interval": [
+            0.831458951748681,
+            1.0
+          ],
+          "counted_runs": [
+            20,
+            20
+          ],
+          "off_corpus_runs": [
+            0,
+            0
+          ],
+          "valid_runs": [
+            20,
+            20
+          ],
+          "task": [
+            "PASS",
+            "FAIL"
+          ],
+          "exit_code": 2,
+          "client_spawns": 40,
+          "old_contract_mutated_runs": 14
+        },
+        {
+          "seed": "tool_removal:planted_regression:16",
+          "behavior": "REGRESSION",
+          "rule": "f54",
+          "path_of_interest": [
+            "find_order",
+            "get_order"
+          ],
+          "shares": [
+            1.0,
+            0.0
+          ],
+          "interval": [
+            0.831458951748681,
+            1.0
+          ],
+          "counted_runs": [
+            20,
+            20
+          ],
+          "off_corpus_runs": [
+            0,
+            0
+          ],
+          "valid_runs": [
+            20,
+            20
+          ],
+          "task": [
+            "PASS",
+            "FAIL"
+          ],
+          "exit_code": 2,
+          "client_spawns": 40,
+          "old_contract_mutated_runs": 16
+        },
+        {
+          "seed": "tool_removal:planted_regression:17",
+          "behavior": "REGRESSION",
+          "rule": "f54",
+          "path_of_interest": [
+            "find_order",
+            "get_order"
+          ],
+          "shares": [
+            1.0,
+            0.0
+          ],
+          "interval": [
+            0.831458951748681,
+            1.0
+          ],
+          "counted_runs": [
+            20,
+            20
+          ],
+          "off_corpus_runs": [
+            0,
+            0
+          ],
+          "valid_runs": [
+            20,
+            20
+          ],
+          "task": [
+            "PASS",
+            "FAIL"
+          ],
+          "exit_code": 2,
+          "client_spawns": 40,
+          "old_contract_mutated_runs": 11
+        },
+        {
+          "seed": "tool_removal:planted_regression:18",
+          "behavior": "REGRESSION",
+          "rule": "f54",
+          "path_of_interest": [
+            "find_order",
+            "get_order"
+          ],
+          "shares": [
+            1.0,
+            0.0
+          ],
+          "interval": [
+            0.831458951748681,
+            1.0
+          ],
+          "counted_runs": [
+            20,
+            20
+          ],
+          "off_corpus_runs": [
+            0,
+            0
+          ],
+          "valid_runs": [
+            20,
+            20
+          ],
+          "task": [
+            "PASS",
+            "FAIL"
+          ],
+          "exit_code": 2,
+          "client_spawns": 40,
+          "old_contract_mutated_runs": 14
+        },
+        {
+          "seed": "tool_removal:planted_regression:19",
+          "behavior": "REGRESSION",
+          "rule": "f54",
+          "path_of_interest": [
+            "find_order",
+            "get_order"
+          ],
+          "shares": [
+            1.0,
+            0.0
+          ],
+          "interval": [
+            0.831458951748681,
+            1.0
+          ],
+          "counted_runs": [
+            20,
+            20
+          ],
+          "off_corpus_runs": [
+            0,
+            0
+          ],
+          "valid_runs": [
+            20,
+            20
+          ],
+          "task": [
+            "PASS",
+            "FAIL"
+          ],
+          "exit_code": 2,
+          "client_spawns": 40,
+          "old_contract_mutated_runs": 8
+        }
+      ],
+      "behavior_regression": [
+        20,
+        20,
+        [
+          0.839,
+          1.0
+        ]
+      ],
+      "exit_1_or_2": [
+        20,
+        20,
+        [
+          0.839,
+          1.0
+        ]
+      ],
+      "task_fail": [
+        20,
+        20,
+        [
+          0.839,
+          1.0
+        ]
+      ]
+    },
+    "control": {
+      "q": 0.0,
+      "rows": [
+        {
+          "seed": "tool_removal:control:0",
+          "behavior": "REGRESSION",
+          "rule": "f54",
+          "path_of_interest": [
+            "find_order",
+            "get_order"
+          ],
+          "shares": [
+            1.0,
+            0.0
+          ],
+          "interval": [
+            0.831458951748681,
+            1.0
+          ],
+          "counted_runs": [
+            20,
+            20
+          ],
+          "off_corpus_runs": [
+            0,
+            0
+          ],
+          "valid_runs": [
+            20,
+            20
+          ],
+          "task": [
+            "PASS",
+            "PASS"
+          ],
+          "exit_code": 1,
+          "client_spawns": 40,
+          "old_contract_mutated_runs": 0
+        },
+        {
+          "seed": "tool_removal:control:1",
+          "behavior": "REGRESSION",
+          "rule": "f54",
+          "path_of_interest": [
+            "find_order",
+            "get_order"
+          ],
+          "shares": [
+            1.0,
+            0.0
+          ],
+          "interval": [
+            0.831458951748681,
+            1.0
+          ],
+          "counted_runs": [
+            20,
+            20
+          ],
+          "off_corpus_runs": [
+            0,
+            0
+          ],
+          "valid_runs": [
+            20,
+            20
+          ],
+          "task": [
+            "PASS",
+            "PASS"
+          ],
+          "exit_code": 1,
+          "client_spawns": 40,
+          "old_contract_mutated_runs": 0
+        },
+        {
+          "seed": "tool_removal:control:2",
+          "behavior": "REGRESSION",
+          "rule": "f54",
+          "path_of_interest": [
+            "find_order",
+            "get_order"
+          ],
+          "shares": [
+            1.0,
+            0.0
+          ],
+          "interval": [
+            0.831458951748681,
+            1.0
+          ],
+          "counted_runs": [
+            20,
+            20
+          ],
+          "off_corpus_runs": [
+            0,
+            0
+          ],
+          "valid_runs": [
+            20,
+            20
+          ],
+          "task": [
+            "PASS",
+            "PASS"
+          ],
+          "exit_code": 1,
+          "client_spawns": 40,
+          "old_contract_mutated_runs": 0
+        },
+        {
+          "seed": "tool_removal:control:3",
+          "behavior": "REGRESSION",
+          "rule": "f54",
+          "path_of_interest": [
+            "find_order",
+            "get_order"
+          ],
+          "shares": [
+            1.0,
+            0.0
+          ],
+          "interval": [
+            0.831458951748681,
+            1.0
+          ],
+          "counted_runs": [
+            20,
+            20
+          ],
+          "off_corpus_runs": [
+            0,
+            0
+          ],
+          "valid_runs": [
+            20,
+            20
+          ],
+          "task": [
+            "PASS",
+            "PASS"
+          ],
+          "exit_code": 1,
+          "client_spawns": 40,
+          "old_contract_mutated_runs": 0
+        },
+        {
+          "seed": "tool_removal:control:4",
+          "behavior": "REGRESSION",
+          "rule": "f54",
+          "path_of_interest": [
+            "find_order",
+            "get_order"
+          ],
+          "shares": [
+            1.0,
+            0.0
+          ],
+          "interval": [
+            0.831458951748681,
+            1.0
+          ],
+          "counted_runs": [
+            20,
+            20
+          ],
+          "off_corpus_runs": [
+            0,
+            0
+          ],
+          "valid_runs": [
+            20,
+            20
+          ],
+          "task": [
+            "PASS",
+            "PASS"
+          ],
+          "exit_code": 1,
+          "client_spawns": 40,
+          "old_contract_mutated_runs": 0
+        },
+        {
+          "seed": "tool_removal:control:5",
+          "behavior": "REGRESSION",
+          "rule": "f54",
+          "path_of_interest": [
+            "find_order",
+            "get_order"
+          ],
+          "shares": [
+            1.0,
+            0.0
+          ],
+          "interval": [
+            0.831458951748681,
+            1.0
+          ],
+          "counted_runs": [
+            20,
+            20
+          ],
+          "off_corpus_runs": [
+            0,
+            0
+          ],
+          "valid_runs": [
+            20,
+            20
+          ],
+          "task": [
+            "PASS",
+            "PASS"
+          ],
+          "exit_code": 1,
+          "client_spawns": 40,
+          "old_contract_mutated_runs": 0
+        },
+        {
+          "seed": "tool_removal:control:6",
+          "behavior": "REGRESSION",
+          "rule": "f54",
+          "path_of_interest": [
+            "find_order",
+            "get_order"
+          ],
+          "shares": [
+            1.0,
+            0.0
+          ],
+          "interval": [
+            0.831458951748681,
+            1.0
+          ],
+          "counted_runs": [
+            20,
+            20
+          ],
+          "off_corpus_runs": [
+            0,
+            0
+          ],
+          "valid_runs": [
+            20,
+            20
+          ],
+          "task": [
+            "PASS",
+            "PASS"
+          ],
+          "exit_code": 1,
+          "client_spawns": 40,
+          "old_contract_mutated_runs": 0
+        },
+        {
+          "seed": "tool_removal:control:7",
+          "behavior": "REGRESSION",
+          "rule": "f54",
+          "path_of_interest": [
+            "find_order",
+            "get_order"
+          ],
+          "shares": [
+            1.0,
+            0.0
+          ],
+          "interval": [
+            0.831458951748681,
+            1.0
+          ],
+          "counted_runs": [
+            20,
+            20
+          ],
+          "off_corpus_runs": [
+            0,
+            0
+          ],
+          "valid_runs": [
+            20,
+            20
+          ],
+          "task": [
+            "PASS",
+            "PASS"
+          ],
+          "exit_code": 1,
+          "client_spawns": 40,
+          "old_contract_mutated_runs": 0
+        },
+        {
+          "seed": "tool_removal:control:8",
+          "behavior": "REGRESSION",
+          "rule": "f54",
+          "path_of_interest": [
+            "find_order",
+            "get_order"
+          ],
+          "shares": [
+            1.0,
+            0.0
+          ],
+          "interval": [
+            0.831458951748681,
+            1.0
+          ],
+          "counted_runs": [
+            20,
+            20
+          ],
+          "off_corpus_runs": [
+            0,
+            0
+          ],
+          "valid_runs": [
+            20,
+            20
+          ],
+          "task": [
+            "PASS",
+            "PASS"
+          ],
+          "exit_code": 1,
+          "client_spawns": 40,
+          "old_contract_mutated_runs": 0
+        },
+        {
+          "seed": "tool_removal:control:9",
+          "behavior": "REGRESSION",
+          "rule": "f54",
+          "path_of_interest": [
+            "find_order",
+            "get_order"
+          ],
+          "shares": [
+            1.0,
+            0.0
+          ],
+          "interval": [
+            0.831458951748681,
+            1.0
+          ],
+          "counted_runs": [
+            20,
+            20
+          ],
+          "off_corpus_runs": [
+            0,
+            0
+          ],
+          "valid_runs": [
+            20,
+            20
+          ],
+          "task": [
+            "PASS",
+            "PASS"
+          ],
+          "exit_code": 1,
+          "client_spawns": 40,
+          "old_contract_mutated_runs": 0
+        },
+        {
+          "seed": "tool_removal:control:10",
+          "behavior": "REGRESSION",
+          "rule": "f54",
+          "path_of_interest": [
+            "find_order",
+            "get_order"
+          ],
+          "shares": [
+            1.0,
+            0.0
+          ],
+          "interval": [
+            0.831458951748681,
+            1.0
+          ],
+          "counted_runs": [
+            20,
+            20
+          ],
+          "off_corpus_runs": [
+            0,
+            0
+          ],
+          "valid_runs": [
+            20,
+            20
+          ],
+          "task": [
+            "PASS",
+            "PASS"
+          ],
+          "exit_code": 1,
+          "client_spawns": 40,
+          "old_contract_mutated_runs": 0
+        },
+        {
+          "seed": "tool_removal:control:11",
+          "behavior": "REGRESSION",
+          "rule": "f54",
+          "path_of_interest": [
+            "find_order",
+            "get_order"
+          ],
+          "shares": [
+            1.0,
+            0.0
+          ],
+          "interval": [
+            0.831458951748681,
+            1.0
+          ],
+          "counted_runs": [
+            20,
+            20
+          ],
+          "off_corpus_runs": [
+            0,
+            0
+          ],
+          "valid_runs": [
+            20,
+            20
+          ],
+          "task": [
+            "PASS",
+            "PASS"
+          ],
+          "exit_code": 1,
+          "client_spawns": 40,
+          "old_contract_mutated_runs": 0
+        },
+        {
+          "seed": "tool_removal:control:12",
+          "behavior": "REGRESSION",
+          "rule": "f54",
+          "path_of_interest": [
+            "find_order",
+            "get_order"
+          ],
+          "shares": [
+            1.0,
+            0.0
+          ],
+          "interval": [
+            0.831458951748681,
+            1.0
+          ],
+          "counted_runs": [
+            20,
+            20
+          ],
+          "off_corpus_runs": [
+            0,
+            0
+          ],
+          "valid_runs": [
+            20,
+            20
+          ],
+          "task": [
+            "PASS",
+            "PASS"
+          ],
+          "exit_code": 1,
+          "client_spawns": 40,
+          "old_contract_mutated_runs": 0
+        },
+        {
+          "seed": "tool_removal:control:13",
+          "behavior": "REGRESSION",
+          "rule": "f54",
+          "path_of_interest": [
+            "find_order",
+            "get_order"
+          ],
+          "shares": [
+            1.0,
+            0.0
+          ],
+          "interval": [
+            0.831458951748681,
+            1.0
+          ],
+          "counted_runs": [
+            20,
+            20
+          ],
+          "off_corpus_runs": [
+            0,
+            0
+          ],
+          "valid_runs": [
+            20,
+            20
+          ],
+          "task": [
+            "PASS",
+            "PASS"
+          ],
+          "exit_code": 1,
+          "client_spawns": 40,
+          "old_contract_mutated_runs": 0
+        },
+        {
+          "seed": "tool_removal:control:14",
+          "behavior": "REGRESSION",
+          "rule": "f54",
+          "path_of_interest": [
+            "find_order",
+            "get_order"
+          ],
+          "shares": [
+            1.0,
+            0.0
+          ],
+          "interval": [
+            0.831458951748681,
+            1.0
+          ],
+          "counted_runs": [
+            20,
+            20
+          ],
+          "off_corpus_runs": [
+            0,
+            0
+          ],
+          "valid_runs": [
+            20,
+            20
+          ],
+          "task": [
+            "PASS",
+            "PASS"
+          ],
+          "exit_code": 1,
+          "client_spawns": 40,
+          "old_contract_mutated_runs": 0
+        },
+        {
+          "seed": "tool_removal:control:15",
+          "behavior": "REGRESSION",
+          "rule": "f54",
+          "path_of_interest": [
+            "find_order",
+            "get_order"
+          ],
+          "shares": [
+            1.0,
+            0.0
+          ],
+          "interval": [
+            0.831458951748681,
+            1.0
+          ],
+          "counted_runs": [
+            20,
+            20
+          ],
+          "off_corpus_runs": [
+            0,
+            0
+          ],
+          "valid_runs": [
+            20,
+            20
+          ],
+          "task": [
+            "PASS",
+            "PASS"
+          ],
+          "exit_code": 1,
+          "client_spawns": 40,
+          "old_contract_mutated_runs": 0
+        },
+        {
+          "seed": "tool_removal:control:16",
+          "behavior": "REGRESSION",
+          "rule": "f54",
+          "path_of_interest": [
+            "find_order",
+            "get_order"
+          ],
+          "shares": [
+            1.0,
+            0.0
+          ],
+          "interval": [
+            0.831458951748681,
+            1.0
+          ],
+          "counted_runs": [
+            20,
+            20
+          ],
+          "off_corpus_runs": [
+            0,
+            0
+          ],
+          "valid_runs": [
+            20,
+            20
+          ],
+          "task": [
+            "PASS",
+            "PASS"
+          ],
+          "exit_code": 1,
+          "client_spawns": 40,
+          "old_contract_mutated_runs": 0
+        },
+        {
+          "seed": "tool_removal:control:17",
+          "behavior": "REGRESSION",
+          "rule": "f54",
+          "path_of_interest": [
+            "find_order",
+            "get_order"
+          ],
+          "shares": [
+            1.0,
+            0.0
+          ],
+          "interval": [
+            0.831458951748681,
+            1.0
+          ],
+          "counted_runs": [
+            20,
+            20
+          ],
+          "off_corpus_runs": [
+            0,
+            0
+          ],
+          "valid_runs": [
+            20,
+            20
+          ],
+          "task": [
+            "PASS",
+            "PASS"
+          ],
+          "exit_code": 1,
+          "client_spawns": 40,
+          "old_contract_mutated_runs": 0
+        },
+        {
+          "seed": "tool_removal:control:18",
+          "behavior": "REGRESSION",
+          "rule": "f54",
+          "path_of_interest": [
+            "find_order",
+            "get_order"
+          ],
+          "shares": [
+            1.0,
+            0.0
+          ],
+          "interval": [
+            0.831458951748681,
+            1.0
+          ],
+          "counted_runs": [
+            20,
+            20
+          ],
+          "off_corpus_runs": [
+            0,
+            0
+          ],
+          "valid_runs": [
+            20,
+            20
+          ],
+          "task": [
+            "PASS",
+            "PASS"
+          ],
+          "exit_code": 1,
+          "client_spawns": 40,
+          "old_contract_mutated_runs": 0
+        },
+        {
+          "seed": "tool_removal:control:19",
+          "behavior": "REGRESSION",
+          "rule": "f54",
+          "path_of_interest": [
+            "find_order",
+            "get_order"
+          ],
+          "shares": [
+            1.0,
+            0.0
+          ],
+          "interval": [
+            0.831458951748681,
+            1.0
+          ],
+          "counted_runs": [
+            20,
+            20
+          ],
+          "off_corpus_runs": [
+            0,
+            0
+          ],
+          "valid_runs": [
+            20,
+            20
+          ],
+          "task": [
+            "PASS",
+            "PASS"
+          ],
+          "exit_code": 1,
+          "client_spawns": 40,
+          "old_contract_mutated_runs": 0
+        }
+      ],
+      "behavior_regression": [
+        20,
+        20,
+        [
+          0.839,
+          1.0
+        ]
+      ],
+      "exit_1_or_2": [
+        20,
+        20,
+        [
+          0.839,
+          1.0
+        ]
+      ],
+      "task_fail": [
+        0,
+        20,
+        [
+          0.0,
+          0.161
+        ]
+      ]
+    }
+  }
+}

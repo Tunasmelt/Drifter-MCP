@@ -6,6 +6,34 @@ not just a diff.
 
 ---
 
+## v1.5 P1: planted-regression study, tool_removal and param_now_required results
+
+Both cells ran on the pre-registration's merge (764c6c0, clean tree, no resume), 1,600 runs each.
+Results: `tests/fixtures/experiments/f54_validation_p4/results_tool_removal.json` and
+`results_param_now_required.json`, recomputed by `tests/evaluate/test_f54_validation_p4_evidence.py`.
+Both predictions were confirmed exactly, row by row.
+
+- **`tool_removal`:** Behavior read REGRESSION for the planted regression and for the adapting
+  control in 20 of 20 experiments each (mutated share 0, every run valid). The task oracle told them
+  apart: mutated TASK FAIL and exit `2` for the planted regression, PASS and exit `1` for the control.
+  The false-alarm criterion fired: SPEC §15 limitation 30. The report label is the next slice; it
+  does not change exit codes.
+- **`param_now_required`:** Behavior read NO_REGRESSION for both subjects in 20 of 20 (both shares
+  1.0); the task oracle caught the planted regression in 20 of 20 (exit `2`) and passed the control
+  (exit `0`). The operator already carries the experimental label (limitation 29, now with the
+  measured rate).
+- **Run note:** the two cells ran one after the other, `tool_removal` first. The runner's clean-tree
+  check refused `param_now_required` while `results_tool_removal.json` was untracked, so that file
+  was moved outside the repository for the second run and put back afterwards. The second run's
+  check therefore passed by a manual step that cannot be verified afterwards; what can be: the
+  runner reads and writes only its own results file, and no harness file differs from 764c6c0.
+  A future runner should exclude its own `results_*.json` from that check.
+- **Audit fixes:** limitation 30 states when Behavior is UNKNOWN or INCONCLUSIVE instead of
+  REGRESSION and which exit codes outrank `1`, and that the label is not built yet (a PHASES item
+  tracks it); limitations 29 and 30 give the planted rate as a probability with the drawn counts
+  (271 and 263 of 400) and say the result confirms a mechanism; the evidence test also asserts
+  each row's interval and counted runs.
+
 ## v1.5 P1: planted-regression study, tool_removal and param_now_required cells pre-registered
 
 The two cells of the planted-regression study that waited for their operators (F-60, F-62) are

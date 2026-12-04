@@ -1946,7 +1946,7 @@ not Drifter.
       of the time and those trials detect nothing; given a path-A pick, detection is 0.910 / 0.916.
       The same cause as R4's p=0.7 miss: P chosen from a small corpus, not the counting rule. For
       comparison, the legacy rule (R4 plus F-51) detects the same 0.6 rise in 0–5% of trials.
-- [ ] Planted-regression study: scripted agents with known regressions (calls the wrong
+- [x] Planted-regression study: scripted agents with known regressions (calls the wrong
       tool after a rename, keeps calling a removed tool, skips a newly required
       parameter). Report detection rate and false-alarm rate per operator, with intervals.
       *`parameter_rename` cell pre-registered 2026-12-02, before any run:*
@@ -1957,7 +1957,18 @@ not Drifter.
       `tests/fixtures/experiments/f54_validation_p4/harness/PREREGISTRATION.txt` (same K, N and q;
       a server with an optional parameter and a second way to the total; predicted: `tool_removal`
       detection HIGH and false alarms HIGH, `param_now_required` both LOW, mechanisms stated; a
-      false-alarm rate of 50% or more also labels the operator experimental).
+      false-alarm rate of 50% or more also labels the operator experimental). An audit before the
+      run added that both outcomes follow from the code, so the run confirms a mechanism, not a
+      rate. **Result (run on the protocol's merge, 764c6c0; evidence
+      `tests/fixtures/experiments/f54_validation_p4/results_*.json`, recomputed by
+      `tests/evaluate/test_f54_validation_p4_evidence.py`): both predictions confirmed.**
+      `tool_removal`: Behavior REGRESSION for the planted regression **20/20** and for the
+      adapting control **20/20** (Wilson 95% 0.84–1.00 each); the task oracle caught 20/20 and
+      passed the control 20/20 (exit 2 against exit 1). `param_now_required`: Behavior detection
+      **0/20** (0.00–0.16), false alarms 0/20; the task oracle caught 20/20 (exit 2) and passed
+      the control (exit 0). **Kill criteria:** `param_now_required` is already labelled
+      experimental (SPEC §15 limitation 29); `tool_removal`'s false-alarm criterion fired
+      (limitation 30), and its label is the next slice.
       **`parameter_rename` result (run on the protocol's merge, 0595a6a; evidence
       `tests/fixtures/experiments/f54_validation/results.json`, recomputed by
       `tests/evaluate/test_f54_validation_evidence.py`): prediction confirmed.** Behavior detection
@@ -1967,6 +1978,9 @@ not Drifter.
       ignores a rename is rejected by the served schema but walks the same tool path, which no
       Behavior rule sees. **Kill criterion fired** (detection < 50% at N = 20): `parameter_rename`'s
       Behavior verdict is to be labelled experimental in the report (next slice).
+- [ ] Kill criterion applied for `tool_removal` (limitation 30): a report scored under F-54 whose
+      removed tool is on the path of interest prints, under BEHAVIOR, that the verdict is
+      experimental and why. Report text only; exit codes unchanged.
 - [x] Kill criterion applied: a report scored under F-54 for `parameter_rename` prints, under
       BEHAVIOR, that the verdict is experimental and why (SPEC §15 limitation 28). Archived reports
       (no rule record) rebuild byte for byte.
