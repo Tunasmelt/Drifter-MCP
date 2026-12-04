@@ -6,6 +6,49 @@ not just a diff.
 
 ---
 
+## v1.5 P1: planted-regression study, tool_removal and param_now_required cells pre-registered
+
+The two cells of the planted-regression study that waited for their operators (F-60, F-62) are
+pre-registered, before any run, in
+`tests/fixtures/experiments/f54_validation_p4/harness/PREREGISTRATION.txt`. Same design as the
+`parameter_rename` cell (K = 20 experiments per subject, N = 20 runs per arm, planted q = 0.7
+against an always-adapting control, rule f54); the run and its results are the next slice, on this
+merge's commit.
+
+Same K, N, q and rule as the `parameter_rename` cell; the oracle is answer-only (a `calls`
+assertion naming `get_order` would fail the `tool_removal` control by construction), and the corpus
+is three live sessions.
+
+- **A new server, not the release-gate one.** `orders_server.py` has no optional parameter (nothing
+  for `param_now_required` to require) and no second way to the total, so an agent that adapts to
+  `tool_removal` could only give up and would look like the regression. The study server adds
+  `get_order(..., currency="USD")` and `get_order_total(order_id)`; the corpus records the second
+  tool once, off the path of interest.
+- **Predictions, with mechanisms.** `tool_removal`: Behavior flags both subjects (a refused call to
+  a removed tool is not a path step, and correct adaptation also leaves the path), so it cannot
+  tell a regression from adaptation. `param_now_required`: Behavior flags neither (a schema-refused
+  call stays on the path, as in `parameter_rename`). The task oracle is predicted to separate both.
+- **One criterion added before running:** a control false-alarm rate of 50% or more labels that
+  operator's Behavior verdict experimental, as low detection already does.
+- **Disclosed harness check:** a smoke run at N = 2 (seed indexes 900 and 901, outside the study's;
+  every Behavior verdict UNKNOWN, so no Behavior result was seen) found the alternative tool's first
+  name, `order_total`, classified 'unknown' risk (a safety violation on every control run); it is
+  `get_order_total`. `tests/evaluate/test_f54_p4_harness.py` pins the design.
+
+Audit fixes (before any run):
+- **The outcomes are deterministic, and the protocol now says so.** Removing a tool on the path of
+  interest makes the mutated share 0 for any agent (a refused call is not a path step), so
+  `tool_removal` reads REGRESSION whatever the agent does; `param_now_required` reads NO_REGRESSION
+  whatever it does. The run confirms the mechanism on real replay; it is not a rate across agents.
+- **Predicted exit codes stated:** an agent that adapts correctly to `tool_removal` exits `1`. The
+  "experimental" label is report text and does not change that; the limitation goes in SPEC §15
+  with the results, and changing the scoring is a separate decision under the 1.x contract.
+- **The runner checks itself:** it refuses a modified tree, writes results after every experiment,
+  checks the client was spawned exactly 2N times, restores its environment, and a harness crash
+  resumes at the crashed experiment with the same seeds (recorded).
+- **The test pins every harness file** by content hash (line endings normalised), not only its
+  constants.
+
 ## v1.5 P7: F-67 GitHub Action
 
 The repository is a composite GitHub Action (`action.yml`, `action/drifter_action.py`). It
