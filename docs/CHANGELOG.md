@@ -15,6 +15,10 @@ pre-registered, before any run, in
 against an always-adapting control, rule f54); the run and its results are the next slice, on this
 merge's commit.
 
+Same K, N, q and rule as the `parameter_rename` cell; the oracle is answer-only (a `calls`
+assertion naming `get_order` would fail the `tool_removal` control by construction), and the corpus
+is three live sessions.
+
 - **A new server, not the release-gate one.** `orders_server.py` has no optional parameter (nothing
   for `param_now_required` to require) and no second way to the total, so an agent that adapts to
   `tool_removal` could only give up and would look like the regression. The study server adds
@@ -30,6 +34,20 @@ merge's commit.
   every Behavior verdict UNKNOWN, so no Behavior result was seen) found the alternative tool's first
   name, `order_total`, classified 'unknown' risk (a safety violation on every control run); it is
   `get_order_total`. `tests/evaluate/test_f54_p4_harness.py` pins the design.
+
+Audit fixes (before any run):
+- **The outcomes are deterministic, and the protocol now says so.** Removing a tool on the path of
+  interest makes the mutated share 0 for any agent (a refused call is not a path step), so
+  `tool_removal` reads REGRESSION whatever the agent does; `param_now_required` reads NO_REGRESSION
+  whatever it does. The run confirms the mechanism on real replay; it is not a rate across agents.
+- **Predicted exit codes stated:** an agent that adapts correctly to `tool_removal` exits `1`. The
+  "experimental" label is report text and does not change that; the limitation goes in SPEC §15
+  with the results, and changing the scoring is a separate decision under the 1.x contract.
+- **The runner checks itself:** it refuses a modified tree, writes results after every experiment,
+  checks the client was spawned exactly 2N times, restores its environment, and a harness crash
+  resumes at the crashed experiment with the same seeds (recorded).
+- **The test pins every harness file** by content hash (line endings normalised), not only its
+  constants.
 
 ## v1.5 P7: F-67 GitHub Action
 

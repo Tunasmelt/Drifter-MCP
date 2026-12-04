@@ -107,28 +107,27 @@ def authored_fixture(path: Path) -> None:
     path.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
 
 
+def seed_for(cell: str, subject: str, index: int) -> str:
+    return f"{cell}:{subject}:{index}"
+
+
 def run_experiment(cell: str, subject: str, q: float, index: int, work: Path, runs_per_arm: int = RUNS_PER_ARM) -> dict:
-    seed = f"{cell}:{subject}:{index}"
-    os.environ.update(STUDY_CELL=cell, STUDY_Q=str(q), STUDY_SEED=seed, STUDY_COUNTER=str(work / "counter"))
-    result = run_mutation_comparison(
-        task_id=f"{cell}_{subject}_{index}",
-        prompt="What is acme's latest order total?",
-        fixture=work.parent / "corpus",
-        response_fixture=work.parent / "responses.yaml",
-        server_name=SERVER,
-        agent_command=[sys.executable, CLIENT],
-        agent_mode="http",
-        operator=cell,
-        session_dir=work / "runs",
-        raw_dir=work / "raw",
-        repeats=runs_per_arm,
-        adaptive=False,
-        timeout_s=60.0,
-        # Answer only: under tool_removal an adapting agent cannot call get_order, so a `calls` assertion naming it
-        # would fail the control by construction.
-        assertions=TaskAssertions(answer_matches=r"\btotal: 1240 dollars\b"),
-        **CELLS[cell],
-    )
+    seed = seed_for(cell, subject, index)
+    study_env = {"STUDY_CELL": cell, "STUDY_Q": str(q), "STUDY_SEED": seed, "STUDY_COUNTER": str(work / "counter")}
+    saved = {key: os.environ.get(key) for key in study_env}
+    os.environ.update(study_env)  # the client inherits it through the agent's environment
+    try:
+        result = _compare(cell, index, subject, work, runs_per_arm)
+    finally:
+        for key, value in saved.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+    # Every run spawns the client once and draws once, baseline first: the draws the old-contract count assumes.
+    spawned = int((work / "counter").read_text(encoding="utf-8"))
+    if spawned != 2 * runs_per_arm:
+        raise RuntimeError(f"{seed}: the client was spawned {spawned} times, not {2 * runs_per_arm}")
     e = result.effect
     return {
         "seed": seed,
@@ -142,8 +141,36 @@ def run_experiment(cell: str, subject: str, q: float, index: int, work: Path, ru
         "valid_runs": [result.baseline.valid_runs, result.mutated.valid_runs],
         "task": [result.baseline_task.verdict, result.mutated_task.verdict],
         "exit_code": compute_exit_code(result),
+        "client_spawns": spawned,
         "old_contract_mutated_runs": old_contract_runs(seed, q, runs_per_arm),
     }
+
+
+PROMPT = "What is acme's latest order total?"
+ORACLE = r"\btotal: 1240 dollars\b"
+TIMEOUT_S = 60.0
+
+
+def _compare(cell: str, index: int, subject: str, work: Path, runs_per_arm: int):
+    return run_mutation_comparison(
+        task_id=f"{cell}_{subject}_{index}",
+        prompt=PROMPT,
+        fixture=work.parent / "corpus",
+        response_fixture=work.parent / "responses.yaml",
+        server_name=SERVER,
+        agent_command=[sys.executable, CLIENT],
+        agent_mode="http",
+        operator=cell,
+        session_dir=work / "runs",
+        raw_dir=work / "raw",
+        repeats=runs_per_arm,
+        adaptive=False,
+        timeout_s=TIMEOUT_S,
+        # Answer only: under tool_removal an adapting agent cannot call get_order, so a `calls` assertion naming it
+        # would fail the control by construction.
+        assertions=TaskAssertions(answer_matches=ORACLE),
+        **CELLS[cell],
+    )
 
 
 def setup(base: Path) -> None:
@@ -151,33 +178,49 @@ def setup(base: Path) -> None:
     authored_fixture(base / "responses.yaml")
 
 
+def summarise(rows: list[dict]) -> dict:
+    n = len(rows)
+    behavior = sum(r["behavior"] == "REGRESSION" for r in rows)
+    any_exit = sum(r["exit_code"] in (1, 2) for r in rows)
+    task_fail = sum(r["task"][1] == "FAIL" and r["task"][0] != "FAIL" for r in rows)
+    return {
+        "behavior_regression": [behavior, n, wilson(behavior, n)],
+        "exit_1_or_2": [any_exit, n, wilson(any_exit, n)],
+        "task_fail": [task_fail, n, wilson(task_fail, n)],
+    }
+
+
 def main(cell: str) -> None:
     if cell not in CELLS:
         raise SystemExit(f"cell must be one of {sorted(CELLS)}, not {cell!r}")
+    # The recorded commit proves the harness only if nothing differs from it.
+    dirty = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True, text=True).stdout
+    if dirty.strip():
+        raise SystemExit(f"refusing to run on a modified tree; the results must name the code they ran:\n{dirty}")
     commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
-    results: dict = {"cell": cell, "commit": commit, "experiments": EXPERIMENTS, "runs_per_arm": RUNS_PER_ARM,
-                     "subjects": {}}
+    out = HERE.parent / f"results_{cell}.json"
+    # A harness crash (not a verdict) resumes at the crashed experiment with the same seeds (PREREGISTRATION.txt):
+    # finished experiments are kept, and the resume is recorded.
+    results: dict = json.loads(out.read_text(encoding="utf-8")) if out.exists() else {
+        "cell": cell, "commit": commit, "experiments": EXPERIMENTS, "runs_per_arm": RUNS_PER_ARM, "resumed_at": [],
+        "subjects": {subject: {"q": q, "rows": []} for subject, q in SUBJECTS.items()},
+    }
+    if results["commit"] != commit:
+        raise SystemExit(f"{out} was started on {results['commit']}, not {commit}; a resume must run the same code")
+    if any(v["rows"] for v in results["subjects"].values()):
+        results["resumed_at"].append({s: len(v["rows"]) for s, v in results["subjects"].items()})
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp)
         setup(base)
         for subject, q in SUBJECTS.items():
-            rows = []
-            for index in range(EXPERIMENTS):
+            rows = results["subjects"][subject]["rows"]
+            for index in range(len(rows), EXPERIMENTS):
                 work = base / f"{subject}_{index}"
                 work.mkdir()
                 rows.append(run_experiment(cell, subject, q, index, work))
+                results["subjects"][subject].update(summarise(rows))
+                out.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
                 print(cell, subject, index, rows[-1]["behavior"], rows[-1]["task"], rows[-1]["exit_code"], flush=True)
-            behavior = sum(r["behavior"] == "REGRESSION" for r in rows)
-            any_exit = sum(r["exit_code"] in (1, 2) for r in rows)
-            task_fail = sum(r["task"][1] == "FAIL" and r["task"][0] != "FAIL" for r in rows)
-            results["subjects"][subject] = {
-                "q": q,
-                "behavior_regression": [behavior, EXPERIMENTS, wilson(behavior, EXPERIMENTS)],
-                "exit_1_or_2": [any_exit, EXPERIMENTS, wilson(any_exit, EXPERIMENTS)],
-                "task_fail": [task_fail, EXPERIMENTS, wilson(task_fail, EXPERIMENTS)],
-                "rows": rows,
-            }
-    (HERE.parent / f"results_{cell}.json").write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":
