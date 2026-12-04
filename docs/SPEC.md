@@ -1782,4 +1782,24 @@ when*.
     to another enum value or rounds a fraction sends a call the corpus may never have recorded, a
     miss. A `string_to_array` call that sends more than one element, or a non-string, is not
     unwrapped and misses; the semantic tier never unwraps; and `--replay-discovered-values` hints
-    are keyed on the wrapped call, so the unwrapped hit gets none.
+    are keyed on the wrapped call, so the unwrapped hit gets none. Measured (F-54 validation study,
+    pre-registered, v1.5 P1): an agent that omitted the parameter in 70% of mutated runs was detected
+    by Behavior in 0 of 20 experiments (20 runs per arm), and an always-adapting control read
+    NO_REGRESSION in 20 of 20; the task oracle caught all 20 (exit 2) and passed the control. Evidence:
+    `tests/fixtures/experiments/f54_validation_p4/`.
+
+30. **`tool_removal`: Behavior flags an agent that adapts correctly, as it flags one that does not
+    (F-54 validation study, v1.5 P1).** A call to the removed tool is answered `-31004` and is not a
+    step on the path (an agent that only hit the removed tool must not look unaffected), and an agent
+    that adapts has to take another path. So when the removed tool is on the path of interest, NO
+    mutated run can take that path: the mutated share is 0 for any agent, and Behavior reads
+    REGRESSION and exits `1` whenever the baseline took the path. Pre-registered and run: an agent that
+    kept calling the removed tool in 70% of mutated runs, and an always-adapting control that switched
+    to the server's other tool for the same answer, both read REGRESSION in 20 of 20 experiments (20
+    runs per arm); only the task oracle told them apart (exit 2 against exit 1). So for
+    `tool_removal`, a REGRESSION from Behavior says the agent's path changed, which removing a tool on
+    it forces, not that the agent failed: configure task assertions. Status: the report labels this
+    operator's Behavior verdict experimental when the removed tool is on the path (v1.5 P1 follow-up);
+    the label does not change the exit code. Scoring the path without the removed tool would change
+    exit codes under the 1.x contract (F-49) and is the maintainer's decision. Evidence:
+    `tests/fixtures/experiments/f54_validation_p4/`.
