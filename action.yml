@@ -22,7 +22,7 @@ inputs:
     required: false
     default: "false"
   comment:
-    description: "Comment the report on the pull request (edited in place on re-runs)."
+    description: "Comment the report on the pull request (edited in place on re-runs; only a comment this token wrote is edited)."
     required: false
     default: "true"
   comment-id:
@@ -55,8 +55,11 @@ outputs:
     description: "Drifter's exit code (docs/SPEC.md §12)."
     value: ${{ steps.drifter.outputs.exit-code }}
   report-path:
-    description: "The full text report."
+    description: "The full text report (one file per `comment-id`)."
     value: ${{ steps.drifter.outputs.report-path }}
+  comment:
+    description: "What happened to the pull request comment: created, updated, skipped (refused; see the warning), off, or not-a-pull-request."
+    value: ${{ steps.drifter.outputs.comment }}
 
 runs:
   using: composite

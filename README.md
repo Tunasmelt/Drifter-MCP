@@ -414,7 +414,10 @@ steps:
 Inputs: `command` (`run` or `diff`), `args`, `fail-on-unknown`, `comment`, `comment-id` (to keep
 two Drifter steps' comments apart), `cache-path` and `cache-key`, `install` (a pip requirement;
 by default the Action installs the Drifter at its own ref) and `python-version`. Outputs:
-`exit-code` and `report-path`. Replay needs no network and no repository secret; the comment
+`exit-code`, `report-path` and `comment` (created, updated, skipped, off or
+not-a-pull-request). A Drifter step that cannot start (a missing binary, unbalanced quotes in
+`args`) exits `4`, like any configuration error. Two steps sharing a `cache-path` should use
+different `cache-key`s. Replay needs no network and no repository secret; the comment
 uses the job's own token. A pull request from a fork gets a read-only token, so its comment is
 skipped with a warning and the verdict still decides the job. Your agent's own key, if it needs
 one, is your agent's business, as it is outside CI.

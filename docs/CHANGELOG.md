@@ -41,6 +41,29 @@ the scripted agent, no task assertion). It is green only if the `run` step fails
 under `fail-on-unknown`, `diff` passes, and both comments are on the pull request. Unit tests:
 `tests/action/test_drifter_action.py`.
 
+Audit fixes (each with a red test first):
+- `run`'s exit `2` with no verdict line is headed "usage error", not "the task's assertions failed":
+  SPEC §12 gives argument-parsing errors exit `2` too.
+- Drifter's output is echoed as UTF-8. A Windows runner's cp1252 stdout crashed the step on `→`, and
+  no summary, output or comment was written.
+- Only a comment the token itself wrote is edited (`GET /user`; the job's token cannot read it, so
+  the author is `github-actions[bot]`). Before, anyone could pre-post the marker and own the verdict.
+- The report is written to `$RUNNER_TEMP/drifter-report-<comment-id>.txt`. All steps shared one file
+  beside the job summary, so a second Drifter step overwrote the first's `report-path`.
+- The comment is capped at 60,000 UTF-8 bytes whatever the report holds: a large verdict block or
+  backtick fence made the budget negative and the body ran past GitHub's limit (then was silently
+  skipped). The verdict block quotes at most 20 lines; a single long line is cut, not dropped.
+- A Drifter that cannot start (missing binary) and `args` that `shlex` cannot split exit `4` with
+  the outputs, summary and comment written, not a traceback and exit `1` (a behavior regression in
+  SPEC §12). A signal kill exits `128 + signal`, not `256 - signal`.
+- New output `comment` (created, updated, skipped, off, not-a-pull-request). The sample's verify step
+  asserts this run's own outcome, so an earlier run's comment cannot pass it; it also exempts
+  Dependabot (a read-only token from the same repository) and takes every value through `env:`.
+- UNKNOWN axes are named once each in the headline (a multi-task run repeated them).
+- Not changed: one cache entry per run (`<prefix>-<run id>-<attempt>`) is how `actions/cache` keeps a
+  growing corpus, and GitHub evicts old entries; the README says to give two steps that share a
+  `cache-path` their own `cache-key`. Absolute runner paths in the report are noted in SECURITY.md.
+
 ## v1.5 P6: F-66 `drifter diff OLD --live`
 
 NEW fetched from the server about to ship (`cli/diff.py`). `--live` takes NEW's place: Drifter
