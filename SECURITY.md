@@ -74,6 +74,14 @@ filesystem and network access. The relevant boundaries are:
   `instead of`) and rejected if it matches, so a mutation can't accidentally produce
   something that reads as a prompt injection. Every mutation is logged with an exact
   before/after and an inverse mapping.
+- **GitHub Action (v1.5 P7, F-67).** The Action needs no repository secret: replay is offline, and
+  the pull request comment uses the job's own `GITHUB_TOKEN`, which needs only `pull-requests: write`.
+  Its inputs reach its script as environment variables, never interpolated into a shell, so an input
+  cannot inject a command. The comment is Drifter's report, which is shapes and redacted values
+  (as recorded); a pull request from a fork gets a read-only token, and its comment is skipped.
+  It edits only a comment its own token wrote: anyone can post the hidden marker, so a marker alone
+  never makes a comment the verdict's. The report quotes the runner's absolute paths (the experiment
+  directory), which on a self-hosted runner show its filesystem layout.
 - **Upstream credentials (Drifter 0.3.0 and later, docs/SPEC.md §5.2).** A `url` server can be sent
   a credential Drifter holds on its own behalf: a static token read from a named environment variable
   (`bearer_env`), a stored OAuth login made with `drifter auth login` (`oauth`), or service credentials

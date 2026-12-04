@@ -1,0 +1,75 @@
+name: Drifter Action sample
+
+# F-67's exit test (docs/PHASES.md v1.5 P7): this workflow runs the Action from this checkout on every pull request,
+# posts its summary comment, and must FAIL on an opted-in UNKNOWN. The `verify` steps check both, so this job is
+# green only when the Action behaved as specified. No repository secret is used: replay is offline and the comment
+# uses the job's own token.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  sample:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: drifter run, fail-on-unknown (expected to fail with exit 6)
+        id: run
+        continue-on-error: true
+        uses: ./
+        with:
+          command: run
+          args: >-
+            --config tests/fixtures/action_sample/drifter.yaml
+            --fixture tests/fixtures/golden_v0.1.jsonl --server filesystem
+            --prompt "List the allowed directories" --operator description_update
+            --repeats 3 --no-adaptive --yes --runs-dir ${{ runner.temp }}/drifter-runs
+          fail-on-unknown: "true"
+          comment-id: sample-run
+          cache-path: ${{ runner.temp }}/drifter-runs
+          cache-key: drifter-action-sample
+
+      - name: drifter diff (expected to pass)
+        id: diff
+        uses: ./
+        with:
+          command: diff
+          args: >-
+            tests/fixtures/golden_v0.1.jsonl tests/fixtures/golden_v0.1.jsonl
+            --fixture tests/fixtures/golden_v0.1.jsonl --server filesystem
+          comment-id: sample-diff
+
+      - name: verify the run failed on UNKNOWN and both comments were posted
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_OUTCOME: ${{ steps.run.outcome }}
+          RUN_EXIT: ${{ steps.run.outputs.exit-code }}
+          DIFF_EXIT: ${{ steps.diff.outputs.exit-code }}
+          RUN_COMMENT: ${{ steps.run.outputs.comment }}
+          DIFF_COMMENT: ${{ steps.diff.outputs.comment }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPO: ${{ github.repository }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          test "$RUN_OUTCOME" = failure || { echo "::error::run should have failed, was $RUN_OUTCOME"; exit 1; }
+          test "$RUN_EXIT" = 6 || { echo "::error::run exit code should be 6, was $RUN_EXIT"; exit 1; }
+          test "$DIFF_EXIT" = 0 || { echo "::error::diff exit code should be 0, was $DIFF_EXIT"; exit 1; }
+          if [ "$HEAD_REPO" != "$REPO" ] || [ "$ACTOR" = "dependabot[bot]" ]; then
+            echo "read-only token (a fork or Dependabot): no comment is expected"; exit 0
+          fi
+          # This run's own outcome, so a comment left by an earlier run cannot pass the check.
+          for outcome in "$RUN_COMMENT" "$DIFF_COMMENT"; do
+            case "$outcome" in created|updated) ;; *) echo "::error::comment was '$outcome'"; exit 1 ;; esac
+          done
+          bodies=$(gh api --paginate "repos/$REPO/issues/$PR/comments" --jq '.[].body')
+          grep -qF '<!-- drifter-action:sample-run -->' <<<"$bodies" || { echo "::error::no run comment"; exit 1; }
+          grep -qF 'could not tell (UNKNOWN), and `fail-on-unknown` is on (exit 6)' <<<"$bodies" \
+            || { echo "::error::run comment lacks the UNKNOWN headline"; exit 1; }
+          grep -qF '<!-- drifter-action:sample-diff -->' <<<"$bodies" || { echo "::error::no diff comment"; exit 1; }

@@ -81,7 +81,7 @@ table and docs/PHASES.md for gate-level narrative.
 | F-64 | Content-aware replay (opt-in) | ✅ Built (v1.5 P5) | Review R5; gated on F-53 (DEC-035) |
 | F-65 | `drifter diff OLD NEW` | ✅ Built (v1.5 P6) | Server-author mode; no agent, no network |
 | F-66 | Next-real-version comparison | ✅ Built (v1.5 P6) | `drifter diff OLD --live`; read-only `tools/list` only |
-| F-67 | GitHub Action | ❌ Not built (v1.5 P7) |  |
+| F-67 | GitHub Action | ✅ Built (v1.5 P7) | `action.yml`; no repository secret |
 
 **Priority order for what to build next**, per docs/PHASES.md's own v1 ordering and the
 dependency chain above (not a re-ranking, just made explicit in one place):
@@ -1656,6 +1656,18 @@ PR comment summarising verdicts; a cached corpus.
 
 **Depends on:** F-55, F-65.
 **Done when:** a sample workflow posts the summary and fails on an opted-in UNKNOWN.
+
+*Built (v1.5 P7).* A composite Action at the repository root (`action.yml`) installs Drifter
+(by default from the Action's own checkout, so its ref pins the version), restores a cached
+directory, and runs `action/drifter_action.py` (standard library only). That script runs
+`drifter run` or `drifter diff`, writes the report to the job summary, comments it on the pull
+request with a hidden marker per `comment-id` (created once, then edited), and exits with
+Drifter's exit code. Inputs reach it as environment variables, never interpolated into a shell;
+`args` is split with `shlex`. The comment uses the job's `GITHUB_TOKEN`; a refused comment (a
+fork's read-only token) is a warning. The cache is saved even when the verdict fails the job.
+Tests: `tests/action/test_drifter_action.py`; exit test: `.github/workflows/drifter-action.yml`
+runs the Action from the checkout on every pull request (`tests/fixtures/action_sample/`) and is
+green only if the `run` step fails with exit `6` and both comments were posted.
 
 ---
 

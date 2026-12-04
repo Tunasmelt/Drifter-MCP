@@ -1,0 +1,110 @@
+name: Drifter
+description: >-
+  Run `drifter run` or `drifter diff` on a pull request: comment the verdicts, fail on what you opt into,
+  and keep the recorded corpus cached between runs. Replay is offline; no repository secret is needed.
+author: Tunasmelt
+branding:
+  icon: shield
+  color: blue
+
+# F-67 (v1.5 P7). The work is in action/drifter_action.py; inputs reach it as environment variables, never
+# interpolated into a shell. The comment uses the job's own GITHUB_TOKEN (grant `pull-requests: write`).
+inputs:
+  command:
+    description: "`run` or `diff`."
+    required: true
+  args:
+    description: "Arguments after the command, split as a POSIX shell would (for example `--fixture .drifter/runs --server fs`)."
+    required: false
+    default: ""
+  fail-on-unknown:
+    description: "`run` only: fail the job (exit 6) when BEHAVIOR or TASK is UNKNOWN, instead of passing it (F-55)."
+    required: false
+    default: "false"
+  comment:
+    description: "Comment the report on the pull request (edited in place on re-runs; only a comment this token wrote is edited)."
+    required: false
+    default: "true"
+  comment-id:
+    description: "Tells this invocation's comment apart from another Drifter step's in the same pull request."
+    required: false
+    default: "drifter"
+  github-token:
+    description: "Token used to comment. The job's own token; never a repository secret."
+    required: false
+    default: ${{ github.token }}
+  cache-path:
+    description: "A directory to keep between runs (for example the recorded corpus, `.drifter`). Empty: no cache."
+    required: false
+    default: ""
+  cache-key:
+    description: "Cache key prefix; each run saves under `<prefix>-<run id>-<attempt>` and restores the newest."
+    required: false
+    default: "drifter-corpus"
+  install:
+    description: "What to install: a pip requirement (for example `mcp-drifter==1.1.0`). Empty: this action's own checkout, so the Action's ref pins the Drifter version."
+    required: false
+    default: ""
+  python-version:
+    description: "Python to run Drifter on."
+    required: false
+    default: "3.12"
+
+outputs:
+  exit-code:
+    description: "Drifter's exit code (docs/SPEC.md §12)."
+    value: ${{ steps.drifter.outputs.exit-code }}
+  report-path:
+    description: "The full text report (one file per `comment-id`)."
+    value: ${{ steps.drifter.outputs.report-path }}
+  comment:
+    description: "What happened to the pull request comment: created, updated, skipped (refused; see the warning), off, or not-a-pull-request."
+    value: ${{ steps.drifter.outputs.comment }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install uv
+      uses: astral-sh/setup-uv@v7
+
+    - name: Restore the cached corpus
+      if: inputs.cache-path != ''
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ inputs.cache-path }}
+        key: ${{ inputs.cache-key }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: ${{ inputs.cache-key }}-
+
+    - name: Install Drifter
+      shell: bash
+      env:
+        DRIFTER_INSTALL: ${{ inputs.install }}
+        DRIFTER_PYTHON: ${{ inputs.python-version }}
+      run: |
+        set -euo pipefail
+        venv="$RUNNER_TEMP/drifter-venv"
+        # --clear: a second Drifter step in the same job reinstalls instead of failing on the existing venv.
+        uv venv --quiet --clear --python "$DRIFTER_PYTHON" "$venv"
+        if [ "$RUNNER_OS" = "Windows" ]; then bin="$venv/Scripts"; else bin="$venv/bin"; fi
+        uv pip install --quiet --python "$bin/python" "${DRIFTER_INSTALL:-$GITHUB_ACTION_PATH}"
+        echo "$bin" >> "$GITHUB_PATH"
+
+    - name: Run Drifter
+      id: drifter
+      shell: bash
+      env:
+        INPUT_COMMAND: ${{ inputs.command }}
+        INPUT_ARGS: ${{ inputs.args }}
+        INPUT_FAIL_ON_UNKNOWN: ${{ inputs.fail-on-unknown }}
+        INPUT_COMMENT: ${{ inputs.comment }}
+        INPUT_COMMENT_ID: ${{ inputs.comment-id }}
+        INPUT_GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: python "$GITHUB_ACTION_PATH/action/drifter_action.py"
+
+    - name: Save the corpus
+      # Saved whatever the verdict: a failing run's new recordings are still recordings.
+      if: always() && inputs.cache-path != ''
+      uses: actions/cache/save@v6
+      with:
+        path: ${{ inputs.cache-path }}
+        key: ${{ inputs.cache-key }}-${{ github.run_id }}-${{ github.run_attempt }}
