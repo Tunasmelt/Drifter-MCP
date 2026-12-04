@@ -1783,23 +1783,29 @@ when*.
     miss. A `string_to_array` call that sends more than one element, or a non-string, is not
     unwrapped and misses; the semantic tier never unwraps; and `--replay-discovered-values` hints
     are keyed on the wrapped call, so the unwrapped hit gets none. Measured (F-54 validation study,
-    pre-registered, v1.5 P1): an agent that omitted the parameter in 70% of mutated runs was detected
-    by Behavior in 0 of 20 experiments (20 runs per arm), and an always-adapting control read
-    NO_REGRESSION in 20 of 20; the task oracle caught all 20 (exit 2) and passed the control. Evidence:
+    pre-registered, v1.5 P1): an agent that omitted the parameter with probability 0.7 per mutated run
+    (271 of 400 runs in the study) was detected by Behavior in 0 of 20 experiments (20 runs per arm),
+    and an always-adapting control read NO_REGRESSION in 20 of 20; the task oracle caught all 20
+    (exit 2) and passed the control. The mechanism above forces this for any agent; the run confirms
+    it on real replay, it is not a rate. Evidence:
     `tests/fixtures/experiments/f54_validation_p4/`.
 
 30. **`tool_removal`: Behavior flags an agent that adapts correctly, as it flags one that does not
     (F-54 validation study, v1.5 P1).** A call to the removed tool is answered `-31004` and is not a
     step on the path (an agent that only hit the removed tool must not look unaffected), and an agent
     that adapts has to take another path. So when the removed tool is on the path of interest, NO
-    mutated run can take that path: the mutated share is 0 for any agent, and Behavior reads
-    REGRESSION and exits `1` whenever the baseline took the path. Pre-registered and run: an agent that
-    kept calling the removed tool in 70% of mutated runs, and an always-adapting control that switched
-    to the server's other tool for the same answer, both read REGRESSION in 20 of 20 experiments (20
-    runs per arm); only the task oracle told them apart (exit 2 against exit 1). So for
+    mutated run can take that path: the mutated share is 0 for any agent. Unless Behavior is UNKNOWN
+    (fewer than `min_valid_runs` counted runs in an arm, different environments, or a baseline share
+    on the path below `behavior.min_baseline_share`), it then reads REGRESSION; only at a baseline
+    share of exactly 0.5 with very few runs can it read INCONCLUSIVE instead (at 20 runs per arm a
+    share of 0.5 or more always reads REGRESSION). It exits `1` unless a safety, budget or task
+    finding outranks it. Pre-registered and run: an agent that kept calling the removed tool with
+    probability 0.7 per mutated run (263 of 400 runs in the study), and an always-adapting control
+    that switched to the server's other tool for the same answer, both read REGRESSION in 20 of 20
+    experiments (20 runs per arm); only the task oracle told them apart (exit 2 against exit 1). So for
     `tool_removal`, a REGRESSION from Behavior says the agent's path changed, which removing a tool on
-    it forces, not that the agent failed: configure task assertions. Status: the report labels this
-    operator's Behavior verdict experimental when the removed tool is on the path (v1.5 P1 follow-up);
-    the label does not change the exit code. Scoring the path without the removed tool would change
+    it forces, not that the agent failed: configure task assertions. Status: the report will label
+    this operator's Behavior verdict experimental when the removed tool is on the path (not yet
+    implemented; v1.5 P1 follow-up); the label will not change the exit code. Scoring the path without the removed tool would change
     exit codes under the 1.x contract (F-49) and is the maintainer's decision. Evidence:
     `tests/fixtures/experiments/f54_validation_p4/`.

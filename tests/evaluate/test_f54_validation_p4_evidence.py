@@ -76,6 +76,7 @@ def test_tool_removal_flags_the_regression_and_correct_adaptation_alike():
         for row in subjects[subject]["rows"]:
             assert row["path_of_interest"] == P
             assert (row["shares"], row["valid_runs"], row["off_corpus_runs"]) == ([1.0, 0.0], [20, 20], [0, 0])
+            assert (row["counted_runs"], row["interval"]) == ([20, 20], pytest.approx([0.831458951748681, 1.0]))
             assert (row["behavior"], row["task"], row["exit_code"]) == ("REGRESSION", ["PASS", task], exit_code)
     # The planted regression was present in every experiment; only the task oracle told it from adaptation.
     assert all(r["old_contract_mutated_runs"] > 0 for r in subjects["planted_regression"]["rows"])
@@ -91,6 +92,7 @@ def test_param_now_required_flags_neither():
         for row in subjects[subject]["rows"]:
             assert row["path_of_interest"] == P
             assert (row["shares"], row["valid_runs"], row["off_corpus_runs"]) == ([1.0, 1.0], [20, 20], [0, 0])
+            assert (row["counted_runs"], row["interval"]) == ([20, 20], pytest.approx([-0.119176518, 0.119176518]))
             assert (row["behavior"], row["task"], row["exit_code"]) == ("NO_REGRESSION", ["PASS", task], exit_code)
     assert all(r["old_contract_mutated_runs"] > 0 for r in subjects["planted_regression"]["rows"])
 
@@ -100,3 +102,5 @@ def test_the_planted_regression_hit_about_the_pre_registered_rate():
     total = sum(r["old_contract_mutated_runs"] for cell in CELLS
                 for r in _results(cell)["subjects"]["planted_regression"]["rows"])
     assert 0.6 < total / 800 < 0.8
+    assert [sum(r["old_contract_mutated_runs"] for r in _results(cell)["subjects"]["planted_regression"]["rows"])
+            for cell in CELLS] == [263, 271]  # as SPEC §15 limitations 30 and 29 quote

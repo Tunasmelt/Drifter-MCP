@@ -22,9 +22,17 @@ Both predictions were confirmed exactly, row by row.
   1.0); the task oracle caught the planted regression in 20 of 20 (exit `2`) and passed the control
   (exit `0`). The operator already carries the experimental label (limitation 29, now with the
   measured rate).
-- **Run note:** the two cells ran one after the other; the runner's clean-tree check refused the
-  second while the first cell's results file was untracked, so that file was moved aside for the
-  second run and put back. No harness file was changed.
+- **Run note:** the two cells ran one after the other, `tool_removal` first. The runner's clean-tree
+  check refused `param_now_required` while `results_tool_removal.json` was untracked, so that file
+  was moved outside the repository for the second run and put back afterwards. The second run's
+  check therefore passed by a manual step that cannot be verified afterwards; what can be: the
+  runner reads and writes only its own results file, and no harness file differs from 764c6c0.
+  A future runner should exclude its own `results_*.json` from that check.
+- **Audit fixes:** limitation 30 states when Behavior is UNKNOWN or INCONCLUSIVE instead of
+  REGRESSION and which exit codes outrank `1`, and that the label is not built yet (a PHASES item
+  tracks it); limitations 29 and 30 give the planted rate as a probability with the drawn counts
+  (271 and 263 of 400) and say the result confirms a mechanism; the evidence test also asserts
+  each row's interval and counted runs.
 
 ## v1.5 P1: planted-regression study, tool_removal and param_now_required cells pre-registered
 
