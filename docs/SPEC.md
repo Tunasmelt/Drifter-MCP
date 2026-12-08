@@ -1804,8 +1804,9 @@ when*.
     that switched to the server's other tool for the same answer, both read REGRESSION in 20 of 20
     experiments (20 runs per arm); only the task oracle told them apart (exit 2 against exit 1). So for
     `tool_removal`, a REGRESSION from Behavior says the agent's path changed, which removing a tool on
-    it forces, not that the agent failed: configure task assertions. Status: the report will label
-    this operator's Behavior verdict experimental when the removed tool is on the path (not yet
-    implemented; v1.5 P1 follow-up); the label will not change the exit code. Scoring the path without the removed tool would change
+    it forces, not that the agent failed: configure task assertions. Status: a report scored under
+    F-54 labels this operator's Behavior verdict experimental, under BEHAVIOR, when the removed tool
+    is on the path of interest (`cli/report_format.py`); the label does not change the exit code, and
+    archived reports (no rule record) are unchanged. Scoring the path without the removed tool would change
     exit codes under the 1.x contract (F-49) and is the maintainer's decision. Evidence:
     `tests/fixtures/experiments/f54_validation_p4/`.

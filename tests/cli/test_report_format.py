@@ -230,6 +230,50 @@ def test_no_label_for_other_operators_or_for_reports_scored_before_f54(operator,
     assert "experimental for parameter_rename" not in render_run_result(_scored(operator, rule))
 
 
+# --- F-54 validation study kill criterion, tool_removal (SPEC §15 limitation 30): false alarms, labelled --------
+
+
+def _removed(tool: str, path, rule="f54", verdict="REGRESSION"):
+    from mcp_drifter.mutate.tool_removal import remove_tool
+    from mcp_drifter.record.schema import ToolDescriptor
+
+    tools = [ToolDescriptor(name=n, description="", input_schema={"type": "object"}) for n in ("find_order", "get_order")]
+    (entry,) = remove_tool(tools, seed=0, target=tool)[1]
+    base = _with_tasks("PASS", "PASS", effect_verdict=verdict)
+    effect = dataclasses.replace(base.effect, rule=rule, path_of_interest=path)
+    return dataclasses.replace(base, operator="tool_removal", effect=effect, mutation_log=[entry])
+
+
+TOOL_REMOVAL_LABEL = (
+    "          experimental for tool_removal: get_order is on the path of interest, so no mutated run can\n"
+    "          take that path and an agent that adapts reads as a regression too (SPEC §15 limitation 30);\n"
+    "          rely on task assertions\n"
+)
+
+
+def test_a_tool_removal_behavior_verdict_is_labelled_experimental_when_the_removed_tool_is_on_the_path():
+    """The pre-registered false-alarm criterion fired (20/20 on an adapting control): say so, under BEHAVIOR."""
+    output = render_run_result(_removed("get_order", ("find_order", "get_order")))
+    assert "BEHAVIOR  REGRESSION\n" + TOOL_REMOVAL_LABEL in output
+
+
+def test_the_tool_removal_label_does_not_change_the_exit_code():
+    assert compute_exit_code(_removed("get_order", ("find_order", "get_order"))) == 1
+
+
+@pytest.mark.parametrize(
+    "tool, path, rule",
+    [
+        ("find_order", ("get_order",), "f54"),  # removed tool off the path: Behavior can still tell
+        ("get_order", None, "f54"),  # no path of interest
+        ("get_order", ("find_order", "get_order"), None),  # archived report, scored before F-54
+    ],
+    ids=["off-path", "no-path", "pre-f54"],
+)
+def test_no_tool_removal_label_when_the_removed_tool_is_off_the_path_or_the_report_predates_f54(tool, path, rule):
+    assert "experimental for tool_removal" not in render_run_result(_removed(tool, path, rule=rule))
+
+
 # --- F-56 (v1.5 P2): allowed calls are reported, not violations ---------------------------------------------------
 
 

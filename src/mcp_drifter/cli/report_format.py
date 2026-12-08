@@ -235,6 +235,14 @@ def render_run_result(result: RunResult) -> str:
     if result.operator == "type_or_enum_change" and result.effect.rule == "f54":
         lines.append("          experimental for type_or_enum_change: an agent that keeps the old type or value keeps its")
         lines.append("          tool path, so Behavior cannot see it (SPEC §15 limitation 29); rely on task assertions")
+    # F-54 study, tool_removal (limitation 30): the false-alarm criterion fired. A removed tool on the path of interest
+    # forces every mutated run off it, so an adapting agent reads REGRESSION as well. Report text only.
+    if result.operator == "tool_removal" and result.effect.rule == "f54" and result.effect.path_of_interest:
+        on_path = [e.tool_name for e in result.mutation_log if e.tool_name in result.effect.path_of_interest]
+        for removed in dict.fromkeys(on_path):
+            lines.append(f"          experimental for tool_removal: {removed} is on the path of interest, so no mutated run can")
+            lines.append("          take that path and an agent that adapts reads as a regression too (SPEC §15 limitation 30);")
+            lines.append("          rely on task assertions")
     # docs/SPEC.md §15 limitation 16: an UNKNOWN with no stated cause is the
     # same "no visible signal to a cold reader" failure in a quieter form.
     # Wrapped rather than printed as one long line -- this is the sentence

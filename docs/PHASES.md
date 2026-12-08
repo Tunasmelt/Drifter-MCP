@@ -1978,9 +1978,10 @@ not Drifter.
       ignores a rename is rejected by the served schema but walks the same tool path, which no
       Behavior rule sees. **Kill criterion fired** (detection < 50% at N = 20): `parameter_rename`'s
       Behavior verdict is to be labelled experimental in the report (next slice).
-- [ ] Kill criterion applied for `tool_removal` (limitation 30): a report scored under F-54 whose
+- [x] Kill criterion applied for `tool_removal` (limitation 30): a report scored under F-54 whose
       removed tool is on the path of interest prints, under BEHAVIOR, that the verdict is
-      experimental and why. Report text only; exit codes unchanged.
+      experimental and why. Report text only; exit codes unchanged. Built test-first; no label when
+      the removed tool is off the path, with no path of interest, or on an archived report.
 - [x] Kill criterion applied: a report scored under F-54 for `parameter_rename` prints, under
       BEHAVIOR, that the verdict is experimental and why (SPEC §15 limitation 28). Archived reports
       (no rule record) rebuild byte for byte.

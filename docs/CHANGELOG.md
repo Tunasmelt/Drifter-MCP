@@ -6,6 +6,17 @@ not just a diff.
 
 ---
 
+## v1.5 P1: tool_removal's Behavior verdict labelled experimental
+
+The false-alarm kill criterion fired for `tool_removal` (SPEC §15 limitation 30: an adapting control
+read REGRESSION in 20 of 20). A report scored under F-54 whose removed tool is on the path of
+interest now prints, under BEHAVIOR, that the verdict is experimental, why, and to rely on task
+assertions. Report text only: the verdict and the exit code are unchanged (an adapting agent still
+exits `1`; changing that is the maintainer's decision under the 1.x contract). No label when the
+removed tool is off the path (Behavior can still tell there), when there is no path of interest, or
+on a report scored before F-54 (archived reports rebuild byte for byte). Tests:
+`tests/cli/test_report_format.py`, written red first.
+
 ## v1.5 P1: planted-regression study, tool_removal and param_now_required results
 
 Both cells ran on the pre-registration's merge (764c6c0, clean tree, no resume), 1,600 runs each.
