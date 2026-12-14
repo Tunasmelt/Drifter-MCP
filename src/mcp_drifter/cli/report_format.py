@@ -394,8 +394,21 @@ def render_run_result(result: RunResult) -> str:
             lines.append("")
 
     if result.mutation_log:
+        # Gate 4 second-user run: a description `description_update` left word-for-word the same was listed as if
+        # it had been mutated. It is counted instead. An injection-flagged entry is also unchanged, but stays listed,
+        # since that skip is worth seeing. Other operators' lines are unchanged (F-48's pinned report baseline).
+        unchanged = [
+            entry for entry in result.mutation_log
+            if entry.operator == "description_update" and entry.before == entry.after and not entry.injection_flagged
+        ]
         lines.append("MUTATION LOG:")
         for entry in result.mutation_log:
-            lines.append(f"  {entry.tool_name} ({entry.operator}), seed={entry.seed}, inverse={entry.inverse}")
+            if entry not in unchanged:
+                lines.append(f"  {entry.tool_name} ({entry.operator}), seed={entry.seed}, inverse={entry.inverse}")
+        if unchanged:
+            lines.append(
+                f"  {len(unchanged)} other tool(s) unchanged: description_update found nothing to reword in their"
+                " descriptions"
+            )
 
     return "\n".join(lines) + "\n"

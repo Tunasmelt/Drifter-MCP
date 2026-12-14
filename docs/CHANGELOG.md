@@ -6,6 +6,32 @@ not just a diff.
 
 ---
 
+## The MUTATION LOG no longer lists descriptions `description_update` left unchanged (Gate 4 second-user run)
+
+**Found by.** The Gate 4 second-user session with the memory server. Its report's MUTATION LOG
+listed every tool under `description_update`, including tools whose description the operator left
+word for word the same (`before == after` in `mutations.jsonl`). Read as written, the report
+claimed mutations that never happened.
+
+**Cause.** `mutate_tool_manifest` logs one entry per tool, changed or not, and
+`render_run_result` printed every entry. The operator only rewrites wording it has a rule for, so
+a short description often comes through unchanged.
+
+**Fix.**
+- **Report only.** An unchanged `description_update` entry is now counted on one line, `N other
+  tool(s) unchanged: description_update found nothing to reword in their descriptions`, instead
+  of being listed.
+- **Still listed:** an injection-flagged entry, which is also unchanged, because that skip is worth
+  seeing.
+- **Not changed:**
+  - The audit (`mutations.jsonl`) still holds every entry, with its before and after text.
+  - Other operators' lines are unchanged. Their format is pinned by F-48's report baseline
+    (`tests/fixtures/experiments/f48_report_baseline`), which still matches byte for byte.
+
+A new test asserts the exact log lines for a changed, two unchanged and one flagged entry.
+
+---
+
 ## `drifter observe` flushes its recording when the agent ends it (Gate 4 second-user run)
 
 **Found by.** The Gate 4 second-user session with the git server and a real `claude -p`. All seven
