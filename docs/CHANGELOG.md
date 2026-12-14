@@ -6,6 +6,42 @@ not just a diff.
 
 ---
 
+## README and SPEC §11 fixes from the Gate 4 second-user run; Gate 4 status recorded
+
+**Found by.** All three Gate 4 stand-in users (docs/PHASES.md, Gate 4's 2026-12-14 status).
+Each of these gaps cost a user a guess, a SPEC search or a failed config.
+
+**Fixes, in place.**
+
+*README:*
+- The Quickstart now shows the `.mcp.json` entry that routes an agent through `drifter
+  observe`. It explains why `--config` must be absolute: the agent starts observe in its own
+  working directory. It also says that `init` does not rewrite client config. All three
+  users had to guess this.
+- The custom-agent section says that stdout is taken as the agent's final answer, and that
+  `mode: subprocess` captures none.
+- The assertions section shows `answer_matches` with its syntax. Before, the README named it
+  but never showed it, and a user found it in a SPEC limitation write-up.
+- A short list defines the four BEHAVIOR verdicts. `INCONCLUSIVE` appeared in reports but
+  nowhere in the README.
+
+*SPEC §11:* its `agent:` example showed `command` as a shell string, which `AgentConfig`
+rejects. Its http-mode comment said no `command` is needed, though the field is required.
+Both examples are now argv lists, and both validate. The README had the same defect fixed
+earlier (tests/cli/test_readme_examples_are_valid.py); SPEC was never covered.
+
+**Tests.** tests/cli/test_readme_examples_are_valid.py now also checks two things. The observe
+client config must be valid JSON that launches `drifter observe` for the named server with an
+absolute `--config`. Every documented `tasks:` block must validate against `TaskConfig`, and
+one of them must carry `answer_matches`. Both checks failed before the README change.
+
+**PHASES.** Gate 4 gains a status entry for the run: what completed, what was fixed and what is
+still open. The exit test is still recorded as not verified by a real person, because the users
+were AI stand-ins. The kill criterion now has evidence: a custom `mode: http` wrapper worked
+first time.
+
+---
+
 ## The MUTATION LOG no longer lists descriptions `description_update` left unchanged (Gate 4 second-user run)
 
 **Found by.** The Gate 4 second-user session with the memory server. Its report's MUTATION LOG

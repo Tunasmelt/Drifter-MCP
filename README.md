@@ -215,11 +215,26 @@ servers:
 ```
 
 Point your agent's MCP client config at `drifter observe` instead of your server
-directly, then use your agent normally — Drifter records every session transparently:
+directly, then use your agent normally — Drifter records every session transparently.
+For Claude Code, that is the server's entry in `.mcp.json` (or a file passed with
+`--mcp-config`):
 
+```json
+{
+  "mcpServers": {
+    "my-server": {
+      "command": "drifter",
+      "args": ["observe", "--config", "/abs/path/to/drifter.yaml", "--server", "my-server"]
+    }
+  }
+}
 ```
-drifter observe --server my-server
-```
+
+Drifter starts your real server itself, from `servers:` in `drifter.yaml`. Give
+`--config` as an absolute path: your agent starts `drifter observe` in its own working
+directory, and without `--config` observe looks for `drifter.yaml` there. `drifter init`
+does not rewrite your client config; you make this change yourself, and undo it to stop
+recording. Sessions land in `.drifter/runs/` next to `drifter.yaml`.
 
 Once you have a recorded corpus:
 
@@ -290,6 +305,12 @@ under such a project picks up that project's unrelated context instead of treati
 prompt as an isolated task. `--bare` is not a substitute: it also disables OAuth/keychain
 auth, so an install authenticated via OAuth (rather than `ANTHROPIC_API_KEY`) fails every
 run with "Not logged in."
+
+Whatever your `command` writes to stdout is taken as the agent's final answer: an
+`answer_matches` check (below) reads it. So in `mode: http`, have the wrapper pass the
+agent's answer through to stdout and send its own logging to stderr. In `mode: subprocess`,
+stdout is the MCP channel, so no answer is captured. An `answer_matches` check then cannot
+pass for that run, though it never fails it either.
 
 Then:
 
@@ -454,6 +475,22 @@ assertions. Both arms are checked, so you can see whether the *mutation* broke t
 task rather than just that something failed — and `drifter run` exits `2` when the
 mutated arm fails assertions the baseline passed.
 
+Those checks read the calls the agent made. To check the answer it gave, add
+`answer_matches`, a Python regular expression searched for in the agent's final answer
+(its stdout, see above). Markdown emphasis (`*`, `_`, `` ` ``) is stripped before matching,
+so `**1240**` matches `\b1240\b`:
+
+```yaml
+tasks:
+  - id: order_total
+    prompt: "What is the total of acme's most recent order?"
+    assert:
+      calls_before: [[find_order, get_order]]
+      answer_matches: '\b1,?240\b'       # single quotes keep the backslashes literal
+```
+
+A run that captured no answer is never failed by this check, but it cannot pass it either.
+
 There's no `result_contains`: the corpus that assertions read keeps result *shapes*,
 not values, so there'd be nothing for it to read. Writing one is a config error rather than a check
 that silently never runs — use `result_has_keys: {tool: [key]}` instead.
@@ -544,6 +581,20 @@ my-task` re-renders the exact same BEHAVIOR/TASK/SAFETY output from the sessions
 `drifter run` already recorded — zero new agent execution — including the mutation log
 `drifter run` saved with the experiment. A run directory from before that log existed
 shows the operator as unknown.
+
+The BEHAVIOR line compares how often each arm took the task's usual path, with a 90%
+interval on the drop:
+
+- `NO_REGRESSION`: the drop is confidently smaller than `calibration.behavior.margin`.
+- `REGRESSION`: the drop is confidently above zero and at least the margin.
+- `INCONCLUSIVE`: neither. There is no evidence of a regression, but too few runs to rule
+  one out, so more repeats narrow the interval. It is not a pass.
+- `UNKNOWN`: there is not enough to compare. Either arm has fewer than
+  `calibration.min_valid_runs` counted runs, or the baseline rarely took the usual path.
+
+TASK is `PASS`, `FAIL` or `UNKNOWN` per arm, from your assertions. SAFETY is
+`VIOLATION` or `NO VIOLATION`. The exact rules are in
+[`docs/SPEC.md` §8](https://github.com/Tunasmelt/Drifter-MCP/blob/master/docs/SPEC.md).
 
 Both `drifter run` and `drifter report` exit with a verdict-specific code for
 scripting/CI use (see [`docs/SPEC.md` §12](https://github.com/Tunasmelt/Drifter-MCP/blob/master/docs/SPEC.md)): `0` clean, `1`

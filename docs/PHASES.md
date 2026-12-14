@@ -423,6 +423,61 @@ genuinely-verified Gate 4 would have earned — see `.drifter/GATE_STATUS`'s
 
 The actual handoff (the friend running this sequence unassisted) has not happened yet.
 
+### Status (2026-12-14): second-user run with stand-in users
+
+Run against the 1.1.0 build in three fresh cloud sessions. Each one installed Drifter from a
+checkout, followed only README.md and docs/, and drove a real local stdio server with a real
+agent:
+
+- **A:** filesystem server with Claude Code. Blocked: its sandbox refused to start the MCP
+  server without an approval nobody was there to give.
+- **B:** git server (`uvx mcp-server-git`) with `agent: claude-code`. Completed "with
+  workarounds".
+- **C:** memory server (`npx @modelcontextprotocol/server-memory`) with a hand-written
+  `mode: http` wrapper. Completed "with workarounds".
+
+These were AI agents standing in for the second user, not the person this gate names. So the
+exit test stays as recorded above: not verified by a real person. What the run does show:
+
+- Both completed sessions ran a full mutation test and interpreted their reports correctly.
+  Each separated a real verdict from a Drifter fault.
+- Session B's Claude Code agent coped with `description_update` and with a `parameter_rename`
+  of `git_show.repo_path`. Every mutated call used the new name (inverse tier, 100%).
+- Session C's custom `mode: http` wrapper worked first time. That is the evidence this gate's
+  kill criterion asks for: the adapter contract fit an agent it was not written against.
+
+Fixed: each item breaks a run, or misleads a reader of the docs. Each fix has a
+docs/CHANGELOG.md entry and a test that failed first.
+
+| Finding | Fix |
+|---|---|
+| A stdio server got no proxy or CA variables, so an `npx`/`uvx` server hung in `doctor`, `observe` and `init` behind a proxy | Those variables are passed through (#52) |
+| SAFETY VIOLATION, exit 3, on read-only tools without a read-only name prefix (`git_show`, `open_nodes`) | Replay keeps the tools' annotations (#53) |
+| `tasks mine` found no trajectories in `claude -p` sessions | observe flushes before shutting the server down, and handles SIGTERM (#53) |
+| The MUTATION LOG listed descriptions `description_update` left unchanged | Counted, not listed (#54) |
+| `init`'s "no usable servers" message, and stale `run --task-id` help | Reworded (#52) |
+| No client-config example for observe, no `answer_matches` syntax, INCONCLUSIVE undefined, answer-from-stdout undocumented, SPEC §11 agent examples that do not validate | README and SPEC fixed in place; README examples now checked by tests |
+
+Logged and left open. None of these blocks a run, and fixing them would be new behavior:
+
+- `init` writes `agent: claude-code` for any plain `.mcp.json`, and does not add `.drifter/`
+  to `.gitignore`.
+- The default 20 repeats per arm plans 40 agent runs for a first try.
+- Generated files and CLI output link to `docs/SPEC.md`, which a PyPI install does not have.
+- The blast-radius preview and the coverage warning count the whole corpus, not the task's
+  share of it.
+- Mined assertions are path-shaped, so a task whose agent finds a shorter path reads as
+  BASELINE INADEQUATE.
+- `drifter report` uses the task's assertions as recorded at run time, not as edited since.
+- `drifter coverage` output ends without a trailing newline.
+
+| | Status |
+|---|---|
+| Stand-in second-user run (3 sessions, real servers and agents) | ✅ 2 of 3 completed; 1 blocked by its sandbox |
+| Fixes for what broke | ✅ #52, #53, #54 and this change |
+| Exit test (real second user, unassisted) | ⚠️ Still not verified by a person |
+| Kill criterion (adapter fits a real second agent) | ✅ Evidence from session C's own `mode: http` wrapper |
+
 ---
 
 ## v1 — After Gate 4 only
