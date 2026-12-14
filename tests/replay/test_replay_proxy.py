@@ -947,3 +947,45 @@ async def test_a_synthesized_miss_conforms_to_a_declared_output_schema():
 
     assert result.structured_content == {"entries": [], "count": 0}
     jsonschema.validate(instance=result.structured_content, schema=declared)
+
+
+# --- annotations survive replay serving (Gate 4 second-user run) ---------
+
+
+@pytest.mark.anyio
+async def test_replay_serves_and_records_the_recorded_tool_annotations(tmp_path):
+    """Gate 4's second-user run: `git_show` (git server) and `open_nodes`
+    (memory server) declare `readOnlyHint: true`, and `doctor` classified
+    them read_only_local -- yet every `drifter run` ended in a SAFETY
+    violation, "'git_show' classified 'unknown' (unresolved)", exit 3. The
+    replay proxy rebuilt each served tool from name, description and input
+    schema only, so the manifest the agent saw -- and the `tools_served` the
+    run recorded, which policy/safety.py classifies -- had no annotations,
+    and a tool without a read-only name prefix fell through to `unknown`.
+    """
+    from mcp_drifter.policy.classify import Classification, classify_tool
+    from mcp_drifter.record.writer import SessionRecorder
+
+    annotations = {"readOnlyHint": True, "openWorldHint": False}
+    tools_served = [ToolDescriptor(name="git_show", description="Show a commit",
+                                   input_schema={"type": "object"}, annotations=annotations)]
+    recorder = SessionRecorder(session_dir=tmp_path / "runs", raw_dir=tmp_path / "raw", server_name="git")
+
+    async with create_client_server_memory_streams() as (client_streams, server_streams):
+        async with anyio.create_task_group() as tg:
+            tg.start_soon(run_replay_proxy, *server_streams, ReplayStore(), "git", tools_served, recorder.observe)
+            async with ClientSession(*client_streams) as session:
+                await session.initialize()
+                listed = await session.list_tools()
+            tg.cancel_scope.cancel()
+    recorder.close()
+
+    assert listed.tools[0].annotations is not None
+    assert listed.tools[0].annotations.read_only_hint is True
+    assert listed.tools[0].annotations.open_world_hint is False
+
+    [session_file] = list((tmp_path / "runs").glob("*.jsonl"))
+    recorded = [t for r in read_session(session_file) for t in (getattr(r, "tools_served", None) or [])]
+    assert [t.name for t in recorded] == ["git_show"]
+    assert recorded[0].annotations == annotations
+    assert classify_tool(recorded[0]) == Classification(risk="read_only_local", source="mcp_annotation")

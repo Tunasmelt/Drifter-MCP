@@ -113,14 +113,35 @@ def handle_sigint(
     exit_fn(0)
 
 
+def exit_after_upstream_stopped(
+    recorder: SessionRecorder,
+    status: LiveStatus,
+    status_stream: TextIO,
+    exit_fn=os._exit,
+) -> None:
+    """The stdio proxy's `on_interrupt`: the upstream server has been shut down; flush if that
+    has not happened yet, and exit.
+
+    Exits even when the recording is already flushed, unlike `handle_sigint`: the proxy flushes
+    through `on_stop` before it shuts the server down, and returning here would leave the
+    process waiting on the agent's stdin -- the hang `handle_sigint` exists to avoid.
+    """
+    if not recorder.closed:
+        status_stream.write("\ndrifter observe — stopping\n")
+        status_stream.flush()
+        recorder.close()
+        status.finish()
+    exit_fn(0)
+
+
 async def _proxy_through_upstream(
-    server: ServerConfig, target, on_message, on_rejected, grant, on_interrupt, on_unreachable=None
+    server: ServerConfig, target, on_message, on_rejected, grant, on_interrupt, on_unreachable=None, on_stop=None
 ) -> None:
     """`run_passthrough_proxy` with the credentials `server.auth` calls for (F-41). A config
     problem (variable unset, auth type not yet supported) raises here, before the proxy reads
     a byte of the agent's stdin, so it exits 4 immediately instead of hanging."""
     async with upstream_http_client(server, on_rejected, grant=grant, on_unreachable=on_unreachable) as http_client:
-        await run_passthrough_proxy(target, on_message, http_client, on_interrupt=on_interrupt)
+        await run_passthrough_proxy(target, on_message, http_client, on_interrupt=on_interrupt, on_stop=on_stop)
 
 
 def exit_on_upstream_rejection(
@@ -192,6 +213,8 @@ def run_observe(
     status = LiveStatus(status_stream)
 
     def on_message(direction: Direction, message) -> None:
+        if recorder.closed:  # a frame still in flight after `on_stop` flushed the recording
+            return
         recorder.observe(direction, message)
         status.update(recorder)
 
@@ -207,13 +230,25 @@ def run_observe(
     def on_interrupt() -> None:
         handle_sigint(recorder, status, status_stream)
 
-    previous_handler = signal.signal(signal.SIGINT, lambda signum, frame: on_interrupt())
+    def on_upstream_stopped() -> None:
+        exit_after_upstream_stopped(recorder, status, status_stream)
+
+    def on_stop() -> None:
+        # Gate 4 second-user run: flush before the upstream server is shut down, since an agent
+        # that escalates to SIGTERM/SIGKILL does not wait for that (record/proxy.py).
+        recorder.close()
+
+    # SIGTERM too: it is how an agent ends a server it launched (Claude Code: SIGINT, then SIGTERM 100 ms later).
+    previous_handlers = {
+        signum: signal.signal(signum, lambda signum, frame: on_interrupt()) for signum in (signal.SIGINT, signal.SIGTERM)
+    }
     try:
         status_stream.write(f"drifter observe — proxying {server.name!r} ({description})\n")
         status_stream.flush()
         try:
             anyio.run(
-                _proxy_through_upstream, server, target, on_message, on_rejected, grant, on_interrupt, on_unreachable
+                _proxy_through_upstream, server, target, on_message, on_rejected, grant, on_upstream_stopped,
+                on_unreachable, on_stop,
             )
         except* UpstreamAuthRejected as eg:
             # F-41/F-44: the SDK reports a 401/403 as an opaque "Server returned an error
@@ -248,7 +283,8 @@ def run_observe(
             action = "start command" if isinstance(first, OSError) else "connect to"
             raise ConfigError(f"could not {action} {description!r}: {first}") from eg
     finally:
-        signal.signal(signal.SIGINT, previous_handler)
+        for signum, handler in previous_handlers.items():
+            signal.signal(signum, handler)
         # Only reached on normal completion (agent disconnected) — the
         # Ctrl+C path above terminates the process directly and never
         # gets here, so there's no double-close risk despite both paths
