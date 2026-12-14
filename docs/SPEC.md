@@ -668,6 +668,7 @@ agent: {mode: subprocess, command: "python agent.py --task '{task.prompt}'"}
 # fresh temp working directory. `executable` replaces only the program.
 # agent: claude-code                      # or: {adapter: claude-code, executable: [npx, '@anthropic-ai/claude-code']}
 # agent: codex                            # or: {adapter: codex, executable: [npx, '@openai/codex']}
+# agent: gemini                           # or: {adapter: gemini, executable: [npx, '@google/gemini-cli']}
 execution: {mode: replay, fidelity_floor: 0.70, budget_calls: 500}
 baseline: {repeats: 10, max_calls: 200, cache: true}
 mutations: {profile: quick, seed: 42, exclude_tools: []}
@@ -1836,3 +1837,12 @@ when*.
     one cannot pass under `agent: codex`; write `agent.command` with your own wrapper, or use
     another agent. Not tested against a real Codex: CI has none, and the adapter is pinned against
     `tests/fixtures/fake_codex.py`.
+
+32. **`agent: gemini` excludes only the built-in tools documented on 2026-12-14 (F-57, v1.5 P3).**
+    Gemini CLI has no switch that turns every built-in tool off, so the adapter's project settings
+    list each one the tools reference names in `tools.exclude`. A built-in tool Gemini adds later
+    stays available to the agent until the list is re-checked against the docs, and a run could then
+    act outside the server under test. The user's own `~/.gemini` settings and `GEMINI.md` still
+    load, as `~/.claude` does for Claude Code; the project settings override them where both set a
+    key. Not tested against a real Gemini CLI: CI has none, and the adapter is pinned against
+    `tests/fixtures/fake_gemini.py`.

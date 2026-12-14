@@ -11,7 +11,7 @@ import json
 
 import pytest
 
-from mcp_drifter.cli.agent_adapters import PROXY_URL_TOKEN, AdapterError, adapter_command
+from mcp_drifter.cli.agent_adapters import PROXY_URL_TOKEN, AdapterError, adapter_command, adapter_workspace_files
 
 
 def test_claude_code_command_is_pinned_flag_for_flag():
@@ -89,3 +89,62 @@ def test_a_server_name_codex_cannot_address_is_a_config_error(name):
     """The name becomes a bare TOML key in `mcp_servers.<name>.url`: a dot would nest it, a space or quote break it."""
     with pytest.raises(AdapterError, match="agent: codex cannot address server"):
         adapter_command("codex", server_name=name, executable=None)
+
+
+# Gemini CLI: checked 2026-12-14 against https://geminicli.com/docs/cli/cli-reference (flags),
+# .../docs/reference/configuration (settings files, `${VAR}` in settings, tools.exclude, skills.enabled),
+# .../docs/tools/mcp-server (mcpServers.<name>.httpUrl, trust), .../docs/reference/tools (built-in tool names) and
+# .../docs/cli/trusted-folders (--skip-trust). Gemini takes an MCP server only from a settings file, so the adapter
+# writes the project settings file into the agent's own temp working directory; the URL reaches it through the
+# environment variable http mode already sets.
+GEMINI_BUILT_IN_TOOLS = [
+    "run_shell_command",
+    "glob", "grep_search", "search_file_content", "list_directory", "read_file", "read_many_files", "replace",
+    "write_file",
+    "ask_user", "write_todos",
+    "tracker_create_task", "tracker_update_task", "tracker_get_task", "tracker_list_tasks", "tracker_add_dependency",
+    "tracker_visualize", "update_topic",
+    "list_mcp_resources", "read_mcp_resource",
+    "activate_skill", "get_internal_docs",
+    "enter_plan_mode", "exit_plan_mode",
+    "complete_task",
+    "google_web_search", "web_fetch",
+]
+
+
+def test_gemini_command_is_pinned_flag_for_flag():
+    assert adapter_command("gemini", server_name="orders", executable=None) == [
+        "gemini",
+        "-p", "{task.prompt}",  # --prompt: "Forces non-interactive mode"
+        "--skip-trust",  # trust the temp workspace for this session, so its settings file is read
+        "--extensions", "none",  # "Use the special term `gemini -e none` to disable all extensions"
+        "--allowed-mcp-server-names", "orders",  # the user's own MCP servers stay unconnected
+    ]
+
+
+def test_gemini_workspace_settings_are_pinned():
+    files = adapter_workspace_files("gemini", server_name="orders", env_var="DRIFTER_PROXY_URL")
+    assert list(files) == [".gemini/settings.json"]
+    assert json.loads(files[".gemini/settings.json"]) == {
+        # httpUrl: streamable HTTP; trust: "bypasses all tool call confirmations for this server"
+        "mcpServers": {"orders": {"httpUrl": "${DRIFTER_PROXY_URL}", "trust": True}},
+        # every built-in tool the tools reference lists, so the server under test is the agent's only way to act
+        "tools": {"exclude": GEMINI_BUILT_IN_TOOLS},
+        "skills": {"enabled": False},
+    }
+
+
+def test_only_gemini_writes_workspace_files():
+    assert adapter_workspace_files("claude-code", server_name="orders", env_var="DRIFTER_PROXY_URL") == {}
+    assert adapter_workspace_files("codex", server_name="orders", env_var="DRIFTER_PROXY_URL") == {}
+
+
+def test_gemini_settings_follow_a_custom_env_var():
+    files = adapter_workspace_files("gemini", server_name="orders", env_var="MY_URL")
+    assert json.loads(files[".gemini/settings.json"])["mcpServers"]["orders"]["httpUrl"] == "${MY_URL}"
+
+
+@pytest.mark.parametrize("name", ["my server", "a,b", "", "x/y", "q\"t"])
+def test_a_server_name_gemini_cannot_address_is_a_config_error(name):
+    with pytest.raises(AdapterError, match="agent: gemini cannot address server"):
+        adapter_command("gemini", server_name=name, executable=None)

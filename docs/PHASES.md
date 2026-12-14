@@ -2001,10 +2001,12 @@ not Drifter.
 - Kill: if the allowlist can silence a destructive call without a warning, stop.
 
 **P3 — works out of the box (F-57, F-58)**
-- [ ] `agent: claude-code`, then `codex`, `gemini`. Every flag verified against the agent
+- [x] `agent: claude-code`, then `codex`, `gemini`. Every flag verified against the agent
       CLI's current documentation, never from memory, and pinned in a test.
       *`codex` built (flags checked 2026-12-14; `-c` overrides with `--ignore-user-config`
-      give one run its server without writing the user's config). `gemini` next.*
+      give one run its server without writing the user's config). `gemini` built (checked
+      2026-12-14; its settings file is written into the agent's own temp directory, never the
+      user's).*
       *`claude-code` built (flags checked 2026-12-02). `codex` and `gemini` postponed by the
       maintainer (2026-12-02), not dropped; they were blocked because their
       current docs (2026-12-02) document no way to give one run an MCP server without

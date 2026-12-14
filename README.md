@@ -249,7 +249,10 @@ approval prompts, shell, image viewer, sub-agents and web search off, your own
 `config.toml` not loaded (sign-in still is), nothing saved to session history, and the
 server under test given on the command line with its tools approved. Codex still asks
 before a tool the server marks destructive, and with no one to answer, that call is refused
-(`docs/SPEC.md` §15 limitation 31). For any other agent, write the
+(`docs/SPEC.md` §15 limitation 31). For Gemini CLI, `agent: gemini` runs `gemini -p` with
+extensions off, only the server under test connected and trusted, and every built-in tool
+excluded through a `.gemini/settings.json` Drifter writes into the agent's temp directory
+(`docs/SPEC.md` §15 limitation 32). For any other agent, write the
 command yourself:
 
 ```yaml
