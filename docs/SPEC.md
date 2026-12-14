@@ -763,13 +763,13 @@ retain their overwrite behavior.
 assertion failure, `3` Safety violation, `4` config or connectivity error,
 and `5` budget exceeded. An UNKNOWN verdict exits `0` in every 1.x release (DEC-036).
 
-**Contract change (1.1.0, maintainer decision 2026-12-14).** Under `--operator tool_removal`, a run
-whose removed tool is on the path of interest reads Behavior UNKNOWN, not REGRESSION, so it exits `0`
-(or `6` with `--fail-on-unknown`) where 1.0.x exited `1`, unless task, safety or budget findings set
-another code. The F-54 study showed that `1` fired for an agent that adapted correctly as surely as for
-one that broke (§15 limitation 30). This is the one deliberate incompatible exit-code change in 1.x and
-is made without the deprecation period above, by the maintainer's decision: it removes a false
-failure, it does not add one. No other exit code changes.
+**`tool_removal` exits (first released in 1.1.0; maintainer decision 2026-12-14).** Under
+`--operator tool_removal`, a run whose removed tool is on the path of interest reads Behavior UNKNOWN,
+not REGRESSION, so it exits `0` (or `6` with `--fail-on-unknown`) unless task, safety or budget
+findings set another code (§15 limitation 30). This is not a change to the contract above: the
+operator (F-60) and the F-54 rule have never been in a release (1.0.0 and 1.0.1 have neither), so
+no released version ever exited `1` here. The earlier `1` was unreleased behavior corrected before
+release, and is no precedent for changing a released exit code without the deprecation period.
 
 `run --fail-on-unknown` (v1.5 P1, F-55; built, first released in 1.1.0): a run that would
 exit `0` exits `6` when Behavior or the mutated arm's Task is UNKNOWN. Every other code
@@ -1812,8 +1812,9 @@ when*.
     that switched to the server's other tool for the same answer, both read REGRESSION in 20 of 20
     experiments (20 runs per arm); only the task oracle told them apart (exit 2 against exit 1). So for
     `tool_removal`, a REGRESSION from Behavior said the agent's path changed, which removing a tool on
-    it forces, not that the agent failed. **Resolved (maintainer decision, 2026-12-14; a change to the
-    1.x exit-code contract, §12):** under F-54, when a removed tool is on the path of interest, Behavior
+    it forces, not that the agent failed. **Resolved before release (maintainer decision,
+    2026-12-14; §12 — neither the operator nor F-54 has been released, so no released exit code
+    changes):** under F-54, when a removed tool is on the path of interest, Behavior
     is UNKNOWN with that reason (`evaluate/effect_size.py`), so such a run exits `0` (or `6` with
     `--fail-on-unknown`) instead of `1`, and the task assertions decide: in the study's design the
     planted regression still exits `2` and the adapting control `0`. A removed tool off the path is

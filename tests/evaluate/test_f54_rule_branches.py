@@ -144,3 +144,24 @@ def test_the_legacy_r4_rule_ignores_removed_tools_so_archived_reports_rebuild_by
     assert compute_behavior_effect_size(
         baseline, mutated, Calibration(), removed_tools=frozenset({"get"}), **kwargs
     ) == compute_behavior_effect_size(baseline, mutated, Calibration(), **kwargs)
+
+
+def test_with_no_corpus_path_the_baseline_dominant_path_holding_the_removed_tool_is_unknown_too(tmp_path):
+    """The fallback path was recorded with the full manifest, so it can hold the removed tool just the same."""
+    baseline = _arm(tmp_path / "b", [(20, {})])
+    mutated = _arm(tmp_path / "m", [(20, {"off": True})])
+    effect = compute_behavior_effect_size(baseline, mutated, Calibration(), rule="f54", removed_tools=frozenset({"get"}))
+    assert effect.verdict == "UNKNOWN"
+    assert effect.reason == REMOVED_ON_P_REASON.replace("from corpus", "from baseline arm (biased)")
+    assert (effect.path_of_interest, effect.path_source) == (P, "baseline arm (biased)")
+
+
+def test_the_removed_tool_reason_wins_over_a_low_baseline_share(tmp_path):
+    """Both are UNKNOWN; the reason must name the removed tool, not ask for a new corpus (found by audit)."""
+    baseline = _arm(tmp_path / "b", [(5, {}), (15, {"off": True})])
+    mutated = _arm(tmp_path / "m", [(20, {"off": True})])
+    effect = compute_behavior_effect_size(
+        baseline, mutated, Calibration(), path_of_interest=P, path_source="corpus", rule="f54",
+        removed_tools=frozenset({"get"}),
+    )
+    assert (effect.verdict, effect.reason, effect.baseline_share) == ("UNKNOWN", REMOVED_ON_P_REASON, 0.25)

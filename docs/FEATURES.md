@@ -1523,8 +1523,9 @@ agent sees it gone. No live call is ever forwarded under the mutated manifest.
 **Done when:** a task that needs the removed tool shows the agent's response to its absence.
 **Met** (`tests/cli/test_run.py`: the scripted agent still calls the removed tool, replay
 answers it as the real server would, `-31004` unknown tool, and every mutated run stays valid,
-so the report shows what the agent did instead of excluding it, and Behavior reads REGRESSION:
-the failed call is not a step on the run's path). Found while building it:
+so the report shows what the agent did instead of excluding it; the failed call is not a step on
+the run's path, so every mutated run leaves the path of interest, and because the removed tool is
+on that path Behavior reads UNKNOWN, not REGRESSION: SPEC §15 limitation 30). Found while building it:
 replay fidelity counted that `-31004` answer as a corpus miss, which would have excluded exactly
 those runs; it is now outside the metric like `-31003` (limitation 23's finding A).
 

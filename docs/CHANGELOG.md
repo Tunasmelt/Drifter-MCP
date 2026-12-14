@@ -6,37 +6,41 @@ not just a diff.
 
 ---
 
-## 1.1.0 contract change: tool_removal on the path of interest scores Behavior UNKNOWN, not REGRESSION
+## v1.5 P1: tool_removal on the path of interest scores Behavior UNKNOWN, not REGRESSION (before release)
 
 **What changed.** Under the F-54 rule, when the tool `tool_removal` took away is on the path of
 interest, Behavior is UNKNOWN with the reason (`evaluate/effect_size.py`); `drifter run` and
-`drifter report` both pass the removed tools from the mutation log. Such a run exits `0` (or `6`
-with `--fail-on-unknown`) where 1.0.x exited `1`, unless a task, safety or budget finding sets
-another code. A removed tool off the path is scored exactly as before, and the legacy `r4` rule
-ignores removed tools, so archived reports rebuild byte for byte. The experimental label from the
-previous entry is removed: it said an adapting agent "reads as a regression too", which no longer
-holds, and the UNKNOWN reason under BEHAVIOR now says why.
+`drifter report` both pass the removed tools from the mutation log. The check runs before the
+baseline-share check, so the reason names the removed tool even when the share is also low. Such a
+run exits `0` (or `6` with `--fail-on-unknown`) unless a task, safety or budget finding sets another
+code. A removed tool off the path is scored exactly as before, and the legacy `r4` rule ignores
+removed tools, so archived reports rebuild byte for byte. The experimental label from the previous
+entry is removed: it said an adapting agent "reads as a regression too", which no longer holds, and
+the UNKNOWN reason under BEHAVIOR now says why.
 
-**Why, and the scrutiny it got.** This changes a public exit code under the 1.x contract (F-49,
-SPEC §12), which normally needs a major release. The maintainer decided it on 2026-12-14 after the
-pre-registered study (limitation 30): exit `1` fired for an agent that adapted correctly in 20 of 20
-experiments, the same as for one that broke, so `1` carried no information for this case and failed
-CI on correct agents. The change removes a false failure; it adds none. In the study's design the
-task oracle still separates the two (planted regression exit `2`, adapting control now `0`).
+**Why.** The maintainer decided it on 2026-12-14 after the pre-registered study (limitation 30):
+exit `1` fired for an agent that adapted correctly in 20 of 20 experiments, the same as for one that
+broke, so it carried no information for this case and would fail CI on correct agents. In the
+study's design the task oracle still separates the two (planted regression exit `2`, adapting
+control now `0`).
+
+**Not a contract break (found by audit).** The first draft of this entry called it an incompatible
+1.x exit-code change made without deprecation. It is not: `tool_removal` (F-60) and F-54 are in no
+release (1.0.0 and 1.0.1 have neither), so no released version ever exited `1` here. SPEC §12 now
+says so explicitly, so this cannot be cited as precedent for changing a released exit code without
+the deprecation period.
 
 **Alternative rejected.** Scoring the path without the removed tool (as limitation 30 had floated):
 an agent that only called the removed tool, was refused and gave up would then match the shortened
 path and read as unaffected, the opposite error.
 
-**Who sees a difference.** A CI job running `drifter run --operator tool_removal` with a removed
-tool on the task's usual path and no failing task assertion now passes where it failed. Configure
-task assertions for this operator, or use `--fail-on-unknown`. A rebuilt report of such a run made
-since F-54 now reads UNKNOWN. The study's committed results are unchanged: they record what was
-measured at 764c6c0.
+**Also.** FEATURES F-60's "Met" note said Behavior reads REGRESSION; corrected. The study's
+committed results are unchanged: they record what was measured at 764c6c0.
 
 Tests, written red first: `tests/evaluate/test_f54_rule_branches.py` (on path, off path, legacy
-rule), `tests/cli/test_run.py` (end to end, exit `0`/`6`, rebuilt report identical),
-`tests/cli/test_report_format.py` (no label, reason printed).
+rule, baseline-dominant fallback, reason precedence over a low baseline share), `tests/cli/test_run.py`
+(end to end, exit `0`/`6`, rebuilt report identical), `tests/cli/test_report_format.py` (no label,
+reason printed).
 
 ## v1.5 P1: tool_removal's Behavior verdict labelled experimental
 
