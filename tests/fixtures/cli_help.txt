@@ -124,8 +124,8 @@ options:
                         directories of them (DEC-027: coverage across a corpus is what
                         keeps replay fidelity up)
   --server SERVER       Server name the fixture session was recorded against
-  --task-id TASK_ID     Label for this task (no task-definition system exists yet —
-                        see cli/run.py)
+  --task-id TASK_ID     A task id from drifter.yaml's `tasks:` (its prompt and
+                        assertions are then used); any other value is only a label
   --prompt PROMPT       Substituted into agent.command's {task.prompt} token
   --operator {description_update,tool_addition,parameter_rename,tool_removal,tool_rename,param_now_required,type_or_enum_change}
   --param TOOL.PARAM    With --operator parameter_rename: the one property to rename
