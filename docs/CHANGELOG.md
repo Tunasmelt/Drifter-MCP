@@ -6,6 +6,29 @@ not just a diff.
 
 ---
 
+## v1.5 P3: `agent: gemini` built-in adapter
+
+**What changed.** `agent: gemini` (F-57) runs `gemini -p {task.prompt} --skip-trust --extensions
+none --allowed-mcp-server-names <server>` and writes `.gemini/settings.json` into the agent's temp
+working directory: the server as `httpUrl: "${DRIFTER_PROXY_URL}"` with `trust: true`, every
+built-in tool in `tools.exclude`, and `skills.enabled: false`. An adapter can now name workspace
+files (`adapter_workspace_files`), and every built-in adapter's stdin is closed, not only one that
+takes the URL as an argument.
+
+**Why a file.** The Gemini CLI docs (checked 2026-12-14: CLI reference, configuration, MCP server,
+tools reference, trusted folders) document no flag that adds an MCP server for one run; only
+settings files do. The project settings file in the agent's own temp directory overrides the
+user's settings without touching them, `--skip-trust` makes Gemini read it even with folder trust
+on, and settings strings expand `${VAR}`, so the URL http mode already exports reaches it with no
+file per run. The temp directory, file included, is removed after the run.
+
+**Known gap.** There is no documented switch for all built-in tools, so the exclusion is a list,
+correct as of the docs on 2026-12-14: SPEC §15 limitation 32. No real Gemini run was made (no
+credential here). The stdin test was checked red: with stdin left as an open pipe the end-to-end
+test fails.
+
+---
+
 ## v1.5 P3: `agent: codex` built-in adapter
 
 **What changed.** `agent: codex` (F-57) runs `codex exec` against the replay proxy with a pinned

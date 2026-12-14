@@ -863,6 +863,36 @@ def test_run_run_end_to_end_with_the_built_in_codex_adapter(tmp_path, monkeypatc
     assert tmp_path.resolve() not in agent_cwd.parents
 
 
+def test_run_run_end_to_end_with_the_built_in_gemini_adapter(tmp_path, monkeypatch):
+    """`agent: gemini` runs a fixture task end to end. tests/fixtures/fake_gemini.py stands in for `gemini`: it
+    refuses any argv but the pinned one, reads the pinned `.gemini/settings.json` from its working directory, and
+    needs its stdin at end of file (an open pipe would stall it until the timeout)."""
+    calls = _golden_calls()[:2]
+    fake_gemini = Path(__file__).parent.parent / "fixtures" / "fake_gemini.py"
+    argv_log = tmp_path / "argv.json"
+    monkeypatch.setenv("FAKE_GEMINI_SPECS", json.dumps([_spec(c.tool_name, c.arguments) for c in calls]))
+    monkeypatch.setenv("FAKE_GEMINI_ARGV_LOG", str(argv_log))
+    executable = json.dumps([sys.executable, str(fake_gemini)])
+    config_path = _write_config(tmp_path, VALID_YAML_NO_AGENT + f"\nagent:\n  adapter: gemini\n  executable: {executable}\n")
+
+    out = io.StringIO()
+    started = time.monotonic()
+    run_run(
+        config_path=config_path, fixture=_task_corpus(tmp_path, 2), server_name=GOLDEN_SERVER,
+        task_id="gemini_task", prompt="List the files ${DRIFTER_PROXY_URL}", operator="description_update",
+        runs_dir=tmp_path / "runs", repeats=3, timeout_s=30.0, output_stream=out, assume_yes=True,
+    )
+    assert time.monotonic() - started < 60  # timed (CLAUDE.md): 6 runs, none waiting on an open stdin
+    output = out.getvalue()
+    assert "BEHAVIOR  INCONCLUSIVE" in output
+    assert "on-path share: baseline 100% → mutated 100% (drop 0.00" in output
+    logged = json.loads(argv_log.read_text(encoding="utf-8"))
+    assert logged["argv"][1] == "List the files ${DRIFTER_PROXY_URL}"  # a prompt's own text is never rewritten
+    agent_cwd = Path(logged["cwd"]).resolve()
+    assert agent_cwd.name.startswith("drifter-agent-") and not agent_cwd.exists()  # settings file removed with it
+    assert tmp_path.resolve() not in agent_cwd.parents
+
+
 def test_codex_not_installed_is_a_config_error_naming_codex(tmp_path, monkeypatch):
     monkeypatch.setenv("PATH", str(tmp_path / "empty"))
     config_path = _write_config(tmp_path, VALID_YAML_NO_AGENT + "\nagent: codex\n")

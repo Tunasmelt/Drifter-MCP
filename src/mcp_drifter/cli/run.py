@@ -65,7 +65,13 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import TextIO
 
-from mcp_drifter.cli.agent_adapters import INSTALL_HINTS, PROXY_URL_TOKEN, AdapterError, adapter_command
+from mcp_drifter.cli.agent_adapters import (
+    INSTALL_HINTS,
+    PROXY_URL_TOKEN,
+    AdapterError,
+    adapter_command,
+    adapter_workspace_files,
+)
 from mcp_drifter.cli.config import ConfigError, PolicyConfig, effective_policy, find_task, load_config, load_project_calibration
 from mcp_drifter.cli.report_format import RunResult, render_run_result
 from mcp_drifter.cli.stats import resolve_runs_dir
@@ -240,6 +246,7 @@ def run_mutation_comparison(
     agent_env_var: str = "DRIFTER_PROXY_URL",
     agent_cwd: Path | None = None,
     agent_url_arg: int | None = None,
+    agent_close_stdin: bool = False,
     policy: PolicyConfig | None = None,
     budget: int | None = None,
     max_wall_time_s: float | None = None,
@@ -413,6 +420,7 @@ def run_mutation_comparison(
             env_var=agent_env_var,
             cwd=agent_cwd,
             adapter_url_arg=agent_url_arg,
+            close_stdin=agent_close_stdin,
             corpus_facts=facts,
             authored_responses=authored,
             calibration=calibration,
@@ -468,6 +476,7 @@ def run_mutation_comparison(
             env_var=agent_env_var,
             cwd=agent_cwd,
             adapter_url_arg=agent_url_arg,
+            close_stdin=agent_close_stdin,
             inverse_map=inverse_map,
             inverse_tool_map=tool_aliases,
             corpus_facts=facts,
@@ -648,6 +657,7 @@ def run_run(
     # F-57: a built-in adapter is resolved to its pinned argv here, before anything is shown or spent, so anything it
     # cannot run fails once, up front, not once per repeat.
     agent_url_arg: int | None = None
+    agent_files: dict[str, str] = {}
     if config.agent.adapter is not None:
         try:
             agent_command = adapter_command(config.agent.adapter, server_name, config.agent.executable)
@@ -675,7 +685,9 @@ def run_run(
                 )
             agent_command = [program, *agent_command[1:]]
         # Located before `{task.prompt}` is filled in, so the URL can only ever land in the adapter's own argument.
-        agent_url_arg = next(i for i, token in enumerate(agent_command) if PROXY_URL_TOKEN in token)
+        # None for an adapter that reads the URL from its workspace files instead (gemini).
+        agent_url_arg = next((i for i, token in enumerate(agent_command) if PROXY_URL_TOKEN in token), None)
+        agent_files = adapter_workspace_files(config.agent.adapter, server_name, config.agent.env_var)
     else:
         agent_command = config.agent.command
 
@@ -786,8 +798,13 @@ def run_run(
     # adapter's agent starts in a fresh empty directory outside the project, removed after. (User-level memory and
     # settings, ~/.claude, still load: only the project's context is kept out.)
     # Created only now, after confirmation, so --dry-run stays side-effect free.
+    # A workspace file an adapter needs (gemini's project settings) is written into it here.
     agent_cwd = Path(tempfile.mkdtemp(prefix="drifter-agent-")) if config.agent.adapter is not None else None
     try:
+        if agent_cwd is not None:
+            for relative, content in agent_files.items():
+                (agent_cwd / relative).parent.mkdir(parents=True, exist_ok=True)
+                (agent_cwd / relative).write_text(content, encoding="utf-8")
         result = run_mutation_comparison(
             task_id=task_id,
             prompt=prompt,
@@ -806,6 +823,7 @@ def run_run(
             agent_env_var=config.agent.env_var,
             agent_cwd=agent_cwd,
             agent_url_arg=agent_url_arg,
+            agent_close_stdin=config.agent.adapter is not None,
             rename_param=rename_target,
             tool=tool,
             policy=run_policy,
