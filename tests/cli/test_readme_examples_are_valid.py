@@ -84,3 +84,34 @@ def test_the_http_example_still_documents_a_command():
         agent = AgentConfig.model_validate(yaml.safe_load(block)["agent"])
         assert agent.mode == "http"
         assert agent.command
+
+
+def test_the_observe_client_config_example_is_valid_json_that_runs_drifter_observe():
+    """Gate 4 second-user run: all three users had to guess how to route their agent through
+    `drifter observe` -- the Quickstart said only "point your agent's MCP client config at it".
+    The README now shows the `.mcp.json` entry; it must parse, launch `drifter observe` for a
+    named server, and pass `--config` as an absolute path, since the agent starts observe in
+    its own working directory, where a relative path would find no drifter.yaml.
+    """
+    import json
+
+    text = README.read_text(encoding="utf-8")
+    blocks = [json.loads(b) for b in re.findall(r"```json\n(.*?)```", text, re.DOTALL) if '"observe"' in b]
+    assert len(blocks) == 1
+    [(name, entry)] = blocks[0]["mcpServers"].items()
+    assert entry["command"] == "drifter"
+    args = entry["args"]
+    assert args[0] == "observe"
+    assert args[args.index("--server") + 1] == name
+    assert args[args.index("--config") + 1].startswith("/")
+
+
+def test_each_documented_tasks_block_validates_against_the_real_schema():
+    """Covers the `answer_matches` example the Gate 4 run asked for along with the rest:
+    a documented oracle that does not validate is the defect this file exists to catch."""
+    from mcp_drifter.cli.config import TaskConfig
+
+    text = README.read_text(encoding="utf-8")
+    blocks = [b for b in re.findall(r"```ya?ml\n(.*?)```", text, re.DOTALL) if re.search(r"^tasks:", b, re.MULTILINE)]
+    tasks = [TaskConfig.model_validate(task) for block in blocks for task in yaml.safe_load(block)["tasks"]]
+    assert any(task.assert_.answer_matches for task in tasks)

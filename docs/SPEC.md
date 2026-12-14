@@ -658,11 +658,12 @@ servers:
 
 # everything below optional, sane defaults
 record: {dir: .drifter/runs, redact: shape}
-agent: {mode: subprocess, command: "python agent.py --task '{task.prompt}'"}
-# v1 (F-38) — the other agent.mode value: no `command` is spawned by Drifter at all;
-# Drifter instead serves the replay proxy over HTTP (loopback-bound) and injects its
-# URL into the environment the caller's own process-launch mechanism uses.
-# agent: {mode: http, env_var: DRIFTER_PROXY_URL}
+agent: {mode: subprocess, command: ["python", "agent.py", "--task", "{task.prompt}"]}  # an argv list; no shell is used
+# v1 (F-38) — the other agent.mode value: Drifter serves the replay proxy over HTTP
+# (loopback-bound) and injects its URL into the environment of `command`, which is still
+# required: a wrapper of yours that points your agent's own MCP client at that URL and
+# writes the agent's final answer to stdout.
+# agent: {mode: http, env_var: DRIFTER_PROXY_URL, command: ["python", "agent_wrapper.py", "{task.prompt}"]}
 # v1.5 (F-57) — a built-in adapter instead of a `command`: Drifter runs the agent CLI itself
 # with pinned, documented flags over http mode (`{proxy.url}` is filled into its argv), in a
 # fresh temp working directory. `executable` replaces only the program.
