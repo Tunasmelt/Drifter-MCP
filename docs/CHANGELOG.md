@@ -6,6 +6,45 @@ not just a diff.
 
 ---
 
+## A stdio server now inherits this shell's proxy and CA-bundle variables (Gate 4 second-user run)
+
+**Found by.** The Gate 4 second-user run (three cloud sessions, each following only README.md and
+docs/ against its own local stdio server and a real Claude Code agent). With the official memory
+server declared as `command: ["npx", "-y", "@modelcontextprotocol/server-memory"]`, `drifter doctor`
+reported `no response to initialize within 10s ... is this an MCP server?`, though the same
+command answered `initialize` in 0.7 s from the user's shell.
+
+**Cause.** The MCP SDK's `stdio_client` gives a stdio server only `HOME`, `LOGNAME`, `PATH`,
+`SHELL`, `TERM` and `USER` (plus the server's own `env`). Behind an HTTPS proxy, `npx -y` and `uvx`
+then cannot download the server's package, and the server hangs before it ever reads stdin. The
+user's agent passes its MCP servers the full environment, so the server worked everywhere except
+under Drifter: in `doctor`, `observe` and `init`'s check alike, since all three go through
+`cli/config.py`'s `server_target`. Reproduced here with a cleared npx cache: the master build
+fails after 10 s, and the fixed build completes the handshake in about 6 s.
+
+**Fix.** `server_target` now also passes a fixed list of transport variables when they are set:
+`HTTP(S)_PROXY`, `NO_PROXY` and `ALL_PROXY` in both cases, `SSL_CERT_FILE`, `SSL_CERT_DIR`,
+`REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE` and `NODE_EXTRA_CA_CERTS`. Nothing else is inherited. Any
+other variable still needs a `${VAR}` reference in the server's `env` (F-58), and those references
+win over the inherited values under either spelling: a reference for `HTTPS_PROXY` also drops an
+inherited `https_proxy`, so the server never sees two different proxies. On Windows, where names are
+case-insensitive, only the upper-case spelling is passed (found by CI's Windows job: passing both
+handed the server one variable twice). When none of these variables are set, a server without `env` still
+spawns with `env=None`, exactly as before. Nothing about the environment is recorded, so there is
+no record-format change.
+
+**Two smaller fixes from the same run.**
+- `drifter init` with a config file that declared no servers said `0 entry(ies) skipped — see
+  below`, printed nothing below, and never named the file it had read. It now names the file(s)
+  and says none declares a stdio server. When entries were skipped, the files are named and the
+  skipped entries are still listed.
+- `drifter run --help` described `--task-id` as `no task-definition system exists yet — see
+  cli/run.py`, which contradicted the README's `tasks:` section and sent an outside user to source
+  code. It now says what the flag does: it names a task from `drifter.yaml`'s `tasks:` (that task's
+  prompt and assertions are used), and any other value is only a label.
+
+---
+
 ## calibration.yaml re-derived against the committed real-agent corpus (no value changes)
 
 **Corpus.** Every Claude Code session archived under `tests/fixtures/experiments/`

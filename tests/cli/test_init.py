@@ -451,3 +451,37 @@ def test_init_classify_names_an_unset_env_variable_instead_of_a_generic_fetch_fa
     status = io.StringIO()
     run_init(output_path=tmp_path / "drifter.yaml", search_root=tmp_path, status_stream=status, classify=True)
     assert "[WARN] a: server 'a' needs $DRIFTER_INIT_UNSET (for K), which is not set" in status.getvalue()
+
+
+def test_a_found_config_with_no_servers_is_named_and_says_it_declares_none(tmp_path, monkeypatch):
+    """Gate 4 second-user run: with one config file holding no `mcpServers`, init said "0 entry(ies) skipped — see
+    below" and printed nothing below, and never said which file it had read."""
+    import mcp_drifter.cli.init as init_mod
+
+    monkeypatch.setattr(init_mod, "claude_desktop_config_path", lambda: None)
+    config = tmp_path / ".mcp.json"
+    _write_json(config, {"mcpServers": {}})
+
+    with pytest.raises(ConfigError) as caught:
+        run_init(output_path=tmp_path / "drifter.yaml", search_root=tmp_path)
+    message = str(caught.value)
+    assert message == (
+        f"Found 1 MCP client config file(s), but none declares a stdio server (one with a `command`): {config}. "
+        "Add your server to one of them, or write a drifter.yaml by hand (README, Quickstart)."
+    )
+
+
+def test_skipped_entries_are_listed_under_the_files_that_were_read(tmp_path, monkeypatch):
+    import mcp_drifter.cli.init as init_mod
+
+    monkeypatch.setattr(init_mod, "claude_desktop_config_path", lambda: None)
+    config = tmp_path / ".mcp.json"
+    _write_json(config, {"mcpServers": {"remote": {"type": "http", "url": "https://example.com"}}})
+
+    with pytest.raises(ConfigError) as caught:
+        run_init(output_path=tmp_path / "drifter.yaml", search_root=tmp_path)
+    message = str(caught.value)
+    assert message.startswith(
+        f"Found 1 MCP client config file(s) ({config}) but no usable stdio server definitions "
+        "(1 entry(ies) skipped — see below). Write a drifter.yaml by hand instead.\n  - remote ("
+    )

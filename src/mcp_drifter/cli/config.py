@@ -208,6 +208,28 @@ def ignored_env_warnings(server: ServerConfig) -> list[str]:
     return lines
 
 
+# Proxy and CA-bundle variables a stdio server inherits from this shell. The MCP SDK passes a stdio server only
+# HOME/LOGNAME/PATH/SHELL/TERM/USER, so behind an HTTPS proxy `npx -y` / `uvx` could not fetch the server's package
+# and the server hung, though the same command works from the shell and from the agent's own MCP client (Gate 4
+# second-user run, docs/CHANGELOG.md). Transport settings only, a fixed list: anything else still needs a `${VAR}`
+# reference in the server's `env` (F-58), and those win over these.
+_NETWORK_ENV = (
+    "HTTPS_PROXY",
+    "https_proxy",
+    "HTTP_PROXY",
+    "http_proxy",
+    "NO_PROXY",
+    "no_proxy",
+    "ALL_PROXY",
+    "all_proxy",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+    "REQUESTS_CA_BUNDLE",
+    "CURL_CA_BUNDLE",
+    "NODE_EXTRA_CA_CERTS",
+)
+
+
 def server_target(server: ServerConfig) -> StdioServerParameters | str:
     """The one place `command` vs `url` gets turned into what `record/
     proxy.py`'s `run_passthrough_proxy`/`_connect_to_server` actually
@@ -222,9 +244,14 @@ def server_target(server: ServerConfig) -> StdioServerParameters | str:
         return server.url
     if server.command is None:  # unreachable: ServerConfig requires exactly one of command or url
         raise ConfigError(f"server {server.name!r} has neither `command` nor `url`")
+    # Windows names are case-insensitive (`https_proxy` reads `HTTPS_PROXY`): pass one spelling there, not two.
+    network = {key: os.environ[key] for key in _NETWORK_ENV if key in os.environ and (os.name != "nt" or key.isupper())}
+    if server.env:  # the server's own reference replaces an inherited variable under either spelling
+        own = {key.lower() for key in server.env}
+        network = {key: value for key, value in network.items() if key.lower() not in own}
     if not server.env:
-        return StdioServerParameters(command=server.command[0], args=server.command[1:])
-    resolved: dict[str, str] = {}
+        return StdioServerParameters(command=server.command[0], args=server.command[1:], env=network or None)
+    resolved: dict[str, str] = dict(network)
     for key, reference in server.env.items():
         var = _env_reference(reference)
         if var is None:  # unreachable: ServerConfig keeps only whole `${VAR}` references

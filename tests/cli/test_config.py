@@ -1,5 +1,6 @@
 """Unit tests for cli/config.py's minimal drifter.yaml loader (F-09)."""
 
+import os
 import re
 
 import pytest
@@ -470,6 +471,7 @@ def _server_config(tmp_path, server_yaml: str):
 
 
 def test_server_env_takes_var_references_and_bare_names(tmp_path, monkeypatch):
+    _clear_network(monkeypatch)
     server = _server_config(tmp_path, "  - name: s\n    command: [x]\n    env: {API_KEY: '${CRM_KEY}'}\n")
     assert server.env == {"API_KEY": "${CRM_KEY}"}
     listed = _server_config(tmp_path, "  - name: s\n    command: [x]\n    env: [API_KEY, REGION]\n")
@@ -512,10 +514,82 @@ def test_env_that_cannot_be_honoured_still_loads_and_is_ignored_without_keeping_
     assert "sk-live" not in server.model_dump_json()
 
 
-def test_a_server_without_env_spawns_with_none_exactly_as_before(tmp_path):
+def test_a_server_without_env_spawns_with_none_exactly_as_before(tmp_path, monkeypatch):
+    _clear_network(monkeypatch)
     assert server_target(_server_config(tmp_path, "  - name: s\n    command: [x, y]\n")).env is None
 
 
 def test_env_ignored_cannot_be_set_from_drifter_yaml(tmp_path):
     server = _server_config(tmp_path, "  - name: s\n    command: [x]\n    env_ignored: [FAKE]\n")
     assert server.env_ignored == []
+
+
+# --- Gate 4 second-user run: a stdio server behind a proxy ------------------------------------------------------------
+# The MCP SDK hands a stdio server only HOME/LOGNAME/PATH/SHELL/TERM/USER. Behind an HTTPS proxy, `npx -y` / `uvx`
+# then cannot fetch the server's package and the server hangs, while the same command works from the user's shell
+# and from their agent's own MCP client (found by the Gate 4 second-user run, docs/CHANGELOG.md).
+
+_NETWORK = {
+    "HTTPS_PROXY": "http://proxy.local:3128",
+    "https_proxy": "http://proxy.local:3128",
+    "HTTP_PROXY": "http://proxy.local:3128",
+    "http_proxy": "http://proxy.local:3128",
+    "NO_PROXY": "localhost,127.0.0.1",
+    "no_proxy": "localhost,127.0.0.1",
+    "ALL_PROXY": "socks5://proxy.local:1080",
+    "all_proxy": "socks5://proxy.local:1080",
+    "SSL_CERT_FILE": "/etc/ca.pem",
+    "SSL_CERT_DIR": "/etc/certs",
+    "REQUESTS_CA_BUNDLE": "/etc/ca.pem",
+    "CURL_CA_BUNDLE": "/etc/ca.pem",
+    "NODE_EXTRA_CA_CERTS": "/etc/ca.pem",
+}
+
+
+def _clear_network(monkeypatch):
+    for key in _NETWORK:
+        monkeypatch.delenv(key, raising=False)
+
+
+def test_a_server_without_env_gets_the_proxy_and_ca_variables_set_in_this_shell(tmp_path, monkeypatch):
+    _clear_network(monkeypatch)
+    for key, value in _NETWORK.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.setenv("UNRELATED_SECRET", "sk-live-should-not-pass")
+    target = server_target(_server_config(tmp_path, "  - name: s\n    command: [x]\n"))
+    # Windows environment names are case-insensitive: `https_proxy` reads the same variable as `HTTPS_PROXY`, so only
+    # the upper-case spelling is passed there, never the same value twice under two names.
+    expected = {k: v for k, v in _NETWORK.items() if os.name != "nt" or k.isupper()}
+    assert target.env == expected
+
+
+def test_a_server_with_env_gets_proxy_variables_and_its_own_references_which_win(tmp_path, monkeypatch):
+    _clear_network(monkeypatch)
+    monkeypatch.setenv("HTTPS_PROXY", "http://proxy.local:3128")
+    monkeypatch.setenv("NO_PROXY", "localhost")
+    monkeypatch.setenv("CRM_KEY", "resolved-value")
+    monkeypatch.setenv("MY_PROXY", "http://other:8080")
+    server = _server_config(
+        tmp_path, "  - name: s\n    command: [x]\n    env: {API_KEY: '${CRM_KEY}', HTTPS_PROXY: '${MY_PROXY}'}\n"
+    )
+    assert server_target(server).env == {
+        "HTTPS_PROXY": "http://other:8080",
+        "NO_PROXY": "localhost",
+        "API_KEY": "resolved-value",
+    }
+
+
+def test_with_no_proxy_variables_set_a_server_without_env_still_spawns_with_none(tmp_path, monkeypatch):
+    _clear_network(monkeypatch)
+    assert server_target(_server_config(tmp_path, "  - name: s\n    command: [x, y]\n")).env is None
+
+
+def test_a_servers_own_proxy_reference_also_replaces_the_other_case_spelling(tmp_path, monkeypatch):
+    """Otherwise the server would get `HTTPS_PROXY` from its reference and a stale `https_proxy` from this shell, and
+    which one it uses depends on the tool (curl and npm prefer the lower-case one)."""
+    _clear_network(monkeypatch)
+    if os.name != "nt":
+        monkeypatch.setenv("https_proxy", "http://proxy.local:3128")
+    monkeypatch.setenv("MY_PROXY", "http://other:8080")
+    server = _server_config(tmp_path, "  - name: s\n    command: [x]\n    env: {HTTPS_PROXY: '${MY_PROXY}'}\n")
+    assert server_target(server).env == {"HTTPS_PROXY": "http://other:8080"}
