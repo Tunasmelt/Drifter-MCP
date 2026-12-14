@@ -180,7 +180,12 @@ def tools_served_from_session(path: Path) -> list[ToolDescriptor]:
 
 
 def _to_wire_tool(tool: ToolDescriptor) -> types.Tool:
-    return types.Tool(name=tool.name, description=tool.description, input_schema=tool.input_schema)
+    # The recorded annotations go out with the tool (Gate 4 second-user run): without them the agent saw, and the
+    # run recorded, a manifest with no `readOnlyHint`, so a read-only tool without a read-only name prefix
+    # (`git_show`, `open_nodes`) classified `unknown` and failed SAFETY. See docs/CHANGELOG.md.
+    return types.Tool(
+        name=tool.name, description=tool.description, input_schema=tool.input_schema, annotations=tool.annotations
+    )
 
 
 # Both synthesis functions below return CONTENT-EMPTY placeholders —

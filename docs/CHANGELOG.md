@@ -6,6 +6,29 @@ not just a diff.
 
 ---
 
+## Replay serves each tool with its recorded annotations (Gate 4 second-user run)
+
+**Found by.** Two of the three Gate 4 second-user sessions. Every `drifter run` ended in
+`SAFETY ... 'git_show' classified 'unknown' (unresolved)` (git server) or the same for `open_nodes`
+(memory server), with exit 3. Yet `doctor` and the blast-radius preview classified both tools as
+`read_only_local` from their `readOnlyHint: true`. One user worked around it by listing the tool
+under `policy.allowed`.
+
+**Cause.** `replay/replay_proxy.py`'s `_to_wire_tool` rebuilt each served tool from its name,
+description and input schema only. The recording kept the annotations (record/writer.py), but the
+replay proxy dropped them. So the agent was served a manifest without them, and the run recorded a
+`tools_served` without them. policy/safety.py classifies that recorded `tools_served`, so a tool with
+no read-only name prefix fell through every tier to `unknown`. Tools named `get_`, `list_` and so on
+were unaffected, which is why the golden fixture (filesystem server) never showed it.
+
+**Fix.** `_to_wire_tool` now passes `annotations`. The mutators already copy each descriptor
+whole, so mutated manifests carry the annotations too. The new test serves `git_show` with
+`readOnlyHint: true`. It checks the annotations the client receives, the run's recorded
+`tools_served`, and that `classify_tool` resolves the recorded tool to `read_only_local` from
+`mcp_annotation`. Before the fix, the client received `annotations=None`.
+
+---
+
 ## A stdio server now inherits this shell's proxy and CA-bundle variables (Gate 4 second-user run)
 
 **Found by.** The Gate 4 second-user run (three cloud sessions, each following only README.md and
