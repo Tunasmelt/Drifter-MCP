@@ -575,6 +575,24 @@ def test_doctor_passes_the_claude_code_adapter_with_an_executable_override(tmp_p
     assert "[ OK ] agent (claude-code): executable set explicitly; not looked up on PATH\n" in out.getvalue()
 
 
+def test_doctor_checks_the_codex_adapter_can_run(tmp_path, monkeypatch):
+    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+    config_path = tmp_path / "drifter.yaml"
+    config_path.write_text(
+        "version: 1\n"
+        f"servers:\n  - name: 'a.b'\n    command: ['{sys.executable}', '{CLASSIFIABLE_SERVER}']\n"
+        "agent: codex\n",
+        encoding="utf-8",
+    )
+    out = io.StringIO()
+    assert run_doctor(config_path=config_path, output_stream=out) is False
+    text = out.getvalue()
+    assert "[FAIL] agent (codex): `codex` was not found on PATH; install it or set agent.executable\n" in text
+    assert (
+        "[WARN] agent (codex): server 'a.b' cannot be used with codex (names must be letters, digits, `_` and `-`)\n"
+    ) in text
+
+
 def test_a_servers_env_reference_reaches_the_spawned_server(tmp_path, monkeypatch):
     """F-58 end to end: the variable named by `${VAR}` is resolved from Drifter's environment and handed to the real
     spawned server (the MCP SDK otherwise passes only a small safe default environment)."""
