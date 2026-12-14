@@ -6,6 +6,41 @@ not just a diff.
 
 ---
 
+## `drifter observe` flushes its recording when the agent ends it (Gate 4 second-user run)
+
+**Found by.** The Gate 4 second-user session with the git server and a real `claude -p`. All seven
+recorded sessions held only `session_start`, `tools_list` and `tool_call` records. With no
+`trajectory_end`, `drifter tasks mine` found `no trajectories on 'git'`, and the user wrote their
+task by hand. Lowering `segmentation.idle_gap_seconds` to 1 s yielded one trajectory, but it split
+tasks in the middle.
+
+**Cause.** Reproduced here with a signal-logging wrapper around `drifter observe` under a real
+`claude -p`. When Claude Code ends a stdio MCP server, it sends SIGINT and then, 100 ms later,
+SIGTERM. Observe handled SIGINT by first letting the SDK shut the upstream server down and only then
+flushing the recording. That shutdown waits for the server to exit, and the default SIGTERM action
+killed observe partway through (`rc=-15`). The flush is what writes each open trajectory's
+`TrajectoryEnd` and the `SessionEnd`, so it never ran. A session ended any other way (Ctrl+C at a
+terminal, the agent closing stdin) was unaffected, so no existing test caught it.
+
+**Fix.**
+- The stdio proxy now treats SIGTERM like SIGINT.
+- It calls a new `on_stop` hook as soon as forwarding stops, whatever the reason, before the
+  server is shut down. `drifter observe` flushes the recording there.
+- Shutting the server down afterwards is unchanged (1.0.0 F-09: a server that ignores EOF is still
+  stopped). Observe then always exits. Before, it would have returned on an already-flushed recording
+  and waited on the agent's stdin, the hang `handle_sigint` exists to avoid.
+- Frames still in flight after the flush are dropped, not written to a closed file.
+- The HTTP path's handler also covers SIGTERM now.
+
+**Evidence.** A new test sends observe SIGINT and then SIGTERM 100 ms later, with the agent's stdin
+held open, against an upstream that takes 1 s to exit after EOF. It checks the exact record
+sequence, including `TrajectoryEnd.call_seqs` and `session_end`, and that observe exits 0 in under
+5 s. Before the fix, it failed with exit code -15. With three real `claude -p` sessions,
+observe now exits 0 about 50 ms after the SIGTERM, every session ends with `trajectory_end` and
+`session_end`, and `tasks mine` proposes `find_order -> get_order` from 3 of 3 trajectories.
+
+---
+
 ## Replay serves each tool with its recorded annotations (Gate 4 second-user run)
 
 **Found by.** Two of the three Gate 4 second-user sessions. Every `drifter run` ended in

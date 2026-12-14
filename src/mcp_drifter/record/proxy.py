@@ -92,6 +92,7 @@ async def run_passthrough_proxy(
     http_client: httpx2.AsyncClient | None = None,
     *,
     on_interrupt: Callable[[], None] | None = None,
+    on_stop: Callable[[], None] | None = None,
 ) -> None:
     """Connects to `server` (spawned locally over stdio, or a Streamable
     HTTP URL) and pipes frames to/from our own stdio, unmodified.
@@ -100,9 +101,12 @@ async def run_passthrough_proxy(
     side down too — closing the connection and, for stdio, terminating
     the child process if it hasn't already exited, via the chosen
     transport's own shutdown sequence.
+
+    With `on_interrupt` and a stdio server, SIGINT and SIGTERM stop the proxy; `on_stop` is then
+    called as soon as forwarding stops, for either reason, before the server is shut down.
     """
     if on_interrupt is not None and isinstance(server, StdioServerParameters):
-        await _forward_stdio_until_interrupt(server, on_message, on_interrupt)
+        await _forward_stdio_until_interrupt(server, on_message, on_interrupt, on_stop)
         return
     async with connect_to_server(server, http_client) as (server_read, server_write):
         await _forward_stdio(server_read, server_write, on_message)
@@ -119,8 +123,16 @@ async def _forward_stdio_until_interrupt(
     server: StdioServerParameters,
     on_message: MessageObserver | None,
     on_interrupt: Callable[[], None],
+    on_stop: Callable[[], None] | None = None,
 ) -> None:
-    """On Ctrl+C, close the SDK transport before waiting for agent stdin."""
+    """On Ctrl+C or SIGTERM, close the SDK transport before waiting for agent stdin.
+
+    `on_stop` runs on the event loop the moment forwarding stops (a signal, or either side
+    closing), BEFORE the SDK shuts the server down. That shutdown waits for the server to exit
+    and can take seconds, and an agent that escalates does not wait: Claude Code sends SIGINT,
+    then SIGTERM 100 ms later (Gate 4 second-user run, docs/CHANGELOG.md). Whatever must
+    survive that, the recording above all, belongs in `on_stop`, not after the shutdown.
+    """
     loop = asyncio.get_running_loop()
     stopped = anyio.Event()
     interrupted = False
@@ -139,7 +151,7 @@ async def _forward_stdio_until_interrupt(
         finally:
             stopped.set()
 
-    previous = signal.signal(signal.SIGINT, request_interrupt)
+    previous = {signum: signal.signal(signum, request_interrupt) for signum in (signal.SIGINT, signal.SIGTERM)}
     try:
         async with anyio.create_task_group() as forwarding:
             try:
@@ -147,6 +159,8 @@ async def _forward_stdio_until_interrupt(
                     if not interrupted:
                         forwarding.start_soon(forward, server_read, server_write)
                     await stopped.wait()
+                    if on_stop is not None:
+                        on_stop()
             finally:
                 if interrupted:
                     # The agent can keep stdin open indefinitely. The CLI flushes
@@ -154,7 +168,8 @@ async def _forward_stdio_until_interrupt(
                     on_interrupt()
                     forwarding.cancel_scope.cancel()
     finally:
-        signal.signal(signal.SIGINT, previous)
+        for signum, handler in previous.items():
+            signal.signal(signum, handler)
 
 
 async def _pump(

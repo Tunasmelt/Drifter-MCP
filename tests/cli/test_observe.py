@@ -407,3 +407,81 @@ def test_observe_refuses_an_unset_env_reference_before_recording_anything(tmp_pa
     with pytest.raises(ConfigError, match=r"needs \$DRIFTER_TEST_UNSET_KEY \(for API_KEY\)"):
         run_observe(config_path=config_path, status_stream=io.StringIO())
     assert not (tmp_path / ".drifter").exists()
+
+
+# Claude Code ends a stdio MCP server with SIGINT, then SIGTERM 100 ms later (measured in the Gate 4 second-user
+# run with a signal-logging wrapper around `drifter observe`). This upstream takes a second to exit after EOF,
+# as an `npx`/`uvx`-launched server can, so the SIGTERM always lands while observe is still stopping it.
+_SLOW_EXIT_SERVER = r"""
+import json, sys, time
+def reply(id, result):
+    sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": id, "result": result}) + "\n"); sys.stdout.flush()
+for line in sys.stdin:
+    msg = json.loads(line)
+    if msg.get("method") == "initialize":
+        reply(msg["id"], {"protocolVersion": msg["params"]["protocolVersion"], "capabilities": {"tools": {}},
+                          "serverInfo": {"name": "slow-exit", "version": "1"}})
+    elif msg.get("method") == "tools/list":
+        reply(msg["id"], {"tools": [{"name": "get_total", "inputSchema": {"type": "object"}}]})
+    elif msg.get("method") == "tools/call":
+        reply(msg["id"], {"content": [{"type": "text", "text": "1240"}], "isError": False})
+time.sleep(1.0)
+"""
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX signal delivery to a child process")
+def test_observe_flushes_the_session_when_the_agent_sends_sigint_then_sigterm(tmp_path):
+    """Gate 4 second-user run: every session `claude -p` recorded held only `session_start`,
+    `tools_list` and `tool_call` records, with no `trajectory_end` and no `session_end`, so
+    `drifter tasks mine` found no trajectories at all. Claude Code's SIGTERM arrived while
+    observe was still stopping the upstream server, before the recording was flushed, and
+    observe had no SIGTERM handler.
+
+    Timed, per CLAUDE.md's shutdown-path rule: observe must exit promptly, not only flush.
+    """
+    import json
+    import os
+    import signal
+
+    config = tmp_path / "drifter.yaml"
+    config.write_text(yaml.safe_dump({
+        "version": 1,
+        "servers": [{"name": "slow", "command": [sys.executable, "-c", _SLOW_EXIT_SERVER]}],
+    }), encoding="utf-8")
+    frames = [
+        {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+            "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "agent", "version": "1"}}},
+        {"jsonrpc": "2.0", "method": "notifications/initialized"},
+        {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+        {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "get_total", "arguments": {}}},
+    ]
+    with subprocess.Popen(
+        [sys.executable, "-m", "mcp_drifter.cli", "observe", "--config", str(config), "--server", "slow"],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, cwd=tmp_path,
+    ) as observe:
+        try:
+            for frame in frames:
+                observe.stdin.write((json.dumps(frame) + "\n").encode())
+                observe.stdin.flush()
+                if "id" in frame:
+                    assert json.loads(observe.stdout.readline())["id"] == frame["id"]
+            # The agent's stdin stays open, as it does when Claude Code signals its servers.
+            started = time.monotonic()
+            os.kill(observe.pid, signal.SIGINT)
+            time.sleep(0.1)
+            os.kill(observe.pid, signal.SIGTERM)
+            exit_code = observe.wait(timeout=10)
+            elapsed = time.monotonic() - started
+        finally:
+            if observe.poll() is None:
+                observe.kill()
+
+    assert exit_code == 0
+    assert elapsed < 5.0, f"observe took {elapsed:.1f}s to stop"
+    (recording,) = (tmp_path / ".drifter" / "runs").glob("*.jsonl")
+    records = list(read_session(recording))
+    assert [record.record_type for record in records] == [
+        "session_start", "tools_list", "tool_call", "trajectory_end", "session_end"
+    ]
+    call = next(r for r in records if isinstance(r, ToolCall))
+    assert next(r for r in records if isinstance(r, TrajectoryEnd)).call_seqs == [call.seq]
