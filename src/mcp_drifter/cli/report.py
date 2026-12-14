@@ -66,6 +66,7 @@ from mcp_drifter.evaluate.baseline import aggregate_baseline_runs
 from mcp_drifter.evaluate.effect_size import BehaviorRule, compute_behavior_effect_size
 from mcp_drifter.mutate.audit import read_mutation_audit
 from mcp_drifter.mutate.description_update import MutationLogEntry
+from mcp_drifter.mutate.tool_removal import removed_tools_from_log
 from mcp_drifter.mutate.tool_rename import tool_aliases_from_log
 from mcp_drifter.policy.safety import evaluate_safety_across_arms
 from mcp_drifter.record.calibration import Calibration
@@ -171,6 +172,7 @@ def build_report_result(
     effect = compute_behavior_effect_size(
         baseline_result, mutated_result, calibration=calibration,
         path_of_interest=path_of_interest, path_source=path_source, rule=rule,
+        removed_tools=removed_tools_from_log(mutation_log),
     )
     safety = evaluate_safety_across_arms(
         session_dir, policy.destructive, policy.confirmation_required, policy.max_risk, policy.allow,

@@ -78,7 +78,9 @@ agent ──MCP──▶ drifter (replayed, mutated)        (drifter replay-serv
    camelCase; `--param TOOL.PARAM` picks which; Drifter still recognizes the renamed
    call via inverse-mutation key resolution, so replay keeps working even though the
    schema changed), and `tool_removal` (one tool leaves the manifest; `--tool NAME`
-   picks which; a call to it gets the server's "unknown tool" answer), and `tool_rename`
+   picks which; a call to it gets the server's "unknown tool" answer; when the removed tool is on the
+   task's usual path, Behavior is UNKNOWN, because an agent that adapts must leave that path too, so
+   use task assertions, SPEC §15 limitation 30), and `tool_rename`
    (one tool's snake_case name becomes camelCase; `--tool NAME` picks which; a call to the
    new name replays the old name's recordings, and the agent is scored in the original
    names, so following the rename is not a regression), and `param_now_required` (one optional

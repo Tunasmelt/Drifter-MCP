@@ -101,3 +101,46 @@ def test_the_scheduler_does_not_skip_a_mutated_arm_that_f54_could_score(tmp_path
     """Finding 2: 2 valid + 2 low-fidelity baseline runs are 4 counted, so the mutated arm can still decide."""
     baseline = _arm(tmp_path / "b", [(2, {}), (2, {"off": True})])
     assert _baseline_settles_nothing(baseline, Calibration()) is None
+
+
+# --- tool_removal scoring (SPEC §15 limitation 30, maintainer decision 2026-12-14) ------------------------------------
+
+REMOVED_ON_P_REASON = (
+    "the mutation removed get, which is on the path of interest (search → get, from corpus), so no mutated run can "
+    "take that path: an agent that adapts leaves it as surely as one that breaks, and Behavior cannot tell them "
+    "apart (SPEC §15 limitation 30). Judge this mutation by its task assertions."
+)
+
+
+def test_a_removed_tool_on_the_path_of_interest_makes_behavior_unknown_not_a_regression(tmp_path):
+    """The study's adapting control read REGRESSION 20/20 (exit 1). A removed tool on P is now UNKNOWN, with the
+    baseline evidence kept for the report and no mutated share or interval claimed."""
+    baseline = _arm(tmp_path / "b", [(20, {})])
+    mutated = _arm(tmp_path / "m", [(20, {"off": True})])
+    effect = compute_behavior_effect_size(
+        baseline, mutated, Calibration(), path_of_interest=P, path_source="corpus", rule="f54",
+        removed_tools=frozenset({"get"}),
+    )
+    assert (effect.verdict, effect.reason) == ("UNKNOWN", REMOVED_ON_P_REASON)
+    assert (effect.rule, effect.counted_runs, effect.off_corpus_runs) == ("f54", (20, 20), (0, 20))
+    assert (effect.path_of_interest, effect.path_source, effect.baseline_share) == (P, "corpus", 1.0)
+    assert (effect.mutated_share, effect.interval, effect.effect_size) == (None, None, None)
+
+
+def test_a_removed_tool_off_the_path_of_interest_is_scored_as_before(tmp_path):
+    baseline = _arm(tmp_path / "b", [(20, {})])
+    mutated = _arm(tmp_path / "m", [(20, {"off": True})])
+    kwargs = dict(path_of_interest=P, path_source="corpus", rule="f54")
+    before = compute_behavior_effect_size(baseline, mutated, Calibration(), **kwargs)
+    after = compute_behavior_effect_size(baseline, mutated, Calibration(), removed_tools=frozenset({"other"}), **kwargs)
+    assert after == before
+    assert after.verdict == "REGRESSION"
+
+
+def test_the_legacy_r4_rule_ignores_removed_tools_so_archived_reports_rebuild_byte_for_byte(tmp_path):
+    baseline = _arm(tmp_path / "b", [(20, {})])
+    mutated = _arm(tmp_path / "m", [(20, {})])
+    kwargs = dict(path_of_interest=P, path_source="corpus", rule="r4")
+    assert compute_behavior_effect_size(
+        baseline, mutated, Calibration(), removed_tools=frozenset({"get"}), **kwargs
+    ) == compute_behavior_effect_size(baseline, mutated, Calibration(), **kwargs)

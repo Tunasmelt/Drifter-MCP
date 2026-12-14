@@ -87,7 +87,7 @@ from mcp_drifter.mutate.audit import write_mutation_audit
 from mcp_drifter.mutate.audit import manifest_changed
 from mcp_drifter.mutate.description_update import mutate_tool_manifest
 from mcp_drifter.mutate.param_now_required import ParamNowRequiredError, make_param_required
-from mcp_drifter.mutate.tool_removal import ToolRemovalError, remove_tool
+from mcp_drifter.mutate.tool_removal import ToolRemovalError, remove_tool, removed_tools_from_log
 from mcp_drifter.mutate.type_or_enum_change import TypeOrEnumChangeError, change_bites, change_type_or_enum
 from mcp_drifter.mutate.tool_rename import ToolRenameError, rename_tool, tool_aliases_from_log
 from mcp_drifter.mutate.parameter_rename import (
@@ -503,7 +503,7 @@ def run_mutation_comparison(
     effect = compute_behavior_effect_size(
         baseline_result, mutated_result, calibration=calibration,
         path_of_interest=path_of_interest, path_source=PATH_SOURCE_CORPUS if path_of_interest else None,
-        rule="f54",
+        rule="f54", removed_tools=removed_tools_from_log(mutation_log),
     )
     run_safety_policy = policy or PolicyConfig()
     safety = evaluate_safety_across_arms(

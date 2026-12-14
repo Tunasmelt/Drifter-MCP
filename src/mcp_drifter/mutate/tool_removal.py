@@ -54,3 +54,9 @@ def remove_tool(
         injection_flagged=False,
     )
     return [t for t in tools if t.name != target], [entry]
+
+
+def removed_tools_from_log(log: list[MutationLogEntry]) -> frozenset[str]:
+    """The tools a mutation log says tool_removal took away; empty for every other operator. Behavior's F-54 rule
+    reads it (docs/SPEC.md §15 limitation 30)."""
+    return frozenset(entry.tool_name for entry in log if entry.operator == "tool_removal")
