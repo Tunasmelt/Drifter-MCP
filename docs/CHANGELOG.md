@@ -6,6 +6,42 @@ not just a diff.
 
 ---
 
+## calibration.yaml re-derived against the committed real-agent corpus (no value changes)
+
+**Corpus.** Every Claude Code session archived under `tests/fixtures/experiments/`
+(`limitation_20`, `limitation_21_e2`, `limitation_22_gate`, `limitation_23_s1_time`,
+`limitation_23_s2_econ`, `r4_live_trials`): 309 sessions from `claude-code/2.1.270`. 27 are
+live recordings, 263 unmutated replays and 19 mutated replays. Measured by
+`tests/fixtures/experiments/calibration_rederivation/harness/measure.py`. Its
+`results.json` is rebuilt byte for byte by `tests/evaluate/test_calibration_rederivation_evidence.py`.
+A public corpus was looked for first: the Hugging Face MCP-trace datasets found are not in
+Drifter's replayable format, so no replay fidelity can be measured from them, and their licenses
+are unstated. None was used.
+
+**What the data constrain.**
+- `fidelity_floor` (0.70): 164 of the 168 unmutated replays that made a call score 1.0. The other
+  4 score 0.50, 0.50, 0.571 and 0.667. All 4 are `limitation_20` fx-off: the same task replayed
+  without its response fixture, so the agent hit calls the corpus never recorded. Those are the
+  runs the floor exists to exclude. Any floor in (0.667, 1.0] separates the two groups, and 0.70
+  is inside that range. Kept: moving it within the range would be tuning to 4 runs.
+- `segmentation.idle_gap_seconds` (30): the largest gap between consecutive calls of one task is
+  13 s (143 gaps), and no session was split into two trajectories. 30 is above that, as it must be.
+  Every session holds one short task, so the gap between tasks is unmeasured. This is a lower bound
+  only.
+
+**What they do not.** `semantic_weight`: there is no semantic-tier hit in the corpus.
+`fidelity_flag_threshold`: no code reads it. `min_valid_runs`, `behavior.*` and `baseline.repeats`
+were already tested by R4's live trials and the F-54 studies, not re-derived here. `plateau.*` and
+`mine.*` need a multi-task, multi-week corpus, which does not exist. Each comment in
+`calibration.yaml` now says which case it is in. The two copies (repository root and the packaged
+`src/mcp_drifter/calibration.yaml`) stay identical, which a test now checks.
+
+**Caveat.** The corpus is one agent on small tasks (1-7 calls) against fixture or reference
+servers. A longer real task, with more model thinking between calls, could exceed 30 s within a
+task. That is the first thing to re-check when a real multi-task corpus exists.
+
+---
+
 ## Release 1.1.0 prepared
 
 Version bumped from 1.0.1 to 1.1.0. Minor, as PHASES v1.5 says every v1.5 phase ships: everything

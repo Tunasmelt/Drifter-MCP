@@ -1,0 +1,118 @@
+{
+  "semantic_weight": 0.8,
+  "experiments": [
+    "limitation_20",
+    "limitation_21_e2",
+    "limitation_22_gate",
+    "limitation_23_s1_time",
+    "limitation_23_s2_econ",
+    "r4_live_trials"
+  ],
+  "arms": {
+    "live": {
+      "sessions": 27,
+      "outcomes": {
+        "None": 27
+      },
+      "fidelity": {
+        "1.0": 27
+      },
+      "low_fidelity_sessions": [],
+      "call_gaps_s": {
+        "1.0": 9,
+        "2.0": 19,
+        "3.0": 7,
+        "4.0": 1
+      },
+      "trajectories_per_session": {
+        "0": 10,
+        "1": 17
+      },
+      "match_tiers": {
+        "None": 63
+      }
+    },
+    "mutated": {
+      "sessions": 19,
+      "outcomes": {
+        "None": 19
+      },
+      "fidelity": {
+        "0.5": 1,
+        "1.0": 18
+      },
+      "low_fidelity_sessions": [
+        {
+          "session": "limitation_23_s2_econ/run/japan-index/mutated/b45ed03c3d3e4ff390f6109c7dc96f2e.jsonl",
+          "fidelity": 0.5
+        }
+      ],
+      "call_gaps_s": {
+        "1.0": 3,
+        "2.0": 11,
+        "3.0": 2,
+        "4.0": 2,
+        "5.0": 1,
+        "7.0": 1
+      },
+      "trajectories_per_session": {
+        "1": 19
+      },
+      "match_tiers": {
+        "None": 1,
+        "exact": 23,
+        "inverse": 15
+      }
+    },
+    "unmutated": {
+      "sessions": 263,
+      "outcomes": {
+        "None": 23,
+        "completed": 145,
+        "crashed": 95
+      },
+      "fidelity": {
+        "0.5": 2,
+        "0.571": 1,
+        "0.667": 1,
+        "1.0": 164
+      },
+      "low_fidelity_sessions": [
+        {
+          "session": "limitation_20/run/fx-off/baseline/05aebe45313e4b1faf1da7be0ba03dee.jsonl",
+          "fidelity": 0.5
+        },
+        {
+          "session": "limitation_20/run/fx-off/baseline/b9956f38fe7f4408a757bd7f2c0afd91.jsonl",
+          "fidelity": 0.571
+        },
+        {
+          "session": "limitation_20/run/fx-off/baseline/dc1b0dabded740d2a852146fc9a0fab9.jsonl",
+          "fidelity": 0.667
+        },
+        {
+          "session": "limitation_20/run/fx-off/baseline/f348e729c29a443aa4c83a04ae168632.jsonl",
+          "fidelity": 0.5
+        }
+      ],
+      "call_gaps_s": {
+        "0.0": 3,
+        "1.0": 18,
+        "2.0": 45,
+        "3.0": 14,
+        "4.0": 3,
+        "5.0": 2,
+        "9.0": 1,
+        "13.0": 1
+      },
+      "trajectories_per_session": {
+        "0": 95,
+        "1": 168
+      },
+      "match_tiers": {
+        "None": 10,
+        "exact": 245
+      }
+    }
+  }
+}
