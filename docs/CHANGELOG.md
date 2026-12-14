@@ -6,6 +6,24 @@ not just a diff.
 
 ---
 
+## Release 1.1.0 prepared
+
+Version bumped from 1.0.1 to 1.1.0. Minor, as PHASES v1.5 says every v1.5 phase ships: everything
+here is additive under the F-49 contract. Includes 1.0.1 (tagged at `587cd90`, not yet published)
+and v1.5 P1–P7 as built on master: F-54 and F-55 (verdicts), F-56 (safety allowlist), F-57 and
+F-58 (`claude-code`, `codex`, `gemini` adapters; `init` v2), F-59–F-63 (operators), F-64
+(content-aware replay, opt-in), F-65 and F-66 (`drifter diff`), F-67 (GitHub Action). Not yet
+met: the P3 exit test with a real agent (needs a Claude API key in the environment) and the
+Gate 3 friction test (deferred by the maintainer).
+
+Verified before tagging, as `publish.yml`'s `build` job does it: `uv build`; `twine check`
+passed for both artifacts; the wheel installed into a clean Python 3.11 venv reports `drifter
+1.1.0`, lists the three built-in adapters, and `drifter init` with nothing usable exits 4 with its
+message. `uv lock --check` passes. Pushing the tag does not publish: `publish.yml` runs only on
+a published GitHub release or a manual dispatch.
+
+---
+
 ## v1.5 P3: `agent: gemini` built-in adapter
 
 **What changed.** `agent: gemini` (F-57) runs `gemini -p {task.prompt} --skip-trust --extensions

@@ -267,6 +267,18 @@ drifter report --task-id my-task</pre></div>
 <a class="btn" href="https://github.com/Tunasmelt/Drifter-MCP/releases" style="font-size:14px">All releases on GitHub →</a></div>
 <div style="display:flex;flex-direction:column;gap:20px">
 <article style="display:flex;flex-wrap:wrap;gap:24px">
+<div style="flex:0 0 180px;display:flex;flex-direction:column;gap:8px"><h3 class="mono" style="margin:0;font-size:22px">v1.1.0</h3><span class="muted" style="font-size:14px">Not yet released</span></div>
+<div class="panel" style="flex:1 1 520px;min-width:0;padding:28px;display:flex;flex-direction:column;gap:16px">
+<ul class="list">
+<li><b>Verdicts you can trust.</b> Runs pushed off the recorded path count as evidence, not noise. <code>--fail-on-unknown</code> makes an UNKNOWN verdict fail CI.</li>
+<li><b>Built-in agents.</b> <code>agent: claude-code</code>, <code>agent: codex</code> and <code>agent: gemini</code> run the agent against the replay proxy with no wrapper script. <code>drifter init</code> reads <code>~/.claude.json</code>.</li>
+<li><b>More mutations.</b> <code>tool_removal</code>, <code>tool_rename</code>, <code>param_now_required</code>, <code>type_or_enum_change</code>, and <code>parameter_rename --param</code>.</li>
+<li><b>Safety allowlist.</b> Expected writes can be allowed per task without silencing destructive calls.</li>
+<li><b>Server authors and CI.</b> <code>drifter diff OLD NEW</code> (or <code>--live</code>) reports a schema change against every recorded workflow; a GitHub Action posts the summary.</li>
+</ul>
+</div>
+</article>
+<article style="display:flex;flex-wrap:wrap;gap:24px">
 <div style="flex:0 0 180px;display:flex;flex-direction:column;gap:8px"><h3 class="mono" style="margin:0;font-size:22px">v1.0.1</h3><span class="muted" style="font-size:14px">Not yet released</span></div>
 <div class="panel" style="flex:1 1 520px;min-width:0;padding:28px;display:flex;flex-direction:column;gap:16px">
 <ul class="list">
