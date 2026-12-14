@@ -244,7 +244,11 @@ def server_target(server: ServerConfig) -> StdioServerParameters | str:
         return server.url
     if server.command is None:  # unreachable: ServerConfig requires exactly one of command or url
         raise ConfigError(f"server {server.name!r} has neither `command` nor `url`")
-    network = {key: os.environ[key] for key in _NETWORK_ENV if key in os.environ}
+    # Windows names are case-insensitive (`https_proxy` reads `HTTPS_PROXY`): pass one spelling there, not two.
+    network = {key: os.environ[key] for key in _NETWORK_ENV if key in os.environ and (os.name != "nt" or key.isupper())}
+    if server.env:  # the server's own reference replaces an inherited variable under either spelling
+        own = {key.lower() for key in server.env}
+        network = {key: value for key, value in network.items() if key.lower() not in own}
     if not server.env:
         return StdioServerParameters(command=server.command[0], args=server.command[1:], env=network or None)
     resolved: dict[str, str] = dict(network)

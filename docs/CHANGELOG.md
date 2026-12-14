@@ -26,7 +26,10 @@ fails after 10 s, and the fixed build completes the handshake in about 6 s.
 `HTTP(S)_PROXY`, `NO_PROXY` and `ALL_PROXY` in both cases, `SSL_CERT_FILE`, `SSL_CERT_DIR`,
 `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE` and `NODE_EXTRA_CA_CERTS`. Nothing else is inherited. Any
 other variable still needs a `${VAR}` reference in the server's `env` (F-58), and those references
-win over the inherited values. When none of these variables are set, a server without `env` still
+win over the inherited values under either spelling: a reference for `HTTPS_PROXY` also drops an
+inherited `https_proxy`, so the server never sees two different proxies. On Windows, where names are
+case-insensitive, only the upper-case spelling is passed (found by CI's Windows job: passing both
+handed the server one variable twice). When none of these variables are set, a server without `env` still
 spawns with `env=None`, exactly as before. Nothing about the environment is recorded, so there is
 no record-format change.
 

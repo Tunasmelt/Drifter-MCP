@@ -1,5 +1,6 @@
 """Unit tests for cli/config.py's minimal drifter.yaml loader (F-09)."""
 
+import os
 import re
 
 import pytest
@@ -556,7 +557,10 @@ def test_a_server_without_env_gets_the_proxy_and_ca_variables_set_in_this_shell(
         monkeypatch.setenv(key, value)
     monkeypatch.setenv("UNRELATED_SECRET", "sk-live-should-not-pass")
     target = server_target(_server_config(tmp_path, "  - name: s\n    command: [x]\n"))
-    assert target.env == _NETWORK
+    # Windows environment names are case-insensitive: `https_proxy` reads the same variable as `HTTPS_PROXY`, so only
+    # the upper-case spelling is passed there, never the same value twice under two names.
+    expected = {k: v for k, v in _NETWORK.items() if os.name != "nt" or k.isupper()}
+    assert target.env == expected
 
 
 def test_a_server_with_env_gets_proxy_variables_and_its_own_references_which_win(tmp_path, monkeypatch):
@@ -578,3 +582,14 @@ def test_a_server_with_env_gets_proxy_variables_and_its_own_references_which_win
 def test_with_no_proxy_variables_set_a_server_without_env_still_spawns_with_none(tmp_path, monkeypatch):
     _clear_network(monkeypatch)
     assert server_target(_server_config(tmp_path, "  - name: s\n    command: [x, y]\n")).env is None
+
+
+def test_a_servers_own_proxy_reference_also_replaces_the_other_case_spelling(tmp_path, monkeypatch):
+    """Otherwise the server would get `HTTPS_PROXY` from its reference and a stale `https_proxy` from this shell, and
+    which one it uses depends on the tool (curl and npm prefer the lower-case one)."""
+    _clear_network(monkeypatch)
+    if os.name != "nt":
+        monkeypatch.setenv("https_proxy", "http://proxy.local:3128")
+    monkeypatch.setenv("MY_PROXY", "http://other:8080")
+    server = _server_config(tmp_path, "  - name: s\n    command: [x]\n    env: {HTTPS_PROXY: '${MY_PROXY}'}\n")
+    assert server_target(server).env == {"HTTPS_PROXY": "http://other:8080"}
