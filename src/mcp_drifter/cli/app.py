@@ -120,7 +120,7 @@ def _build_parser() -> argparse.ArgumentParser:
              "(DEC-027: coverage across a corpus is what keeps replay fidelity up)",
     )
     run_parser.add_argument("--server", required=True, help="Server name the fixture session was recorded against")
-    run_parser.add_argument("--task-id", default="task", help="Label for this task (no task-definition system exists yet — see cli/run.py)")
+    run_parser.add_argument("--task-id", default="task", help="A task id from drifter.yaml's `tasks:` (its prompt and assertions are then used); any other value is only a label")
     run_parser.add_argument("--prompt", default="", help="Substituted into agent.command's {task.prompt} token")
     run_parser.add_argument(
         "--operator",

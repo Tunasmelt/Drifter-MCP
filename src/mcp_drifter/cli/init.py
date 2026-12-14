@@ -379,8 +379,15 @@ def run_init(
                 f"({', '.join(str(p) for p in _known_config_locations(search_root))}). "
                 "Write a drifter.yaml by hand instead — see docs/SPEC.md §11 for the expected shape."
             )
+        files = ", ".join(str(p) for p in found_files)
+        if not skipped:
+            raise ConfigError(
+                f"Found {len(found_files)} MCP client config file(s), but none declares a stdio server "
+                f"(one with a `command`): {files}. "
+                "Add your server to one of them, or write a drifter.yaml by hand (README, Quickstart)."
+            )
         raise ConfigError(
-            f"Found {len(found_files)} config file(s) but no usable stdio server definitions "
+            f"Found {len(found_files)} MCP client config file(s) ({files}) but no usable stdio server definitions "
             f"({len(skipped)} entry(ies) skipped — see below). Write a drifter.yaml by hand instead."
             + "".join(f"\n  - {s.name} ({s.source}): {s.reason}" for s in skipped)
         )
