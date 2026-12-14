@@ -6,6 +6,28 @@ not just a diff.
 
 ---
 
+## v1.5 P3: `agent: codex` built-in adapter
+
+**What changed.** `agent: codex` (F-57) runs `codex exec` against the replay proxy with a pinned
+argv (`cli/agent_adapters.py`): `--ignore-user-config --ephemeral --skip-git-repo-check --sandbox
+read-only`, then `-c` overrides: `approval_policy="never"`, `features.shell_tool`,
+`features.view_image` and `features.multi_agent` false, `web_search="disabled"`, and
+`mcp_servers.<server>.url` / `default_tools_approval_mode="approve"`, then the prompt. The
+not-on-PATH error now names the adapter's own install example.
+
+**Why it was unblocked.** On 2026-12-02 the Codex docs showed no way to give one run an MCP server
+without writing the user's config. The docs checked on 2026-12-14 (learn.chatgpt.com: CLI
+reference, config reference, MCP, security) document `--ignore-user-config` (sign-in is still
+read from CODEX_HOME) and `-c key=value` with TOML values, which together do it. Every flag was
+checked against those pages, none from memory, and the argv is pinned flag for flag.
+
+**Known gap.** Codex asks before a tool that advertises a destructive annotation, and under
+approval "never" the ask is rejected: SPEC §15 limitation 31. There is no documented switch that
+removes the patch tool; the read-only sandbox stops its writes. No real Codex run was made
+(no OpenAI credential in this environment); the end-to-end test uses `tests/fixtures/fake_codex.py`.
+
+---
+
 ## v1.5 P1: tool_removal on the path of interest scores Behavior UNKNOWN, not REGRESSION (before release)
 
 **What changed.** Under the F-54 rule, when the tool `tool_removal` took away is on the path of

@@ -65,7 +65,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import TextIO
 
-from mcp_drifter.cli.agent_adapters import PROXY_URL_TOKEN, AdapterError, adapter_command
+from mcp_drifter.cli.agent_adapters import INSTALL_HINTS, PROXY_URL_TOKEN, AdapterError, adapter_command
 from mcp_drifter.cli.config import ConfigError, PolicyConfig, effective_policy, find_task, load_config, load_project_calibration
 from mcp_drifter.cli.report_format import RunResult, render_run_result
 from mcp_drifter.cli.stats import resolve_runs_dir
@@ -671,7 +671,7 @@ def run_run(
                 raise ConfigError(
                     f"agent: {config.agent.adapter} needs `{agent_command[0]}`, and `{agent_command[0]}` was not found "
                     "on PATH. Install it, or set `agent.executable` (for example "
-                    "`[npx, '@anthropic-ai/claude-code']`)."
+                    f"`{INSTALL_HINTS[config.agent.adapter]}`)."
                 )
             agent_command = [program, *agent_command[1:]]
         # Located before `{task.prompt}` is filled in, so the URL can only ever land in the adapter's own argument.

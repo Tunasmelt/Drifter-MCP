@@ -46,3 +46,46 @@ def test_a_server_name_claude_code_cannot_address_is_a_config_error(name):
     would make the allow rule match nothing, so every call would be denied and the run would look like a regression."""
     with pytest.raises(AdapterError, match="claude-code"):
         adapter_command("claude-code", server_name=name, executable=None)
+
+
+# --- agent: codex (F-57's remainder). Every flag checked on 2026-12-14 against the Codex docs, not from memory: ------
+# https://learn.chatgpt.com/docs/developer-commands?surface=cli (`codex exec`), .../docs/config-file/config-reference
+# (the `-c` keys), .../docs/extend/mcp and .../docs/agent-approvals-security (approval).
+
+
+def test_codex_command_is_pinned_flag_for_flag():
+    command = adapter_command("codex", server_name="orders", executable=None)
+    assert command == [
+        "codex", "exec",  # "Run Codex non-interactively"
+        "--ignore-user-config",  # "Do not load $CODEX_HOME/config.toml. Authentication still uses CODEX_HOME."
+        "--ephemeral",  # "Run without persisting session rollout files to disk"
+        "--skip-git-repo-check",  # "Allow running outside a Git repository": the agent starts in a fresh temp dir
+        "--sandbox", "read-only",  # model-generated commands may not write
+        "-c", 'approval_policy="never"',  # "use ... never for non-interactive runs"
+        "-c", "features.shell_tool=false",  # "Enable command execution tools": off, the server is the only way to act
+        "-c", "features.view_image=false",  # the built-in image viewer, off
+        "-c", "features.multi_agent=false",  # spawn_agent and friends, off
+        "-c", 'web_search="disabled"',  # '"disabled" to remove the tool'
+        "-c", 'mcp_servers.orders.url="{proxy.url}"',  # "Endpoint for an MCP streamable HTTP server"
+        "-c", 'mcp_servers.orders.default_tools_approval_mode="approve"',  # this server's tools run without a prompt
+        "{task.prompt}",  # PROMPT, positional
+    ]
+
+
+def test_the_codex_proxy_url_is_in_exactly_one_argument():
+    """http mode fills `{proxy.url}` into the first argument that holds it, and only that one."""
+    command = adapter_command("codex", server_name="orders", executable=None)
+    assert [arg for arg in command if PROXY_URL_TOKEN in arg] == ['mcp_servers.orders.url="{proxy.url}"']
+
+
+def test_a_codex_executable_override_replaces_only_the_program():
+    command = adapter_command("codex", server_name="orders", executable=["npx", "@openai/codex"])
+    assert command[:3] == ["npx", "@openai/codex", "exec"]
+    assert command[2:] == adapter_command("codex", server_name="orders", executable=None)[1:]
+
+
+@pytest.mark.parametrize("name", ["my server", "a.b", "", "x/y", 'q"t'])
+def test_a_server_name_codex_cannot_address_is_a_config_error(name):
+    """The name becomes a bare TOML key in `mcp_servers.<name>.url`: a dot would nest it, a space or quote break it."""
+    with pytest.raises(AdapterError, match="agent: codex cannot address server"):
+        adapter_command("codex", server_name=name, executable=None)

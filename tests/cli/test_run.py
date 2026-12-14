@@ -831,6 +831,48 @@ def test_run_run_end_to_end_with_the_built_in_claude_code_adapter(tmp_path, monk
     assert json.loads(argv[3])["mcpServers"]["filesystem"]["url"].startswith("http://127.0.0.1:")
 
 
+def test_run_run_end_to_end_with_the_built_in_codex_adapter(tmp_path, monkeypatch):
+    """`agent: codex` runs a fixture task end to end with no wrapper script. The real `codex` cannot run in CI;
+    tests/fixtures/fake_codex.py stands in, refusing any argv other than the pinned one."""
+    calls = _golden_calls()[:2]
+    fake_codex = Path(__file__).parent.parent / "fixtures" / "fake_codex.py"
+    argv_log = tmp_path / "argv.json"
+    monkeypatch.setenv("FAKE_CODEX_SPECS", json.dumps([_spec(c.tool_name, c.arguments) for c in calls]))
+    monkeypatch.setenv("FAKE_CODEX_ARGV_LOG", str(argv_log))
+    executable = json.dumps([sys.executable, str(fake_codex)])
+    config_path = _write_config(tmp_path, VALID_YAML_NO_AGENT + f"\nagent:\n  adapter: codex\n  executable: {executable}\n")
+
+    out = io.StringIO()
+    started = time.monotonic()
+    run_run(
+        config_path=config_path, fixture=_task_corpus(tmp_path, 2), server_name=GOLDEN_SERVER,
+        task_id="codex_task", prompt="List the files {proxy.url}", operator="description_update",
+        runs_dir=tmp_path / "runs", repeats=3, timeout_s=30.0, output_stream=out, assume_yes=True,
+    )
+    assert time.monotonic() - started < 60  # timed (CLAUDE.md): 6 runs, none waiting on an open stdin
+    output = out.getvalue()
+    assert "BEHAVIOR  INCONCLUSIVE" in output
+    assert "on-path share: baseline 100% → mutated 100% (drop 0.00" in output
+    logged = json.loads(argv_log.read_text(encoding="utf-8"))
+    argv = logged["argv"]
+    assert argv[-1] == "List the files {proxy.url}"  # a prompt's own text is never rewritten
+    url_args = [a for a in argv if a.startswith("mcp_servers.filesystem.url=")]
+    assert len(url_args) == 1 and url_args[0].startswith('mcp_servers.filesystem.url="http://127.0.0.1:')
+    agent_cwd = Path(logged["cwd"]).resolve()
+    assert agent_cwd.name.startswith("drifter-agent-") and not agent_cwd.exists()
+    assert tmp_path.resolve() not in agent_cwd.parents
+
+
+def test_codex_not_installed_is_a_config_error_naming_codex(tmp_path, monkeypatch):
+    monkeypatch.setenv("PATH", str(tmp_path / "empty"))
+    config_path = _write_config(tmp_path, VALID_YAML_NO_AGENT + "\nagent: codex\n")
+    with pytest.raises(ConfigError, match=r"`codex` was not found on PATH.*\[npx, '@openai/codex'\]"):
+        run_run(
+            config_path=config_path, fixture=_task_corpus(tmp_path, 2), server_name=GOLDEN_SERVER,
+            task_id="t", prompt="p", runs_dir=tmp_path / "runs", output_stream=io.StringIO(), assume_yes=True,
+        )
+
+
 def test_claude_code_not_installed_is_a_config_error_before_anything_runs(tmp_path, monkeypatch):
     monkeypatch.setenv("PATH", str(tmp_path / "empty"))
     config_path = _write_config(tmp_path, VALID_YAML_NO_AGENT + "\nagent: claude-code\n")

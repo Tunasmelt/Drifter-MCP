@@ -244,7 +244,12 @@ into the task. `claude` must be on PATH, or set
 `agent: {adapter: claude-code, executable: [npx, '@anthropic-ai/claude-code']}`. The server's
 name in `drifter.yaml` must be letters, digits, `_` and `-`, and the task prompt must not start
 with `-`. `drifter doctor` checks both. Your user-level `~/.claude` settings and memory still
-apply. For any other agent, write the
+apply. For Codex, `agent: codex` runs `codex exec` the same way: read-only sandbox, no
+approval prompts, shell, image viewer, sub-agents and web search off, your own
+`config.toml` not loaded (sign-in still is), nothing saved to session history, and the
+server under test given on the command line with its tools approved. Codex still asks
+before a tool the server marks destructive, and with no one to answer, that call is refused
+(`docs/SPEC.md` §15 limitation 31). For any other agent, write the
 command yourself:
 
 ```yaml

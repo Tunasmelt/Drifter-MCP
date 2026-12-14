@@ -667,6 +667,7 @@ agent: {mode: subprocess, command: "python agent.py --task '{task.prompt}'"}
 # with pinned, documented flags over http mode (`{proxy.url}` is filled into its argv), in a
 # fresh temp working directory. `executable` replaces only the program.
 # agent: claude-code                      # or: {adapter: claude-code, executable: [npx, '@anthropic-ai/claude-code']}
+# agent: codex                            # or: {adapter: codex, executable: [npx, '@openai/codex']}
 execution: {mode: replay, fidelity_floor: 0.70, budget_calls: 500}
 baseline: {repeats: 10, max_calls: 200, cache: true}
 mutations: {profile: quick, seed: 42, exclude_tools: []}
@@ -1824,3 +1825,14 @@ when*.
     the path was rejected: an agent that only called the removed tool would then match the shortened
     path and read as unaffected. Evidence: `tests/fixtures/experiments/f54_validation_p4/` (recorded
     before the change, as the results file's commit shows).
+
+31. **`agent: codex` cannot call a tool the server marks destructive (F-57, v1.5 P3).** The Codex
+    adapter approves every tool of the server under test
+    (`mcp_servers.<server>.default_tools_approval_mode = "approve"`) and turns approval prompts off
+    (`approval_policy = "never"`), so no run blocks on a prompt. Codex's own documentation
+    (checked 2026-12-14) says a tool that advertises a destructive annotation always asks for
+    approval, and with approval off that ask is rejected. So a destructive-annotated tool is refused
+    by Codex itself, not by the server, in the baseline and the mutated arm alike. A task that needs
+    one cannot pass under `agent: codex`; write `agent.command` with your own wrapper, or use
+    another agent. Not tested against a real Codex: CI has none, and the adapter is pinned against
+    `tests/fixtures/fake_codex.py`.

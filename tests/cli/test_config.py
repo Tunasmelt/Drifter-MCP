@@ -448,7 +448,7 @@ def test_agent_adapter_mapping_form_takes_an_executable(tmp_path):
 @pytest.mark.parametrize(
     ("agent_yaml", "message"),
     [
-        ("agent: codex\n", "'codex' is not a built-in agent adapter; built in: claude-code"),
+        ("agent: gemini\n", "'gemini' is not a built-in agent adapter; built in: claude-code, codex"),
         ("agent:\n  adapter: claude-code\n  command: [python, a.py]\n", "either `command` or `adapter`, not both"),
         ("agent:\n  adapter: claude-code\n  mode: subprocess\n", "claude-code connects over HTTP"),
         ("agent:\n  command: [python, a.py]\n  executable: [claude]\n", "`executable` only applies to an `adapter`"),
