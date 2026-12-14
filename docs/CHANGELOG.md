@@ -6,6 +6,42 @@ not just a diff.
 
 ---
 
+## v1.5 P1: tool_removal on the path of interest scores Behavior UNKNOWN, not REGRESSION (before release)
+
+**What changed.** Under the F-54 rule, when the tool `tool_removal` took away is on the path of
+interest, Behavior is UNKNOWN with the reason (`evaluate/effect_size.py`); `drifter run` and
+`drifter report` both pass the removed tools from the mutation log. The check runs before the
+baseline-share check, so the reason names the removed tool even when the share is also low. Such a
+run exits `0` (or `6` with `--fail-on-unknown`) unless a task, safety or budget finding sets another
+code. A removed tool off the path is scored exactly as before, and the legacy `r4` rule ignores
+removed tools, so archived reports rebuild byte for byte. The experimental label from the previous
+entry is removed: it said an adapting agent "reads as a regression too", which no longer holds, and
+the UNKNOWN reason under BEHAVIOR now says why.
+
+**Why.** The maintainer decided it on 2026-12-14 after the pre-registered study (limitation 30):
+exit `1` fired for an agent that adapted correctly in 20 of 20 experiments, the same as for one that
+broke, so it carried no information for this case and would fail CI on correct agents. In the
+study's design the task oracle still separates the two (planted regression exit `2`, adapting
+control now `0`).
+
+**Not a contract break (found by audit).** The first draft of this entry called it an incompatible
+1.x exit-code change made without deprecation. It is not: `tool_removal` (F-60) and F-54 are in no
+release (1.0.0 and 1.0.1 have neither), so no released version ever exited `1` here. SPEC §12 now
+says so explicitly, so this cannot be cited as precedent for changing a released exit code without
+the deprecation period.
+
+**Alternative rejected.** Scoring the path without the removed tool (as limitation 30 had floated):
+an agent that only called the removed tool, was refused and gave up would then match the shortened
+path and read as unaffected, the opposite error.
+
+**Also.** FEATURES F-60's "Met" note said Behavior reads REGRESSION; corrected. The study's
+committed results are unchanged: they record what was measured at 764c6c0.
+
+Tests, written red first: `tests/evaluate/test_f54_rule_branches.py` (on path, off path, legacy
+rule, baseline-dominant fallback, reason precedence over a low baseline share), `tests/cli/test_run.py`
+(end to end, exit `0`/`6`, rebuilt report identical), `tests/cli/test_report_format.py` (no label,
+reason printed).
+
 ## v1.5 P1: tool_removal's Behavior verdict labelled experimental
 
 The false-alarm kill criterion fired for `tool_removal` (SPEC §15 limitation 30: an adapting control

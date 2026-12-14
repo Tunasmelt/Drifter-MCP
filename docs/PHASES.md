@@ -1982,6 +1982,11 @@ not Drifter.
       removed tool is on the path of interest prints, under BEHAVIOR, that the verdict is
       experimental and why. Report text only; exit codes unchanged. Built test-first; no label when
       the removed tool is off the path, with no path of interest, or on an archived report.
+      Superseded by the item below.
+- [x] `tool_removal` rescored before release (maintainer decision 2026-12-14, SPEC §12; the
+      operator and F-54 were never released, so no released exit code changes): a removed tool on the path of interest makes Behavior UNKNOWN, not REGRESSION, so an
+      adapting agent exits `0`, not `1`; the task assertions decide. The experimental label is
+      removed. Built test-first (unit rule, end-to-end run, rebuilt report).
 - [x] Kill criterion applied: a report scored under F-54 for `parameter_rename` prints, under
       BEHAVIOR, that the verdict is experimental and why (SPEC §15 limitation 28). Archived reports
       (no rule record) rebuild byte for byte.

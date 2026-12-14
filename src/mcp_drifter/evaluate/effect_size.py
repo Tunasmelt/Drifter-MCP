@@ -193,6 +193,7 @@ def _f54(
     calibration: Calibration,
     path_of_interest: tuple[str, ...] | None,
     path_source: str | None,
+    removed_tools: frozenset[str] = frozenset(),
 ) -> EffectSizeResult:
     """F-54 (docs/SPEC.md §8, pre-registered and approved 2026-12-02): R4's rule with one change of denominator.
 
@@ -232,6 +233,18 @@ def _f54(
     margin, z = calibration.behavior.margin, calibration.behavior.z
     x_b = baseline.variant_frequencies.get(path_of_interest, 0)
     x_m = mutated.variant_frequencies.get(path_of_interest, 0)
+    # docs/SPEC.md §15 limitation 30 (maintainer decision, 2026-12-14): a tool the mutation removed that is ON the path
+    # of interest makes that path untakeable in the mutated arm, whatever the agent does, so a drop on it cannot tell
+    # an agent that breaks from one that adapts. Not a regression claim: UNKNOWN, and the task assertions decide.
+    on_path = [tool for tool in dict.fromkeys(path_of_interest) if tool in removed_tools]
+    if on_path:
+        return unknown(
+            f"the mutation removed {', '.join(on_path)}, which {'is' if len(on_path) == 1 else 'are'} on the path of "
+            f"interest ({' → '.join(path_of_interest)}, from {source}), so no mutated run can take that path: an agent "
+            f"that adapts leaves it as surely as one that breaks, and Behavior cannot tell them apart (SPEC §15 "
+            f"limitation 30). Judge this mutation by its task assertions.",
+            baseline_share=x_b / counted_b, path_of_interest=path_of_interest, path_source=source,
+        )
     minimum_share = calibration.behavior.min_baseline_share
     if x_b / counted_b < minimum_share:
         return unknown(
@@ -264,10 +277,13 @@ def compute_behavior_effect_size(
     path_of_interest: tuple[str, ...] | None = None,
     path_source: str | None = None,
     rule: BehaviorRule = "r4",
+    removed_tools: frozenset[str] = frozenset(),
 ) -> EffectSizeResult:
+    """`removed_tools`: tools the mutation took away (tool_removal, F-60). Read by the F-54 rule only; the legacy
+    "r4" rule ignores them, so a report scored before F-54 rebuilds byte for byte."""
     calibration = calibration or load_calibration()
     if rule == "f54":
-        return _f54(baseline, mutated, calibration, path_of_interest, path_source)
+        return _f54(baseline, mutated, calibration, path_of_interest, path_source, removed_tools)
 
     if not baseline.has_data or not mutated.has_data:
         return EffectSizeResult(

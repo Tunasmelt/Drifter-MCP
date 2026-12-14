@@ -763,6 +763,14 @@ retain their overwrite behavior.
 assertion failure, `3` Safety violation, `4` config or connectivity error,
 and `5` budget exceeded. An UNKNOWN verdict exits `0` in every 1.x release (DEC-036).
 
+**`tool_removal` exits (first released in 1.1.0; maintainer decision 2026-12-14).** Under
+`--operator tool_removal`, a run whose removed tool is on the path of interest reads Behavior UNKNOWN,
+not REGRESSION, so it exits `0` (or `6` with `--fail-on-unknown`) unless task, safety or budget
+findings set another code (§15 limitation 30). This is not a change to the contract above: the
+operator (F-60) and the F-54 rule have never been in a release (1.0.0 and 1.0.1 have neither), so
+no released version ever exited `1` here. The earlier `1` was unreleased behavior corrected before
+release, and is no precedent for changing a released exit code without the deprecation period.
+
 `run --fail-on-unknown` (v1.5 P1, F-55; built, first released in 1.1.0): a run that would
 exit `0` exits `6` when Behavior or the mutated arm's Task is UNKNOWN. Every other code
 keeps precedence over it. Opt-in only: the default UNKNOWN exit is public API under the
@@ -1803,10 +1811,16 @@ when*.
     probability 0.7 per mutated run (263 of 400 runs in the study), and an always-adapting control
     that switched to the server's other tool for the same answer, both read REGRESSION in 20 of 20
     experiments (20 runs per arm); only the task oracle told them apart (exit 2 against exit 1). So for
-    `tool_removal`, a REGRESSION from Behavior says the agent's path changed, which removing a tool on
-    it forces, not that the agent failed: configure task assertions. Status: a report scored under
-    F-54 labels this operator's Behavior verdict experimental, under BEHAVIOR, when the removed tool
-    is on the path of interest (`cli/report_format.py`); the label does not change the exit code, and
-    archived reports (no rule record) are unchanged. Scoring the path without the removed tool would change
-    exit codes under the 1.x contract (F-49) and is the maintainer's decision. Evidence:
-    `tests/fixtures/experiments/f54_validation_p4/`.
+    `tool_removal`, a REGRESSION from Behavior said the agent's path changed, which removing a tool on
+    it forces, not that the agent failed. **Resolved before release (maintainer decision,
+    2026-12-14; §12 — neither the operator nor F-54 has been released, so no released exit code
+    changes):** under F-54, when a removed tool is on the path of interest, Behavior
+    is UNKNOWN with that reason (`evaluate/effect_size.py`), so such a run exits `0` (or `6` with
+    `--fail-on-unknown`) instead of `1`, and the task assertions decide: in the study's design the
+    planted regression still exits `2` and the adapting control `0`. A removed tool off the path is
+    scored as before, and so is every report under the legacy `r4` rule. A rebuilt report of a
+    `tool_removal` run scored under F-54 before this change now reads UNKNOWN too. The experimental
+    label that preceded this (#46) is removed: its text no longer held. Excluding the removed tool from
+    the path was rejected: an agent that only called the removed tool would then match the shortened
+    path and read as unaffected. Evidence: `tests/fixtures/experiments/f54_validation_p4/` (recorded
+    before the change, as the results file's commit shows).

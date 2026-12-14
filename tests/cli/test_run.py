@@ -1016,19 +1016,30 @@ def test_tool_removal_end_to_end_the_agents_call_to_the_removed_tool_is_answered
     """FEATURES F-60's done-criterion: a task that needs the removed tool shows the agent's response to its absence.
     The scripted agent still calls `search_files`; replay answers it as the real server would (unknown tool,
     -31004), and the run stays valid (not excluded as a replay gap), so the report shows what the agent did."""
+    from mcp_drifter.cli.report_format import compute_exit_code
+
     calls = _golden_calls()[:2]  # list_directory, search_files
     command = [sys.executable, str(SCRIPTED_AGENT), *(_spec(c.tool_name, c.arguments) for c in calls)]
     result = run_mutation_comparison(
         task_id="removal", prompt="", fixture=_task_corpus(tmp_path, 2), server_name=GOLDEN_SERVER,
         agent_command=command, operator="tool_removal", tool="search_files",
-        session_dir=tmp_path / "runs", raw_dir=tmp_path / "raw", repeats=5, timeout_s=30.0, adaptive=False,
+        session_dir=tmp_path / "runs" / "run" / "removal", raw_dir=tmp_path / "raw", repeats=5, timeout_s=30.0,
+        adaptive=False,
     )
     assert [(e.tool_name, e.after) for e in result.mutation_log] == [("search_files", "(removed)")]
     assert result.mutated.valid_runs == 5
-    # Found by audit: the failed call is not a step on the path, so every mutated run left the path of interest and
-    # Behavior sees it (before, the run read as on-path and Behavior as INCONCLUSIVE, drifting to NO_REGRESSION).
+    # Found by audit: the failed call is not a step on the path, so every mutated run left the path of interest.
     assert result.mutated.dominant_path == ("list_directory",)
-    assert result.effect.verdict == "REGRESSION"
+    # SPEC §15 limitation 30 (maintainer decision 2026-12-14): search_files is on the path of interest, so no mutated
+    # run could take it and Behavior cannot tell breaking from adapting: UNKNOWN, not REGRESSION; exit 0, not 1.
+    assert result.effect.verdict == "UNKNOWN"
+    assert result.effect.reason.startswith("the mutation removed search_files, which is on the path of interest")
+    assert compute_exit_code(result) == 0
+    assert compute_exit_code(result, fail_on_unknown=True) == 6
+    from mcp_drifter.cli.report import build_report_result
+
+    rebuilt = build_report_result("removal", tmp_path / "runs")  # `drifter report` reads the removal from the audit
+    assert (rebuilt.effect.verdict, rebuilt.effect.reason) == (result.effect.verdict, result.effect.reason)
     for path in result.mutated.valid_session_paths:
         removed = [r for r in read_session(path) if isinstance(r, ToolCall) and r.tool_name == "search_files"]
         assert [(r.fault, r.fault_code) for r in removed] == [(True, -31004)]
