@@ -128,8 +128,13 @@ scoring only, no mutation yet).
   JSONL, zero I/O side effects beyond reading files
 - [x] Baseline runner (F-21): N repeats via subprocess adapter, replay-served
 - [x] `drifter score` (F-36)
-- [ ] **STILL OPEN, deliberately.** Re-derive `calibration.yaml` defaults against the Gate 1 corpus rather than
+- [x] Re-derive `calibration.yaml` defaults against the Gate 1 corpus rather than
   shipping the invented placeholder values unchanged
+  *Done 2026-12-14 against the committed real-agent corpus (309 Claude Code sessions,
+  `tests/fixtures/experiments/calibration_rederivation/`). The data constrain only
+  `fidelity_floor` (to (0.667, 1.0]) and `idle_gap_seconds` (above 13 s). Both current
+  values fall inside those ranges, so no value changes. Every other constant is still a
+  guess, now labelled with why (docs/CHANGELOG.md "calibration.yaml re-derived").*
 
 ### Exit test
 

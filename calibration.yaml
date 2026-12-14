@@ -1,12 +1,20 @@
 # Drifter calibration register (SPEC.md §9).
 #
-# Every constant below is an engineering default, not a research finding —
-# each ships as a documented guess until re-derived from real corpus data
-# after Gate 2 (PHASES.md). Don't defend these values as-is before then.
+# Every constant below is an engineering default, not a research finding.
+# Checked 2026-12-14 against the committed real-agent corpus (309 Claude Code
+# sessions: tests/fixtures/experiments/calibration_rederivation/results.json,
+# docs/CHANGELOG.md "calibration.yaml re-derived"). Where that corpus constrains a
+# constant, its comment says so; every other value is still a guess.
 # User-overridable: edit this file directly.
 
+# Unconstrained: no session in the corpus has a semantic-tier hit.
 semantic_weight: 0.8
+# Consistent with the corpus, not tuned to it: 164 of 168 unmutated real-agent
+# replays score 1.0; the other 4 (replayed without a response fixture, so the
+# agent hit unrecorded calls) score 0.50-0.667. The data put the floor anywhere
+# in (0.667, 1.0]; 0.70 is kept.
 fidelity_floor: 0.70
+# Unread: no code consumes it (evaluate/baseline.py says why).
 fidelity_flag_threshold: 0.90
 
 # Minimum VALID (post-exclusion) runs required in EACH arm before the
@@ -60,6 +68,9 @@ effect_size:
 segmentation:
   # F-07: idle gap (seconds) above which heuristic segmentation starts a
   # new trajectory, unless a data-flow reference connects the calls.
+  # Consistent with the corpus as a lower bound only: the largest gap between
+  # two calls of one task is 13 s (143 gaps) and no session was split. Every
+  # session holds one short task, so the gap BETWEEN tasks is unmeasured.
   idle_gap_seconds: 30
   # Not in SPEC.md §9's original table — added here per CLAUDE.md's
   # invariant that new invented constants belong in this file, not
