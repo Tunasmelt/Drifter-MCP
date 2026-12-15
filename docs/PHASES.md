@@ -2075,6 +2075,17 @@ not Drifter.
 - [x] `init` v2: `~/.claude.json` and other common configs; `env` as names or `${VAR}`
       references only.
 - Exit test: a fresh project runs a task with Claude Code and no hand-written wrapper.
+  *Met 2026-12-15 with a real agent (Claude Code 2.1.347, `claude -p`, no API key needed in
+  the session): fresh directory with only a `.mcp.json` naming the `orders` fixture server;
+  `init`, `doctor` all OK; three observed `claude -p` sessions through the README's `.mcp.json`
+  snippet; `tasks mine` found `find_order_get_order` (3 of 3); prompt and `answer_matches:
+  '\b1,?240\b'` written, `tasks approve`; `drifter run ... --operator parameter_rename --param
+  get_order.order_id --repeats 3 --replay-recorded-payloads` with the built-in adapter: TASK
+  baseline PASS 3/3, mutated PASS 3/3, all six answers "$1,240", 3 of 6 mutated calls used the
+  renamed argument. Without `--replay-recorded-payloads` the same run is UNKNOWN (every baseline
+  run below the fidelity floor: the agent never sees the recorded order id, limitation 17), as
+  P5's exit test expects. Open, not built (new behavior): that UNKNOWN does not mention the flag
+  although `.frames` files sat beside the corpus.*
 - Kill: if `init` can write a literal secret from a client config's `env`, stop.
 
 **P4 — mutations that bite (F-59–F-63)**
