@@ -6,6 +6,29 @@ not just a diff.
 
 ---
 
+## v1.5 P3 exit test met with a real agent
+
+**What was run.** PHASES v1.5 P3's exit test, "a fresh project runs a task with Claude Code and no
+hand-written wrapper", with Claude Code 2.1.347 (`claude -p`, signed in, no API key in the
+environment) in an empty directory holding only a `.mcp.json` for the `orders` fixture server.
+`drifter init` and `drifter doctor` passed; three `claude -p` sessions were observed through the
+README's `.mcp.json` snippet and each ended with `trajectory_end` and `session_end` (the SIGTERM
+flush fix); `drifter tasks mine` proposed `find_order_get_order` from 3 of 3 trajectories; the
+prompt and `answer_matches: '\b1,?240\b'` were written and the task approved. `drifter run
+--operator parameter_rename --param get_order.order_id --repeats 3 --replay-recorded-payloads`
+with `agent: claude-code`: TASK baseline PASS 3/3 and mutated PASS 3/3, every captured answer
+"$1,240", 3 of 6 mutated calls sent the renamed argument and resolved through the inverse.
+
+**Without the flag.** The same run without `--replay-recorded-payloads` is UNKNOWN: the agent gets
+a shape-only `find_order` result, asks `get_order` for an id that was never recorded, and every
+baseline run falls below the 0.70 fidelity floor (limitation 17). This is the behavior P5's exit
+test asks for. The report does not say that the flag would help although the `.frames` files are
+beside the corpus; logged in PHASES as open, not built, since it is new behavior.
+
+**No code changed.** The run's logs stay local: they hold recorded payloads.
+
+---
+
 ## README and SPEC §11 fixes from the Gate 4 second-user run; Gate 4 status recorded
 
 **Found by.** All three Gate 4 stand-in users (docs/PHASES.md, Gate 4's 2026-12-14 status).
@@ -209,7 +232,7 @@ and v1.5 P1–P7 as built on master: F-54 and F-55 (verdicts), F-56 (safety allo
 F-58 (`claude-code`, `codex`, `gemini` adapters; `init` v2), F-59–F-63 (operators), F-64
 (content-aware replay, opt-in), F-65 and F-66 (`drifter diff`), F-67 (GitHub Action). Not yet
 met: the P3 exit test with a real agent (needs a Claude API key in the environment) and the
-Gate 3 friction test (deferred by the maintainer).
+Gate 3 friction test (deferred by the maintainer). (The P3 exit test was met on 2026-12-15, see "v1.5 P3 exit test met with a real agent" above.)
 
 Verified before tagging, as `publish.yml`'s `build` job does it: `uv build`; `twine check`
 passed for both artifacts; the wheel installed into a clean Python 3.11 venv reports `drifter
