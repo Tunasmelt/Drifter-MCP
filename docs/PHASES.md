@@ -2084,8 +2084,9 @@ not Drifter.
   baseline PASS 3/3, mutated PASS 3/3, all six answers "$1,240", 3 of 6 mutated calls used the
   renamed argument. Without `--replay-recorded-payloads` the same run is UNKNOWN (every baseline
   run below the fidelity floor: the agent never sees the recorded order id, limitation 17), as
-  P5's exit test expects. Open, not built (new behavior): that UNKNOWN does not mention the flag
-  although `.frames` files sat beside the corpus.*
+  P5's exit test expects. That UNKNOWN did not mention the flag although `.frames` files sat
+  beside the corpus; built 2026-12-16 at the maintainer's request: `drifter run` now ends with a
+  `hint:` line naming it.*
 - Kill: if `init` can write a literal secret from a client config's `env`, stop.
 
 **P4 — mutations that bite (F-59–F-63)**

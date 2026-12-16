@@ -147,6 +147,22 @@ def render_recorded_payloads(payloads: RecordedPayloads) -> str:
     return line + (f" ({'; '.join(gaps)}: served shape-only)" if gaps else "") + "\n"
 
 
+def render_recorded_payloads_hint(baseline_low: int, mutated_low: int, payloads: RecordedPayloads) -> str:
+    """Said after a run WITHOUT --replay-recorded-payloads when runs fell below the fidelity floor and the corpus's
+    .frames files could have served real responses. Found by the v1.5 P3 exit run: the same task was UNKNOWN without
+    the flag (every baseline run below the floor, limitation 17) and PASS with it, and nothing in the report said so.
+    Empty when either half is missing: the flag cannot help a run that stayed on path, or a corpus with no frames."""
+    if not (baseline_low or mutated_low) or not payloads.served:
+        return ""
+    arms = " and ".join(f"{n} {arm}" for n, arm in ((baseline_low, "baseline"), (mutated_low, "mutated")) if n)
+    return (
+        f"hint: {arms} run(s) fell below the fidelity floor, and .frames files beside this corpus hold the recorded "
+        f"responses for {payloads.served} of {payloads.calls} call(s). --replay-recorded-payloads serves them, so an "
+        "agent that reads results can stay on its recorded path (experimental; keep the run local; docs/SPEC.md §15 "
+        "limitation 17)\n"
+    )
+
+
 def _unused_optional_param_warning(
     tool: ToolDescriptor, param: str, session_paths: Sequence[Path], server_name: str
 ) -> str | None:
@@ -839,4 +855,9 @@ def run_run(
             shutil.rmtree(agent_cwd, ignore_errors=True)
     output_stream.write(render_run_result(result))
     output_stream.write(f"experiment directory: {session_dir}\n")
+    if not replay_recorded_payloads and (result.baseline.low_fidelity_runs or result.mutated.low_fidelity_runs):
+        output_stream.write(render_recorded_payloads_hint(
+            result.baseline.low_fidelity_runs, result.mutated.low_fidelity_runs,
+            load_recorded_payloads(corpus.session_paths, server_name),
+        ))
     return result

@@ -18,6 +18,7 @@ from mcp_drifter.record.schema import ToolCall
 from mcp_drifter.record.writer import SessionRecorder
 
 AGENT = Path(__file__).parent.parent / "fixtures" / "content_dependent_agent.py"
+TOLERANT_AGENT = Path(__file__).parent.parent / "fixtures" / "content_dependent_tolerant_agent.py"
 SERVER = "filesystem"
 CSV = "sensor,value\na,10\nb,20\n"
 TOOLS = [
@@ -115,3 +116,42 @@ def test_experiment_settings_name_the_frames_served_only_when_the_flag_was_on(tm
     assert with_settings["recorded_payloads"] == [{"path": str(frames), "sha256": hashlib.sha256(frames.read_bytes()).hexdigest()}]
     without_settings = json.loads((tmp_path / "without" / "runs" / "experiment.json").read_text(encoding="utf-8"))
     assert "recorded_payloads" not in without_settings
+
+
+def _run_run_output(tmp_path: Path, name: str, **flags) -> str:
+    """The public `drifter run` path, so the hint is checked where a user reads it."""
+    import io
+
+    from mcp_drifter.cli.run import run_run
+
+    config = tmp_path / f"{name}.yaml"
+    config.write_text(
+        f"version: 1\nservers:\n  - name: {SERVER}\n    command: [\"echo\", \"unused\"]\n"
+        f"agent:\n  command: {json.dumps([sys.executable, str(TOLERANT_AGENT)])}\n  mode: http\n",
+        encoding="utf-8",
+    )
+    out = io.StringIO()
+    run_run(
+        config_path=config, fixture=_observed_corpus(tmp_path), server_name=SERVER, task_id="content",
+        prompt="Count the data rows", operator="description_update", runs_dir=tmp_path / name, repeats=1,
+        adaptive=False, assume_yes=True, output_stream=out, **flags,
+    )
+    return out.getvalue()
+
+
+PAYLOAD_HINT = (
+    "hint: 1 baseline and 1 mutated run(s) fell below the fidelity floor, and .frames files beside this corpus hold "
+    "the recorded responses for 2 of 2 call(s). --replay-recorded-payloads serves them, so an agent that reads "
+    "results can stay on its recorded path (experimental; keep the run local; docs/SPEC.md §15 limitation 17)\n"
+)
+
+
+def test_without_the_flag_the_report_names_it_when_frames_could_have_kept_the_run_on_path(tmp_path):
+    output = _run_run_output(tmp_path, "without")
+
+    assert output.endswith(PAYLOAD_HINT)  # after the report and its experiment directory, where it is read last
+    assert output.count("hint: ") == 1
+
+
+def test_with_the_flag_there_is_no_hint(tmp_path):
+    assert "hint: " not in _run_run_output(tmp_path, "with", replay_recorded_payloads=True)

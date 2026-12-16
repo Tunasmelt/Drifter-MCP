@@ -1462,3 +1462,20 @@ def test_run_run_warns_before_serving_recorded_payloads_and_says_how_many_it_can
         "warning: --replay-discovered-values (corpus facts) is deprecated and will be removed in the next minor release; "
         "use --replay-recorded-payloads, which serves the recorded responses themselves\n"
     ) in dry(replay_discovered_values=True)
+
+
+def test_payload_hint_needs_both_a_low_fidelity_run_and_a_servable_payload():
+    """Exact text, and silence when either half is missing: no low-fidelity run, or nothing in .frames to serve."""
+    from mcp_drifter.cli.run import render_recorded_payloads_hint
+    from mcp_drifter.replay.recorded_payloads import RecordedPayloads
+
+    some = RecordedPayloads(calls=6, served=4, missing_frames=2)
+    assert render_recorded_payloads_hint(3, 1, some) == (
+        "hint: 3 baseline and 1 mutated run(s) fell below the fidelity floor, and .frames files beside this corpus "
+        "hold the recorded responses for 4 of 6 call(s). --replay-recorded-payloads serves them, so an agent that "
+        "reads results can stay on its recorded path (experimental; keep the run local; docs/SPEC.md §15 "
+        "limitation 17)\n"
+    )
+    assert render_recorded_payloads_hint(0, 2, some).startswith("hint: 2 mutated run(s) fell below")
+    assert render_recorded_payloads_hint(0, 0, some) == ""
+    assert render_recorded_payloads_hint(3, 0, RecordedPayloads(calls=6, missing_frames=6)) == ""
