@@ -354,6 +354,9 @@ recording is served. Before running,
 `drifter run` prints a warning and how many recorded calls it can serve with content.
 Authored fixtures take precedence. The agent under test sees what your tools returned, so
 keep the run, its experiment directory and its recordings on your machine.
+When a run without the flag has runs below the fidelity floor and the corpus has `.frames`
+files it could serve, `drifter run` ends with a `hint:` line naming the flag. It never turns the
+flag on for you.
 `--replay-discovered-values` is deprecated in favour of this flag and will be removed in the
 next minor release.
 

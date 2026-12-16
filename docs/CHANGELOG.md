@@ -6,6 +6,31 @@ not just a diff.
 
 ---
 
+## `drifter run` names `--replay-recorded-payloads` when it could have helped
+
+**Found by.** The v1.5 P3 exit run (entry below). Without the flag the task was UNKNOWN, every
+baseline run below the fidelity floor; with it, PASS 3/3. The report said nothing about the
+flag although `drifter observe` had written `.frames` files beside the corpus. Built at the
+maintainer's request (2026-12-16), as new behavior.
+
+**What changed.** After the report and its experiment directory, a run made WITHOUT the flag
+prints one `hint:` line when both hold: at least one run in either arm fell below the fidelity
+floor (`BaselineResult.low_fidelity_runs`), and `load_recorded_payloads` finds at least one call
+it could serve. The line gives the low-fidelity count per arm and how many of the corpus's calls
+have a servable payload. Nothing else changes: the flag stays opt-in (DEC-035), no payload is
+served or read into the run, and the report text and exit code are as before. A crashed run does
+not count: a crash is not evidence that the agent was missing content.
+
+**Tests.** `test_payload_hint_needs_both_a_low_fidelity_run_and_a_servable_payload` (exact text;
+silent with no low-fidelity run, or no servable payload). End to end through `run_run`:
+`test_without_the_flag_the_report_names_it_when_frames_could_have_kept_the_run_on_path` and
+`test_with_the_flag_there_is_no_hint`. Both were red before the change. The end-to-end test uses
+a new fixture agent, `content_dependent_tolerant_agent.py`, that answers after a failed read
+instead of crashing, as Claude Code did. The existing content-dependent agent crashes, so its
+runs are excluded as crashes and never reach the fidelity check.
+
+---
+
 ## v1.5 P3 exit test met with a real agent
 
 **What was run.** PHASES v1.5 P3's exit test, "a fresh project runs a task with Claude Code and no
